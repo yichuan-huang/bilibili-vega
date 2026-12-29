@@ -845,3 +845,53 @@ Private AArch64 builds from `ea358ac` recorded elapsed times for player events. 
 | 39 | Forced overlap, queue cancellation | `f30b806693f13cad0257ab609653271b70c5db1324e68ec49178c5bb95dea9e8` |
 
 Next check the order of native and adapter release while a write is in progress, then repeat real background transitions and long sessions on an uninstrumented release.
+
+### Interrupting an active buffer
+
+The following diagnostic AArch64 builds passed strict checks, VPT and the package entry check. The hook ran in a temporary checkout and was absent from the release sources. The forced foreground loop times the sequence from calling the background release function to requesting the next native initialization. An extra delay between detecting a successful return and the next transition is part of the observer.
+
+| Build | Sources and variation | SHA-256 |
+| --- | --- | --- |
+| 40 | `ea358ac`, abort the active buffer directly | `edcc50dcf4259531cd803eda0b4b42ed1d0485fe1b24d861bcbc8c57c2da66c8` |
+| 41 | `ea358ac`, preserve the busy source through adapter destruction | `8b8255fd6705be3f601da5c8d0360ef470cf82fb4f8d7338a3eee9646efbf46d` |
+| 42 | `b0c5aee`, force overlap on HLS and MP4 | `b5c103fa379bd34ec111732c16376cb63bbc25cde7d529755d7799551e918a84` |
+| 43 | `b0c5aee`, hold a live segment until the Home callback | `ac7afbf0437a6b3d2d0df573270fc1363c380f99f19c465baa2c3571a58aa3c5` |
+| 44 | `a906cce`, repeat HLS and MP4 interruptions | `0a98cd39fa67ed334221ae8e38cd5187b787c1256ab1caf5a5f614009f0a94cc` |
+| 45 | `a906cce`, arm the live segment after startup | `0fde46c0f2c59f2b387828034612668f585f1543aeb5955172dd9dd2e213404d` |
+
+- On 40 all six HLS closes timed out. The next native initialization started after 4,061–4,251 ms. The observer detected playback after all six interruptions at 27.97 s. On 41 all six adapter closes finished within 45 ms and the next initialization started after 45–209 ms. The observer detected playback at 2.37 s. The subsequent twelve real Home presses all retained the app process. Eleven active returns resumed and the paused one prompted. All twelve buffers were idle at the transition. No matching incident for 40 or 41.
+- On 42 all six interrupted HLS adapters closed in 3–18 ms from the release trigger. The next native initialization started within 523 ms. The six 1080p60 MP4 closes took 112–287 ms. Both streams ended the loop with motion and advancing times. On switching to 4K the sender connection failed after three complete interruptions. The guest recorded one ANR with a native W3C Media wait. MP4 teardown still detached the MediaSource immediately even when the outer player deferred destruction.
+- `a906cce` cancels read-ahead, stops feeding the tracks and waits for the last updates before detaching an MP4. Missing completion events have a 500 ms bound. The new regressions failed first. The host then passed the type gate and 13 + 65 + 16 cases with zero skips.
+- On 43 a temporary hook held an incoming live segment for up to 6.5 s and submitted it just before the real Home handler. The first three interrupted adapters closed within 50 ms. In the fourth, native updating returned true on submission and false when checked during teardown. The adapter timed out at the new 750 ms guard. On the fifth transition Vega reclaimed the process. The room reopened automatically in 4.52 s. These early holds could starve the next player, so the foreground flag alone was insufficient to verify continued motion. Repeat after startup with an independent picture check.
+
+On 44, one process ran eight groups of six forced interruptions. Source order was HLS, 1080p60 MP4, 4K twice, 1080p60 MP4, 4K twice and HLS. All 48 return cycles completed with zero release timeouts. Each group ended with an advancing clock, then an empty transport, zero times and zero flags after Stop. Seven of eight picture pairs exceeded 0.7 grayscale units. The final 4K sample was 0.61. No matching incidents. The 24 4K returns took 127–217 ms from triggering the interruption to the next native initialization. After the four 4K groups the settled PSS was 224.5, 248.0, 264.6 and 271.3 MiB. The last HLS Stop left 247.1 MiB. This intensive test immediately restarts inside the same player view and instruments every restart. Check natural exits and long seek runs independently on the release build.
+
+### Synchronous release and source closure
+
+After the first eight seconds of playback on 45, held the next incoming live segment briefly, sent a real Home press and submitted the segment at the start of the background handler. All three returns had motion. The third took 3.12 s and was a new process with a `ReclaimMediaResource` report. This reproduces the risk of deferring native work until after an awaited operation. [Vega crash guidance](https://developer.amazon.com/docs/vega/2.0/acr-summary-report)
+
+Build 46 sampled the write state before removing the surface and reduced the background adapter deadline to 160 ms. AArch64 SHA-256 `f0b127d0ea434294fb717f96f14e6a67b951db5231e474d52129e7c449f24dfb`. The interrupted diagnostic build had produced both the archive and checksum. Rechecked the digest and launched a new guest. All nine Home trials kept the process, resumed in 1.59–1.94 s and had motion. Eight held an active write at teardown. In the remaining trial the native updating flag had already cleared, the adapter still timed out, and flag clearance took 1.86 s. In another trial a single flag persisted through the last sample at 5.59 s. No matching incident. Shortening the guard alone was insufficient.
+
+Build 47 combined aborting outstanding writes with canceling the pending Shaka queue entries when the source closed. AArch64 SHA-256 `81d8ed9056c41ad269ad7fd0b99fefe5996062fd8e6ee68806766742b96b4c06`. The two previous trials that made each change in isolation had failed. On 47 nine groups of six forced interruptions included 30 HLS, six 1080p60 MP4 and 18 4K MP4. All 54 synchronous releases reported success and zero adapter timeouts. All 30 Shaka destruction promises resolved. Reinitialization began after 60–1,210 ms. After each group the time advanced and Stop cleared all flags, position and duration. One of nine image pairs had 0.61 mean grayscale change. The other eight exceeded 0.7. PSS after the final HLS Stop was 267.2 MiB. Retention in these rapid in-view restarts still merits separate measurement.
+
+`a8e8015` pins the file digest for the local build adaptation, compiles the tested function with Shaka and declares the change in the notices. `10e70e3` aborts only updating buffers, rechecks them after abort and preserves asynchronous release when abort fails. The new two-track and queue-close tests failed before implementation. After the changes `npm run prebuild` included the notice, and the host passed strict checks and 13 + 67 + 17 tests with zero skips.
+
+With real Home input on 47, the first live room resumed in 4.25 s. The following attempt did not reach the injection point within 40 s, so it had no Home event. Playback recovered later. In another room all nine interruptions were made while the native buffer was updating. All nine retained the process and resumed with picture changes. Full-screen flags returned in 2.14–2.75 s. Cleanup took 124–1,169 ms from the background event. All ten completed transitions had a successful synchronous release and no adapter timeout. The SDK incident check found zero matches. The test forces a race and can change stall and startup timing. Use the unmodified release for performance measurements.
+
+### Confirmation with both changes
+
+Added only timing and interruption hooks to a private copy of `10e70e3`. The resulting AArch64 build 48 passed the strict gate and package verification. SHA-256 `7d3af2845914226ee337348a97a1e5141e7313d184b14d0d5c94103b300cb710`. The same process ran the following two sequences.
+
+- Repeated the six-interruption loop on HLS twice, 1080p60 MP4 once, 4K MP4 four times, then HLS twice. All 54 synchronous releases succeeded. The new check found a write in flight on 51 and successfully aborted it on each. The three others were idle by that check. All 24 Shaka destructions completed. No adapter timeouts. A new native initialization began after 37–355 ms. All nine groups ended with progress, motion above 0.7 and a clean Stop. The observer sampled up to 315.0 MiB of main PSS in the fourth 4K loop and 274.1 MiB after the last HLS Stop.
+- Ten real Home presses on a public stream all returned in the same process with three flags and moving pictures. Nine interrupted a pending write at the teardown check. On the tenth the append was still pending when submitted but had completed by teardown. All ten synchronous releases and all ten adapter closes succeeded. Cleanup took 115–1,163 ms, and the first read with no flags came after 0.48–1.86 s. Return to full-screen flags took 1.07–1.65 s. No matching crash, ANR, media reclamation or memory kill. A Docker build ran on the host during part of this diagnostic. Do not use these timings to compare normal release speed.
+
+## Release regression · 1.0.1 build 50
+
+Packaged commit `94cfd07502b8566cbd76c7af92facdf1fe5d2973` without the timing and fault hooks. Used a clean Git archive on Apple Silicon and the same SDK 2.0.15159. Ran `docker compose run --build --rm -T build sh docker/build.sh`, then the same command with `-e VEGA_TARGET=aarch64` before `build`. Both passed the application type gate with the same 44 vendor diagnostics, manifest, VPT, native ABI and 14-entry checks. Rechecked each digest with `shasum -a 256 -c` on the host.
+
+| Target | Package in dist | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| ARMv7 | `bilibili-vega-1.0.1-50-armv7.vpkg` | 1,990,658 | `3d0a0c88cc45b1ff320e5161bfa0d2779ffb878b8a66a079677ca4a5c625a501` |
+| AArch64 | `bilibili-vega-1.0.1-50-aarch64.vpkg` | 2,031,861 | `93585b55e900758d51b53fe37333bc5d8da20d39e85e6c05e544cdabb2c4584b` |
+
+Only the AArch64 package goes to newly created virtual devices after confirming the app is absent. No hardware installation. Next repeat the paired episode measurements and the interruption, input and endurance checks on this binary.
