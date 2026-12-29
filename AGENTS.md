@@ -6,7 +6,6 @@ Start with [verification](docs/verification.md), [architecture](Architecture.md)
 
 - Inspect `git status --short --branch`, tracking and remotes with credentials redacted. Fetch the user remote separately from the read-only upstream. Only fast-forward a clean tracking branch. Preserve local edits and commits. Never reset, stash or force-push user work.
 - Keep baseline, migration, behavior changes and performance work in independently reviewable commits. Review all files and history before an authorized push to the public `yichuan-huang/bilibili-vega` repository. Check the remote tip and follow CI for the exact commit.
-- Default to GPT-6.2 Sol Max throughout development and handoff. Ask GPT-6.3 Astra Max for advice only on a specific unresolved problem. Sol evaluates, implements and verifies the result.
 - Use Google style and the local formatter on touched code. Write English comments, diagnostics and engineering notes. Maintain the English README and its Chinese counterpart. Use English keys and the shared catalogs for new strings. Escape Simplified Chinese JSON with Unicode sequences.
 - Keep account data, QR payloads, device IDs, signed URLs, raw logs, SDKs, generated player files and packages local. Use synthetic accounts and media events. Never exercise real social writes in tests. Verify the target and existing installations before sideloading. Obtain separate permission for replacement.
 
