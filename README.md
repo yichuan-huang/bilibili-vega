@@ -1,42 +1,46 @@
-# BiliTV Community
+# BiliTV Vega
 
-面向 Vega OS 电视的社区视频客户端。它将 bili-webos 的部分逻辑移植到 React Native for Vega，使用遥控器浏览和搜索，用系统播放器看视频，也可接收同一 Wi-Fi 下的手机投屏。项目独立维护。哔哩哔哩、Amazon 及上游项目的商标属于各自权利人。
+[简体中文](README.zh-CN.md) · [Architecture](Architecture.md) · [Privacy](PRIVACY.md) · [Verification](docs/verification.md)
 
-## 在电视上使用
+A community Bilibili client for the third-generation Fire TV Stick 4K with Vega OS 2.x. It uses React Native for Vega, W3C Media, Amazon's Shaka integration and a C++ casting module. Its package ID is `com.yichuanhuang.bilibilivega`, separate from the upstream app. The interface starts in Simplified Chinese. English, Spanish and the TV locale are available in Settings.
 
-- 界面默认跟随 Fire TV 的系统语言。可在「设置 → 界面语言」选择跟随电视、中文、English 或 Español。未支持的系统语言显示英文，已有的手动语言选择会保留。
-- 打开应用即可用访客身份浏览热门与搜索。关注动态、账号收藏和稍后再看等栏目需要在「管理账号」扫码登录。
-- 投屏时保持应用在前台，在手机投屏列表里选择「BiliTV · Fire TV」。这是普通局域网接收器入口。对端是否提供画质控制取决于投屏应用和片源。
-- 播放中按遥控器方向键调出控制栏，进入「画质」。播放器显示实际帧尺寸。多档流可以直接选择；手机只送来一个视频地址时，可以查找匹配的原视频或输入 BV 号，再选当前账号与视频可用的档位。
-- 在「设置 → 隐私说明」可查看数据用途。应用还提供字号、字幕、弹幕和局域网投屏开关。[隐私说明](docs/privacy.html)
+## Using the remote
 
-## 构建 ARMv7 商店包
+- Browse popular videos as a guest. Open Channels for recommendations, rankings, categories, local resume and account libraries. Search by video, creator, series or live room. The Live screen offers category, following and keyword paths.
+- Hold a card for its menu. Use left and right to preview a seek, OK to commit and Back to cancel. Quick seek is optional. Hold OK during VOD for temporary 2× speed. Use the speed menu if the remote does not deliver release events.
+- Up opens playback controls. Down opens the episode, chapter, creator and reply panel. Choose DASH quality and audio, two subtitle tracks and danmaku settings. Live chat and on-screen messages are independent.
+- Live recovery tries fresh addresses, rotates lines and can temporarily lower quality. The preferred quality is retried after stability. A live session resumes on return from Home. VOD waits for confirmation. Playback depends on account permissions, region, source and hardware support.
+- Scan a QR code for account libraries. Cast from a trusted local network to **BiliTV Vega · Fire TV**. Turn the receiver off on the Cast screen. Translation, account progress sync and community segment lookup are optional. Read the privacy policy before enabling them.
 
-测试硬件为 Fire TV Stick 4K Select（Vega OS 2.1）。开发环境为 Apple Silicon macOS、Amazon Vega SDK 2.0.15159、Node.js 20.19.4 或更新版本、npm、Git、Python 3，以及编译 Shaka 所需的 Java 21。先安装并激活 Vega SDK。 [Amazon Vega SDK](https://developer.amazon.com/docs/vega/latest/overview.html)
+## Check and build
 
-1. 从 Amazon 官方文档下载 Vega Shaka **4.16.13-r1.2**，解压，在解压目录的 scripts 下运行 bash setup.sh。官方压缩包的 SHA-256 为 1c06ca1c8502680f2e41609f7feb7483b5a16a78ec670e71a17eb3813e17d120。编译产物位于 scripts/shaka-player/dist/shaka-player.compiled.js。官方指南包含 Java、Node 和 Closure 编译器的兼容说明。[Amazon 播放器构建说明](https://developer.amazon.com/docs/vega/2.0/media-player-shaka-player)
-2. 在本仓库根目录执行下列命令，将路径替换为自己解压的 shaka-rel 目录。
+Use Docker Desktop on Apple Silicon or Docker with Compose on Linux. The build runs in a local linux/amd64 container. It downloads Vega SDK 2.0.15159 and Amazon Shaka 4.16.13-r1.2, checks the pinned downloads and builds the player with Node 22, Python 3 and Java 21. See [Amazon's build instructions](https://developer.amazon.com/docs/vega/2.0/media-player-shaka-player). Keep SDK and player files local.
 
 ```sh
-npm ci
-npm run prepare-player -- /path/to/shaka-rel
-npm test
-npm run build -- --build-number 5 --build-version 0.8.7
-"$KEPLER_SDK_PATH/bin/tools/vpt" validate --validate-third-party build/armv7-release/bilibili-tv_armv7.vpkg
+sh docker/check.sh
+docker compose run --build --rm -T build sh docker/build.sh
+docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh
 ```
 
-已配对的开发设备可以通过 Vega CLI 安装。后续上传新包时需要按商店要求递增构建号。
+Use a clean checkout and run one target at a time. Only verified packages are copied into `dist/`. The ARMv7 package targets the TV. AArch64 targets the Apple Silicon virtual device. Increase the manifest and npm versions and the build number for an upgrade. See [verification](docs/verification.md) for the exact build evidence.
+
+For host tests, use Node 22.14 or newer and `npm ci --ignore-scripts`. Run `npm run typecheck`, `npm test`, `npm run test:client` and `npm run test:soak`. The type gate checks all project files and compares the known vendor declaration diagnostics against a pinned list.
+
+## Sideload
+
+Install and activate the host Vega SDK. Pair an authorized device in developer mode. Confirm the architecture, verify the digest and inspect installed applications before installing. Stop if this package is already present unless you intend to upgrade it. Supply the actual device serial in place of `DEVICE`.
 
 ```sh
 vega device list
-vega device install-app -d DEVICE_SERIAL -p build/armv7-release/bilibili-tv_armv7.vpkg
+vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
+cd dist
+shasum -a 256 -c bilibili-vega-1.0.0-9-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.0-9-armv7.vpkg
+vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-## 代码与维护
+For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.0-9-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
 
-- Library.js、libraryApi.js 和 api.js 实现电视片库、搜索和账号请求。Player.js 与 src/media/ 负责播放、选轨和画质匹配。
-- cast/ 和 native/Cast.cpp 实现局域网接收与遥控。应用使用 Vega 系统媒体模块和设备支持的编解码器。
-- upstream/ 保留从 bili-webos v2.6.1 移植的模块、来源和原始许可证。修改隐私文案后运行 node tools/privacy-page.cjs，电视与静态网页共用 docs/privacy.json。
-- 原创移植代码采用 MIT。编译所需的 Amazon 播放器适配文件由开发者自行从官方包取得。各组件沿用自己的许可证。[项目许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md) · [上游项目](https://github.com/asdf17128/bili-webos/tree/v2.6.1)
+## Credits
 
-维护者愿意将自己有权处分的 Vega 移植代码和原创素材无偿提供给哔哩哔哩团队，并协助技术交接。
+Based on [iori10500/bilitv-vega-tv 0.8.7](https://github.com/iori10500/bilitv-vega-tv/tree/425a121da69a6955fbab64af98539f4f77e86770), including adaptations from bili-webos. This independent project is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for component terms. Bilibili, Amazon and their marks belong to their respective owners.

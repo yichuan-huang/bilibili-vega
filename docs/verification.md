@@ -41,3 +41,19 @@ A and B ARMv7 Release packages passed VPT third-party and ABI checks. A build 5 
 
 - Host overlay replay with a 40-second virtual clock and two distinct comments used 440 callbacks before the change and 309 after it, with no timer left after unmount. The scheduler now waits for the next visible comment and stops when a VOD window is exhausted. This is a callback count, not device memory or frame timing. Progressive MP4 queues now have explicit segment and byte limits and release listeners on exit. Host 13 + 16 + 6 passed.
 - Rust decision pending physical device validation. Retain TypeScript and C++ for this release. No D trial without a measured hotspot. Next verify both targets, test the simulator and publish the reviewed sources.
+
+### Running measurements
+
+Create the ignored `.measure-memory` marker only for an explicit host sampling run. With a local observer and JSON config use `node tools/memory-sample.cjs config.json samples.json`. The observer must print one JSON object per call with `processes`, `visibility`, `quality`, `fps`, `playback` and optional `events`. It must use anonymous role names. Keep the marker, observer, raw captures and local config outside commits. The app has no sampling timer in release mode.
+
+The input for `node tools/compare-memory.cjs baseline.json candidate.json` has version 1, a revision, unit (KiB, bytes or MiB), roles, environment and samples. The config uses the same metadata plus observer path, count and phase. Sample time is monotonic milliseconds. Use `warm`, `play` and `exit` phases. Keep the output files local. See [the synthetic fixture](../tools/memory.test.cjs) for the schema.
+
+Every 5 seconds record all app processes. Use PSS, Swap PSS and graphics DRM once per process for the foreground total. RSS stays separate. Missing components yield null. Record actual fps, quality and visibility. Separate incompatible runs. Each report includes sample counts, gaps, median, nearest-rank P95, maximum and residual against the final minute of the warm home screen. For first frame, rebuffering and remote latency use independent events in milliseconds. Test cold launch, five-minute idle, page navigation, 1080p60 VOD, available 4K, a 30-minute match, 20 exits, casting and app switching. Use repeated comparable conditions before judging any improvement.
+
+### Release candidate
+
+Application snapshot `ff1c8da`, version 1.0.0 build 9. ARMv7 SHA-256 `8204c6ce45a5f20624998bce4a7cbcab6301f354cc51b8425f18e1465850e256`. VPT, native ABI, manifest, bytecode, licenses and 14 digest entries passed. The public repository contains source only. The local SDK reported no paired TV. Physical playback, memory, upgrades, codec capability, network recovery, remote latency and account service interoperability still need device evidence.
+
+- AArch64 build 9 SHA-256 `d41199ab56a7130bfcaa7d5cd42735710d5e186f05c57bf2b8b9bbff497a7c1a`. Same verification as ARMv7. Host SDK 2.0.15159 started a separate virtual device. The package installed successfully. The CLI reported the main component running after launch and again ten seconds after a second launch. Existing installation retained. This was a launch check only.
+- Final host and Docker checks passed 13 original, 16 behavioral and 6 stress/statistics cases. An initial Docker run encountered a stale Settings.js path. The check uses a fresh source copy to avoid mount-cache artifacts. The 44 known dependency diagnostics and two SDK compatibility warnings remain recorded. CI runs the same check on pushes.
+- The public branch preserves upstream history and the development trees with GitHub noreply authorship for the new commits. To resume, inspect the current branch, run the checks and compare the installed package ID before any device operation. Next collect real playback traces on a paired TV and verify the recorded release against the scenarios above.
