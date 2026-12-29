@@ -525,6 +525,14 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   assert.ok(configs.at(-1).streaming.bufferingGoal <= 8);
   assert.ok(configs.at(-1).streaming.bufferBehind <= 4);
   assert.equal(configs.at(-1).streaming.segmentPrefetchLimit, 0);
+  assert.equal(configs.at(-1).manifest.hls, undefined);
+  await resource.destroy();
+  const retrySource = liveSource(250);
+  retrySource.live.recovering = true;
+  await start({}, retrySource);
+  assert.equal(configs.at(-1).manifest.hls.liveSegmentsDelay, 5);
+  assert.equal(configs.at(-1).streaming.safeSeekOffset, 1);
+  assert.equal(configs.at(-1).streaming.lowLatencyMode, false);
   await resource.destroy();
   assert.equal(global.gmedia, null);
 });

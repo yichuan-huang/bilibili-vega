@@ -97,6 +97,7 @@ export type Dash = {
   flac?: Track[];
 };
 export type Live = {
+  recovering?: boolean;
   line: number;
   lines: number;
   url: string;

@@ -814,6 +814,8 @@ export default function Player({
             recovery.format,
           ));
         if (!alive) return;
+        if (source.live && recovery.recovering)
+          source = { ...source, live: { ...source.live, recovering: true } };
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
           pending.current = start || 0;

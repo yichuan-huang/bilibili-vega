@@ -120,6 +120,9 @@ export async function attachAdaptive(
       bufferBehind: 4,
       rebufferingGoal: 2,
       segmentPrefetchLimit: 0,
+      // On recovery, leave more room before the live edge. A five-second
+      // seek offset can skip nearly an entire six-second HLS playlist.
+      ...(source.live?.recovering ? { lowLatencyMode: false, safeSeekOffset: 1 } : {}),
       // Let a slow sender finish its segment. Room playback uses its own shorter recovery budget.
       ...(source.manifest
         ? {
@@ -132,7 +135,10 @@ export async function attachAdaptive(
           }
         : {}),
     },
-    manifest: { retryParameters: { maxAttempts: 2 } },
+    manifest: {
+      retryParameters: { maxAttempts: 2 },
+      ...(source.live?.recovering ? { hls: { liveSegmentsDelay: 5 } } : {}),
+    },
   });
   player.getNetworkingEngine().registerRequestFilter((type, req) => {
     if (

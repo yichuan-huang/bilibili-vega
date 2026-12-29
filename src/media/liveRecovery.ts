@@ -10,6 +10,9 @@ export class LiveRecovery {
   private lineCount = 2;
   private ladder: number[] = [];
   private failures = 0;
+  get recovering() {
+    return this.failures > 0;
+  }
   private stableAt = 0;
   private position = 0;
   private movedAt = 0;

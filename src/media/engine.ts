@@ -10,6 +10,8 @@ export interface Engine {
         bufferBehind: number;
         rebufferingGoal: number;
         segmentPrefetchLimit: number;
+        safeSeekOffset?: number;
+        lowLatencyMode?: boolean;
         retryParameters?: {
           maxAttempts: number;
           connectionTimeout: number;
@@ -17,7 +19,10 @@ export interface Engine {
           timeout: number;
         };
       };
-      manifest?: { retryParameters: { maxAttempts: number } };
+      manifest?: {
+        retryParameters: { maxAttempts: number };
+        hls?: { liveSegmentsDelay: number };
+      };
     }): void;
     getNetworkingEngine(): {
       registerRequestFilter(
