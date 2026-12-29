@@ -1161,14 +1161,54 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   assert.equal(targets.length, previous + 2);
   assert.ok(ranges.length > inFlight);
   const count = ranges.length;
-  release.destroy();
-  release.destroy();
+  audio.updating = buffer.updating = true;
+  const close = release.destroy();
+  assert.equal(release.destroy(), close);
+  assert.deepEqual(revoked, [], 'a pending write must finish before detaching the native source');
+  audio.updating = false;
+  audio.dispatchEvent(new Event('updateend'));
+  await Promise.resolve();
+  assert.ok(media.srcObject);
+  buffer.updating = false;
+  buffer.dispatchEvent(new Event('updateend'));
+  await close;
   assert.deepEqual(revoked, [blob]);
   assert.equal(media.srcObject, null);
   await Promise.resolve();
   t.mock.timers.tick(5000);
   assert.equal(ranges.length, count);
   assert.deepEqual(failures, []);
+});
+
+test('a missing MP4 updateend skips synchronous detach and leaves no listener or URL', async (t) => {
+  const { getEventListeners } = require('node:events');
+  const { closeMp4Source } = require('../src/media/progressive');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = [];
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const media = {
+    removeAttribute: (name) => calls.push(name),
+    load: () => calls.push('load'),
+  };
+  t.mock.method(URL, 'revokeObjectURL', (url) => calls.push(url));
+  const buffer = new EventTarget();
+  buffer.updating = true;
+  const done = closeMp4Source(media, 'private', [buffer]);
+  assert.equal(getEventListeners(buffer, 'updateend').length, 1);
+  t.mock.timers.tick(499);
+  assert.deepEqual(calls, []);
+  t.mock.timers.tick(1);
+  await done;
+  assert.equal(getEventListeners(buffer, 'updateend').length, 0);
+  buffer.updating = false;
+  buffer.dispatchEvent(new Event('updateend'));
+  assert.deepEqual(calls, ['private']);
+  assert.deepEqual(
+    warnings.mock.calls.map((c) => c.arguments.join(' ')),
+    ['MP4 buffer release timeout'],
+  );
+  await closeMp4Source(media, 'idle', [buffer]);
+  assert.deepEqual(calls, ['private', 'src', 'load', 'idle']);
 });
 
 test('a cached Continue Watching card resumes the latest saved time after backing out', async (t) => {

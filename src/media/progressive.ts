@@ -135,6 +135,45 @@ export async function probeMp4Size(url: string, signal: AbortSignal) {
     file.stop();
   }
 }
+// Stop feeding both tracks before waiting. Clearing the source during a
+// native append can block the calling thread, especially on 4K streams.
+export async function closeMp4Source(media: VideoPlayer, url: string, buffers: SourceBuffer[]) {
+  const listeners = new Map<SourceBuffer, () => void>();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const pending = buffers.filter((buffer) => buffer.updating);
+    if (pending.length) {
+      const idle = await new Promise<boolean>((resolve) => {
+        let left = pending.length;
+        for (const buffer of pending) {
+          const done = () => {
+            if (listeners.delete(buffer)) {
+              buffer.removeEventListener('updateend', done);
+              if (--left === 0) resolve(true);
+            }
+          };
+          listeners.set(buffer, done);
+          buffer.addEventListener('updateend', done);
+        }
+        timeout = setTimeout(() => resolve(false), 500);
+      });
+      if (!idle) {
+        // Let MediaLifetime release the handle asynchronously instead.
+        console.warn('MP4 buffer release timeout');
+        return;
+      }
+    }
+    media.removeAttribute('src');
+    media.load();
+  } catch {
+    console.warn('MP4 source detach incomplete');
+  } finally {
+    clearTimeout(timeout);
+    for (const [buffer, done] of listeners) buffer.removeEventListener('updateend', done);
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function attachProgressive(
   media: VideoPlayer,
   url: string,
@@ -146,6 +185,7 @@ export function attachProgressive(
     tracks = new Map<number, Track>();
   let next = 0,
     objectUrl: string | undefined,
+    closing: Promise<void> | undefined,
     size = Infinity,
     prefetch: Mp4ReadAhead | undefined,
     eof = false,
@@ -170,10 +210,12 @@ export function attachProgressive(
     onFailure('MP4');
   }
   function destroy() {
-    if (dead) return;
+    if (dead) return closing;
     dead = true;
     if (!metadata) reject(Error('Playback canceled'));
+    const buffers: SourceBuffer[] = [];
     tracks.forEach((track) => {
+      buffers.push(track.buffer);
       track.dispose();
       track.queue.length = 0;
       track.bytes = 0;
@@ -185,14 +227,11 @@ export function attachProgressive(
     ms.removeEventListener('sourceopen', pump);
     media.removeEventListener('seeking', onSeek);
     if (objectUrl) {
-      try {
-        media.removeAttribute('src');
-        media.load();
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = undefined;
-      }
+      if (ms.readyState === 'closed') URL.revokeObjectURL(objectUrl);
+      else closing = closeMp4Source(media, objectUrl, buffers);
+      objectUrl = undefined;
     }
+    return closing;
   }
   register({ destroy });
   function push(track: Track) {
