@@ -307,8 +307,14 @@ export function attachProgressive(
     request?.cancel();
     schedule(0);
   }
+  // Only the last continuous range leads to the reader's current cursor.
+  // Playing an earlier range can stall at a gap while the reader fills the tail.
   function isBuffered(position: number) {
-    return Array.from(tracks.values()).every((track) => ahead(track, position) > 0);
+    return Array.from(tracks.values()).every(({ buffer }) => {
+      const ranges = buffer.buffered;
+      const last = ranges.length - 1;
+      return last >= 0 && ranges.start(last) <= position + 0.1 && ranges.end(last) > position;
+    });
   }
   function ahead(track: Track, position: number) {
     const b = track.buffer.buffered;
@@ -317,14 +323,14 @@ export function attachProgressive(
     }
     return 0;
   }
-  // After a backward discontinuity the reader will start at an earlier keyframe.
-  // A later disjoint range belongs to the old cursor. Keeping it can make a
-  // subsequent seek look buffered while the reader is many seconds behind it.
+  // The buffers may evict different timestamps. When either track needs a new
+  // cursor, remove both tails, including a range that straddles the target.
+  // Otherwise a full audio reserve can stop reads before video has any data.
   function discardFuture(track: Track, target: number) {
     const ranges = track.buffer.buffered;
     for (let i = 0; i < ranges.length; i++) {
+      if (ranges.end(i) <= target) continue;
       const start = ranges.start(i);
-      if (start <= target + 0.1) continue;
       const end = ranges.end(ranges.length - 1);
       if (end <= start) break;
       track.buffer.remove(start, end);
@@ -340,12 +346,12 @@ export function attachProgressive(
         return;
       }
       try {
-        if (isBuffered(pendingSeek)) {
-          pendingSeek = undefined;
-          for (const track of tracks.values()) push(track);
-          return schedule(0);
-        }
         if (prunedGeneration !== seekGeneration) {
+          if (isBuffered(pendingSeek)) {
+            pendingSeek = undefined;
+            for (const track of tracks.values()) push(track);
+            return schedule(0);
+          }
           prunedGeneration = seekGeneration;
           let removed = false;
           for (const track of tracks.values()) {

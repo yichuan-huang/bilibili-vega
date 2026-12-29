@@ -924,14 +924,50 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   // Vega can still expose the old ranges until both remove operations finish.
   media.currentTime = 35;
   media.dispatchEvent(new Event('seeking'));
-  for (const track of [audio, buffer]) {
-    track.buffered = { length: 0 };
-    track.updating = false;
-    track.dispatchEvent(new Event('updateend'));
+  function finishRemoval() {
+    for (const track of [audio, buffer]) {
+      track.buffered = { length: 0 };
+      track.updating = false;
+      track.dispatchEvent(new Event('updateend'));
+    }
   }
+  finishRemoval();
   t.mock.timers.tick(200);
   assert.equal(targets.length, seeks + 1, 'do not resume inside a range being discarded');
   assert.equal(targets.at(-1), 35);
+
+  // The audio range can start earlier than video after independent eviction.
+  // Keeping that long tail would stop prefetch before the first video request.
+  const partialReads = ranges.length;
+  audio.buffered = { length: 1, start: () => 20, end: () => 40 };
+  buffer.buffered = { length: 1, start: () => 24, end: () => 40 };
+  media.currentTime = 22;
+  media.dispatchEvent(new Event('seeking'));
+  await Promise.resolve();
+  t.mock.timers.tick(500);
+  assert.ok(buffer.updating);
+  assert.ok(audio.updating, 'drop audio ahead of a missing video range');
+  finishRemoval();
+  t.mock.timers.tick(500);
+  assert.ok(ranges.length > partialReads, 'refill video even if audio had a full reserve');
+
+  // A seek into the first range needs a new reader. The old cursor is beyond
+  // the second range and cannot supply the gap once playback reaches 33 s.
+  audio.buffered = buffer.buffered = {
+    length: 2,
+    start: (i) => [30, 34][i],
+    end: (i) => [33, 45][i],
+  };
+  const previous = targets.length;
+  media.currentTime = 32;
+  media.dispatchEvent(new Event('seeking'));
+  await Promise.resolve();
+  t.mock.timers.tick(200);
+  assert.ok(audio.updating && buffer.updating, 'do not resume inside a disconnected older range');
+  finishRemoval();
+  t.mock.timers.tick(200);
+  assert.equal(targets.length, previous + 1);
+  assert.equal(targets.at(-1), 32);
   const count = ranges.length;
   release.destroy();
   release.destroy();
