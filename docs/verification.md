@@ -949,3 +949,35 @@ Used the second guest for Home during the episode, then Popular loading and live
 - All 17 active live returns reconnected automatically. The minute away ended with a 2.74 s reconnect. All four paused returns prompted. Three confirmations and one cancellation worked. One new recommended room during setup failed the 15 s picture check and later showed Retry near the shared timeout. Back returned to the same card. Another room gave a picture in 4.84 s. The previously slow reference room had gone offline. Both the first attempt and manual retry reported offline in under one second, with no flags left.
 - The live return check alone overstated playback quality. Of 20 completed live returns with playback, 19 picture pairs exceeded 0.7 but nine end samples had just two flags. Continued observing that room. Only 116 of 300 quarter-second observations over 75 s had three flags. Two gaps without flags lasted about 15 and 17 s. The app showed a loading state. A further 128 s with the quality panel visible showed only original quality, two lines, repeated switches and a final Retry. Only 171 of 512 reads had three flags. After manual retry and a line switch, 86 of 300 did. A lower tier was unavailable in this room.
 - The last follow-up lost a tree query at 75 s. The host window detector received sound and zero screen samples during both panel checks. Guest full pressure reached 7.25% over ten seconds with 6.21 s of cumulative pressure. Do not count this sequence as a sustained pass or assign all stalls to the source or the app. No matching incident, native background release warning or adapter timeout was found in the filtered observations. Use a fresh guest and fewer image requests for the longer run.
+
+## Release regression · 1.0.1 build 53
+
+Built the simulator package from `5e5f176d77e74c75d0ebe64509813f976cbdd0b2` with the AArch64 Compose command above, including `3f4c57e`. The strict project gate, 44 pinned dependency findings, native validation, VPT and 14-entry package check passed. Verified SHA-256 `2ac2b00ebd7eee94221de484863ba1325aa1af9b05db997d0a3d40541bc0ae4b` before installation. Separate SDK 2.0.15159 guests, Chinese interface and no hardware.
+
+### Direction keys immediately after Back
+
+Used the [six-round procedure](simulator.md#playback-checks) with a synthetic 720p cast. Numbers count correct final positions. No extra key should restore card one. Right should reach card two. All three runs cleared the media flags and sender ownership on each exit.
+
+| Build | No input | 30 ms | 80 ms | 120 ms | 200 ms | 350 ms | First card with no input, median / high in ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 6/6 | 0/6 | 2/6 | 5/6 | 6/6 | 6/6 | 529.5 / 542 |
+| 52, same navigation as 50 | 6/6 | 0/6 | 4/6 | 6/6 | 6/6 | 6/6 | 512 / 524 |
+| 53 | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | 523.5 / 531 |
+
+The interval columns start at command completion, typically about 290 ms after Back dispatch. The final column starts at dispatch and includes accessibility polling. Grid availability for the next key improved with the synchronous cache read. Time to the first focused card changed little. No buffered replay or forced focus movement was needed. An exploratory Right at 124 ms from dispatch on 50 overlapped Back and left the player open. Excluded that case and an initial check that sent Stop after the owner had already closed. These command timings do not measure a physical remote.
+
+On build 53, repeated the return check with four real Popular videos in a square. Used Right, Down, Left and Up, each with 0, 30, 80 and 120 ms after Back command completion. All 16 videos showed changing frames. Median / high time to picture was 2,863.5 / 4,734 ms. All 16 returns moved exactly one card and had zero flags at two seconds. The app stayed in the foreground. The subsequent guest lifecycle and SDK export check found no matching incident.
+
+### Background graphics cache experiment
+
+Tested a private AArch64 build 52 from `94cfd07` with a C++ request to clear the UI memory cache on its run loop. VPT passed, SHA-256 `70acb7785d481cabc4e03ce828a7c0736e57fcde8ecd45804487e1ac47ae7003`. The native bridge accepted six requests. The filtered log did not confirm completion of the scheduled work. No change to process limits or system configuration.
+
+After the respective 36 exits above, alternated three pairs of 4K30 MP4 and 1080p60 HLS casts per guest. At five seconds required three flags and playing state, then an advancing clock before Home at seven seconds. Relaunched after ten seconds and checked focus and empty transport. The last background sample was near 9.7 s. PSS and USS are for the main process, in MiB.
+
+| Build | 4K background PSS median | HLS background PSS median | All background PSS median / high | Background USS median | Card after relaunch, median ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 50 | 222.57 | 189.20 | 205.19 / 228.41 | 176.38 | 306.5 |
+| 52 | 212.63 | 189.03 | 200.38 / 218.13 | 172.56 | 304 |
+| 53 | 242.58 | 202.45 | 209.93 / 247.10 | 181.20 | 308.5 |
+
+All 18 visits kept the process. The first observation with zero flags took at most 1.53 s. All returns had zero position and duration, no media and first-card focus. Median PSS on 52 was lower by 4.81 MiB than on 50. The 4K readings within 53 varied by 30.21 MiB. Every last background reading exceeded the published 150 MB budget. A single mixed session per build cannot establish a repeatable reduction. Excluded the graphics module and its generated files. Use clean guests and controlled playback order for the main comparison.
