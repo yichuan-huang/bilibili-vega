@@ -11,6 +11,10 @@
         "你可以用访客模式浏览。扫码登录由哔哩哔哩处理，电视通过应用私有 Cookie 保存会话。旧版保存的会话可能仍在应用私有存储中。电视还会保存搜索历史、显示偏好，以及每个用户最多 60 条继续观看记录。你主动进行的账号操作会发送给哔哩哔哩。"
       ],
       [
+        "\u5207\u56de\u5e94\u7528\u65f6\u6062\u590d\u64ad\u653e",
+        "\u8fdb\u5165\u540e\u53f0\u65f6\uff0c\u6bcf\u4e2a\u8d26\u53f7\u6216\u8bbf\u5ba2\u53ef\u989d\u5916\u4fdd\u5b58\u4e00\u6761\u672c\u5730\u8bb0\u5f55\uff0c\u5305\u542b\u6807\u9898\u3001\u5185\u5bb9\u6807\u8bc6\u3001\u6682\u505c\u72b6\u6001\u3001\u65f6\u95f4\u548c\u53ef\u7528\u7684\u64ad\u653e\u8fdb\u5ea6\u3002\u6295\u5c4f\u548c\u5a92\u4f53\u5730\u5740\u4e0d\u4fdd\u5b58\u5728\u8be5\u8bb0\u5f55\u4e2d\u3002\u91cd\u65b0\u542f\u52a8\u65f6\uff0c\u5e94\u7528\u8bfb\u53d6\u5e76\u5220\u9664\u5f53\u524d\u7528\u6237\u7684\u8bb0\u5f55\u3002\u76f4\u64ad\u8d85\u8fc7 30 \u5206\u949f\u3001\u70b9\u64ad\u8d85\u8fc7 24 \u5c0f\u65f6\u5c06\u4e0d\u518d\u6062\u590d\u3002"
+      ],
+      [
         "同一局域网的设备",
         "投屏默认在应用位于前台时开启。同一网络上的设备可发现接收端的地址、名称及持久化随机标识，发送媒体地址、标题和控制指令，并读取播放状态。匹配原视频时可能使用观看记录，或在你选择查找后向哔哩哔哩发送标题。可在「投屏」页关闭接收。"
       ],
@@ -40,6 +44,10 @@
         "Guest browsing is available. Bilibili handles QR sign-in. The TV keeps the session in an app-private cookie jar. Older installations may also have a legacy session in private app storage. The TV stores search history, display settings and up to 60 local resume entries per user. Account actions you choose are sent to Bilibili."
       ],
       [
+        "Returning to playback",
+        "When you leave the app, it can save one extra local record per account or guest with a title, media IDs, pause state, time and position if available. It excludes casting and media URLs. On relaunch the app reads and removes the current viewer’s record. It ignores live records older than 30 minutes and video records older than 24 hours."
+      ],
+      [
         "Local network",
         "While the app is in the foreground, the cast receiver is enabled by default. Devices on your network can discover its address, name and persistent random identifier, send media URLs, titles and playback commands, and read playback state. Identifying the original video can use viewing history or send the title to Bilibili when you choose a lookup. Turn the receiver off on the Cast screen."
       ],
@@ -67,6 +75,10 @@
       [
         "Cuenta y datos locales",
         "Puedes explorar como visitante. Bilibili gestiona el acceso por código QR. La aplicación almacena la sesión en cookies privadas y, en instalaciones antiguas, puede conservarla en su almacenamiento privado. Guarda búsquedas, preferencias y hasta 60 entradas de reproducción por usuario. Las acciones que elijas para tu cuenta se envían a Bilibili."
+      ],
+      [
+        "Reanudar la reproducción",
+        "Al salir de la aplicación, puede guardarse un registro local adicional por cuenta o visitante con el título, identificadores, estado de pausa, hora y posición si está disponible. Se excluyen las sesiones de envío y las URL de reproducción. Al reiniciarse, la aplicación lee y elimina el registro del usuario actual. Se ignoran los registros de directos de más de 30 minutos y de vídeos de más de 24 horas."
       ],
       [
         "Red local",
