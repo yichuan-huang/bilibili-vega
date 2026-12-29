@@ -211,7 +211,7 @@ export function Search({
         value={word}
         onChangeText={setWord}
         onSubmitEditing={() => search(word)}
-        placeholder={t('视频、BV 号或番剧链接')}
+        placeholder={t(category === 'live' ? 'liveInput' : '视频、BV 号或番剧链接')}
         placeholderTextColor={C.muted}
         style={{ color: C.text, fontSize: 30 * s, backgroundColor: C.panel, padding: 18 * s }}
       />
@@ -447,10 +447,25 @@ export default function Library({
                 {state === 'loading'
                   ? '正在载入…'
                   : state === 'ok'
-                    ? '这里还没有内容'
+                    ? ['search', 'liveSearch'].includes(view.kind)
+                      ? t('noMatches')
+                      : '这里还没有内容'
                     : statusMessage(state, prefs.lang)}
               </Text>
               {state !== 'loading' && nav('重新载入', () => bump((n) => n + 1), 0)}
+              {state !== 'loading' &&
+                view.kind === 'liveArea' &&
+                nav('searchArea', () =>
+                  select({ kind: 'liveSearch', term: view.title, title: view.title }, view),
+                )}
+              {state !== 'loading' &&
+                ['liveArea', 'liveAreas', 'liveSearch'].includes(view.kind) &&
+                nav('liveBrowse', () =>
+                  select({ kind: 'live', title: 'live' }, view.parent || null),
+                )}
+              {state !== 'loading' &&
+                ['search', 'liveSearch', 'liveArea'].includes(view.kind) &&
+                nav('search', () => open(view.kind === 'search' ? 'search' : 'liveSearch'))}
               {state !== 'loading' && nav('换个栏目', () => setSide(true))}
             </View>
           ) : (

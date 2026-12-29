@@ -2,7 +2,7 @@ import type { Item, ViewKey, ViewState, Results } from './src/types';
 import type { Prefs } from './presentation';
 import { errorText } from './src/types';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, Display, defaults } from './presentation';
+import { Text, Display, defaults, useMessage } from './presentation';
 import {
   AppRegistry,
   useKeplerAppStateManager,
@@ -27,6 +27,7 @@ import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume
 import type { ResumePoint } from './src/media/resume';
 
 function App() {
+  const t = useMessage();
   const manager = useKeplerAppStateManager();
   const [foreground, setForeground] = useState(() => manager.getCurrentState() !== 'background');
   const [confirmResume, setConfirmResume] = useState(false);
@@ -97,6 +98,12 @@ function App() {
     setRoute('library');
   }
   function search(q: string, category = 'video') {
+    const live = q.match(/^https?:\/\/live\.bilibili\.com\/(?:blanc\/)?(\d+)(?:[/?#].*)?$/i);
+    const roomId = Number(live?.[1] || (category === 'live' && /^\d+$/.test(q) ? q : ''));
+    if (Number.isSafeInteger(roomId) && roomId > 0) {
+      play({ roomId, title: t('live') });
+      return;
+    }
     if (category === 'live') {
       section({ kind: 'liveSearch', term: q, title: q });
       return;

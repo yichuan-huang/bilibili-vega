@@ -162,6 +162,8 @@ export function message(value: string, lang: string) {
 }
 // Status text comes from the app or the service. Only translate known app prefixes.
 export function statusMessage(value: string, lang: string): string {
+  const restricted = /^哔哩哔哩返回 (HTTP 412|HTTP 429|-352|-412)(?: |$)/.exec(value);
+  if (restricted) return message('restricted', lang) + ' (' + restricted[1] + ')';
   if (lang !== 'en' || typeof value !== 'string') return value;
   const found = '已找到 · ';
   if (value.startsWith(found)) return message('已找到', lang) + ' · ' + value.slice(found.length);

@@ -38,6 +38,18 @@ function localPage(rows: Item[], page: number, count: number) {
   const start = (page - 1) * count;
   return { rows: rows.slice(start, start + count), more: rows.length > start + count };
 }
+function searchResults(result: Fields, category: string) {
+  const rows = list(result.result);
+  const groups = rows.filter((v) => v.result_type === category && Array.isArray(v.data));
+  if (groups.length) return groups.flatMap((v) => list(v.data));
+  return rows.length ? rows : list(record(result.result)[category]);
+}
+function seasonNumber(v: Fields) {
+  const direct = num(v.season_id || v.seasonId);
+  if (direct > 0) return direct;
+  const match = str(v.goto_url || v.url).match(/\/bangumi\/play\/ss(\d+)(?:[/?#]|$)/i);
+  return num(match?.[1]);
+}
 function pageOf(value: unknown, count: number, more?: boolean) {
   const rows = list(value);
   return { rows: rows.map(archive).filter((v) => v.id), more: more ?? rows.length === count };
@@ -63,14 +75,15 @@ export async function listVideos(
             ? 'media_bangumi'
             : 'video';
       const d = await signed(
-        '/x/web-interface/search/type',
+        '/x/web-interface/wbi/search/type',
         { keyword: term, search_type: category, page, page_size: count },
         signal,
       );
       const more = page < num(d.numPages);
+      const rows = searchResults(d, category);
       if (category === 'bili_user')
         return {
-          rows: list(d.result)
+          rows: rows
             .map((v) =>
               folder(
                 str(v.uname),
@@ -83,16 +96,18 @@ export async function listVideos(
         };
       if (category === 'media_bangumi')
         return {
-          rows: list(d.result)
+          rows: rows
             .map((v) => ({
               title: str(v.title).replace(/<\/?em[^>]*>/g, ''),
-              seasonId: num(v.season_id),
-              image: str(v.cover),
+              seasonId: seasonNumber(v),
+              image: str(v.cover)
+                .replace(/^\/\//, 'https://')
+                .replace(/^http:/, 'https:'),
             }))
             .filter((v) => v.seasonId),
           more,
         };
-      return pageOf(d.result, count, more);
+      return pageOf(rows, count, more);
     }
     case 'popular': {
       const d = await data('/x/web-interface/popular', { pn: page, ps: count }, signal);
@@ -271,16 +286,26 @@ export async function listVideos(
       return localPage(d.map(archive), page, count);
     }
     case 'liveAreas': {
-      const groups = await data('/xlive/web-interface/v1/index/getWebAreaList', {}, signal, LIVE);
-      return {
-        rows: list(groups.data).flatMap((g) =>
-          list(g.list).map((area) => {
-            const title = str(area.name);
-            return folder(title, { kind: 'liveArea', id: num(area.id), mid: num(g.id), title });
+      const directory = await data('/room/v1/Area/getList', {}, signal, LIVE);
+      const groups = list(directory.data);
+      const parent = num(id);
+      const entries = parent ? list(groups.find((g) => num(g.id) === parent)?.list) : groups;
+      return localPage(
+        entries
+          .filter((e) => num(e.id) > 0 && str(e.name))
+          .map((e) => {
+            const title = str(e.name);
+            const id = num(e.id);
+            return folder(
+              title,
+              parent
+                ? { kind: 'liveArea', id, mid: parent, title }
+                : { kind: 'liveAreas', id, title },
+            );
           }),
-        ),
-        more: false,
-      };
+        page,
+        count,
+      );
     }
     case 'liveArea':
     case 'liveFollowing':
@@ -289,14 +314,20 @@ export async function listVideos(
       const result =
         kind === 'liveSearch'
           ? await signed(
-              '/x/web-interface/search/type',
+              '/x/web-interface/wbi/search/type',
               { search_type: 'live_room', keyword: term, page, page_size: count },
               signal,
             )
           : kind === 'liveArea'
             ? await data(
-                '/xlive/web-interface/v1/second/getList',
-                { platform: 'web', parent_area_id: view.mid, area_id: id, page, page_size: count },
+                '/room/v3/area/getRoomList',
+                {
+                  parent_area_id: view.mid,
+                  area_id: id,
+                  page,
+                  page_size: count,
+                  sort_type: 'online',
+                },
                 signal,
                 LIVE,
               )
@@ -306,7 +337,10 @@ export async function listVideos(
                 signal,
                 LIVE,
               );
-      const rooms = list(result.result || result.list || result.rooms);
+      const rooms =
+        kind === 'liveSearch'
+          ? searchResults(result, 'live_room')
+          : list(result.list || result.rooms || result.result);
       return {
         rows: rooms
           .map((v) => ({

@@ -185,7 +185,7 @@ export function card(v: Fields): Item {
 }
 export const pageSize = 6;
 export async function catalog(term: string, page: number, signal?: AbortSignal) {
-  const path = term ? '/x/web-interface/search/type' : '/x/web-interface/popular';
+  const path = term ? '/x/web-interface/wbi/search/type' : '/x/web-interface/popular';
   const args = term
     ? {
         search_type: 'video',

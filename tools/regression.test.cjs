@@ -314,3 +314,111 @@ test('local playback never updates the transport state of a cast sender', async 
   await act(async () => media.dispatchEvent(new Event('ended')));
   assert.equal(cast.status.playState, 'idle');
 });
+
+test('live categories use the public directory and limit both levels to a TV page', async (t) => {
+  const { listVideos } = require('../libraryApi');
+  const signal = new AbortController().signal;
+  const groups = Array.from({ length: 7 }, (_, i) => ({
+    id: i + 1,
+    name: 'Group ' + i,
+    list: Array.from({ length: 9 }, (_, j) => ({ id: String(j + 101), name: 'Area ' + j })),
+  }));
+  t.mock.method(api, 'data', async (path, p, signal, host) => {
+    assert.equal(host, api.LIVE);
+    assert.equal(path, '/room/v1/Area/getList');
+    return { data: groups };
+  });
+  const rows = (v, p) => listVideos(v, p, 6, null, signal, 'guest');
+  const top = await rows({ kind: 'liveAreas' }, 1);
+  assert.equal(top.rows.length, 6);
+  assert.equal(top.more, true);
+  const sub = await rows(top.rows[2].target, 2);
+  assert.equal(sub.rows.length, 3);
+  assert.equal(sub.more, false);
+  assert.deepEqual(sub.rows[0].target, { kind: 'liveArea', mid: 3, id: 107, title: 'Area 6' });
+});
+test('series and room search accept grouped results and preserve empty or restricted responses', async (t) => {
+  const { listVideos } = require('../libraryApi');
+  const search = async (kind, category) =>
+    listVideos(
+      { kind, term: 'fixture', category },
+      1,
+      6,
+      null,
+      new AbortController().signal,
+      'guest',
+    );
+  const results = [
+    {
+      result: [
+        {
+          result_type: 'media_bangumi',
+          data: [
+            {
+              title: '<em>Test</em>',
+              goto_url: 'https://www.bilibili.com/bangumi/play/ss82',
+              cover: '//image.invalid/test.jpg',
+            },
+          ],
+        },
+      ],
+    },
+    { result: { live_room: [{ room_id: 51, title: '<em>Test</em>' }] } },
+    { result: [] },
+  ];
+  t.mock.method(api, 'signed', async (path) => {
+    assert.equal(path, '/x/web-interface/wbi/search/type');
+    if (!results.length) throw Error('哔哩哔哩返回 HTTP 412');
+    return results.shift();
+  });
+  const series = await search('search', 'series');
+  assert.equal(series.rows[0].seasonId, 82);
+  assert.equal(series.rows[0].title, 'Test');
+  assert.equal(series.rows[0].image, 'https://image.invalid/test.jpg');
+  assert.equal((await search('liveSearch')).rows[0].roomId, 51);
+  assert.deepEqual((await search('liveSearch')).rows, []);
+  await assert.rejects(search('liveSearch'), /412/);
+  assert.equal(api.signed.mock.callCount(), 4);
+  const { statusMessage } = require('../presentation');
+  assert.match(statusMessage('哔哩哔哩返回 HTTP 412', 'zh'), /稍后/);
+  assert.match(statusMessage('哔哩哔哩返回 -352', 'en'), /later/);
+});
+
+test('area listings use the public room directory and carry both area identifiers', async (t) => {
+  const { listVideos } = require('../libraryApi');
+  t.mock.method(api, 'data', async (path, params, signal, host) => {
+    assert.equal(path, '/room/v3/area/getRoomList');
+    assert.deepEqual(params, {
+      parent_area_id: 2,
+      area_id: 51,
+      page: 3,
+      page_size: 6,
+      sort_type: 'online',
+    });
+    assert.equal(host, api.LIVE);
+    return { list: [{ roomid: 16, title: 'Match', user_cover: '//image.invalid/stream.jpg' }] };
+  });
+  const page = await listVideos(
+    { kind: 'liveArea', mid: 2, id: 51 },
+    3,
+    6,
+    null,
+    new AbortController().signal,
+    'guest',
+  );
+  assert.equal(page.rows[0].roomId, 16);
+  assert.equal(page.more, false);
+});
+test('entering a public live room link opens the room directly without keyword search', async (t) => {
+  appFixture(t);
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  const { default: Library, Search } = require('../Library');
+  await act(async () => tree.root.findByType(Library).props.open('liveSearch'));
+  await act(async () =>
+    tree.root.findByType(Search).props.open('https://live.bilibili.com/1234?from=test', 'live'),
+  );
+  const item = tree.root.findByType(Player).props.item;
+  assert.equal(item.roomId, 1234);
+  assert.equal(item.title, '直播');
+});
