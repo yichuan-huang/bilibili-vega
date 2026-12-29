@@ -6,6 +6,21 @@ const { tmpdir } = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
+test('both installation guides use the default release package names', () => {
+  const read = (name) => fs.readFileSync(join(__dirname, '..', name), 'utf8');
+  const { version } = JSON.parse(read('package.json'));
+  const number = read('docker/build.sh').match(/BUILD_NUMBER:-(\d+)/)?.[1];
+  assert.ok(number, 'Missing default build number');
+  assert.equal(read('manifest.toml').match(/^version = "([^"]+)"$/m)?.[1], version);
+  const packages = ['aarch64', 'armv7'].map(
+    (target) => `bilibili-vega-${version}-${number}-${target}.vpkg`,
+  );
+  for (const name of ['README.md', 'README.zh-CN.md']) {
+    const files = read(name).match(/bilibili-vega-[\w.-]+\.vpkg/g);
+    assert.deepEqual([...new Set(files)].sort(), packages, name);
+  }
+});
+
 // All CLI calls stay in a private fixture, including the initial connection probe.
 function smoke(t, scenario, target = 'aarch64') {
   const work = fs.mkdtempSync(join(tmpdir(), 'vega-smoke-'));

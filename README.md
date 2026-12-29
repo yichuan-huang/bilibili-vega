@@ -6,6 +6,8 @@ A community Bilibili client for the third-generation Fire TV Stick 4K with Vega 
 
 Playback and remote checks use the AArch64 Vega simulator. The ARMv7 TV package has passed build and package checks. Actual Fire TV memory, frame rate and audio sync still need hardware measurements. See [the current results](docs/verification.md#current-results).
 
+**Known limitation.** After two half-hour live sessions, the simulator still used about 188 and 214 MiB of main-process PSS in the background. Both exceed [Amazon's 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq). The system may stop the app while you are away. See [the measurements and return behavior](docs/verification.md#home-and-exit-after-each-live-run).
+
 ## Using the remote
 
 - Browse popular videos as a guest. Open Channels for recommendations, rankings, categories, local resume and account libraries. Search by video, creator, series or live room. The Live screen offers categories, followed rooms and keyword search. Enter a room number in Live search or paste a room link to open it directly.
@@ -37,12 +39,12 @@ Install and activate the host Vega SDK. Pair an authorized device in developer m
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.1-35-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.1-35-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.1-64-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.1-64-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.1-35-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
+For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.1-64-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
 
 If several otherwise playable clips lose sound and show error 3 on one simulator, try another clip, then restart the virtual device. Keep the existing profile intact. In [one simulator trial](docs/verification.md#interrupted-order-control-and-audio-isolation) the audio output failed across two app versions. The error code alone cannot identify the cause.
 
