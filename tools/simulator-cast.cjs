@@ -67,7 +67,10 @@ function seekGroups(plan) {
 
 // A single cycle can miss a stall on a later discontinuity. Keep the decoder
 // alive and measure from the last acknowledgment in each group.
-async function checkSeeks(plan, send, output, wait = delay, now = () => performance.now()) {
+async function checkSeeks(plan, send, output, options = {}) {
+  const { file = '/large.mp4', wait = delay, now = () => performance.now() } = options;
+  if (!['/small.mp4', '/flash.mp4', '/large.mp4'].includes(file))
+    throw Error('Expected an MP4 fixture');
   const groups = seekGroups(plan);
   const read = () => report(send('GetTransportInfo'), send('GetPositionInfo'));
   if (read().state !== 'NO_MEDIA_PRESENT') throw Error('Expected idle receiver');
@@ -77,7 +80,7 @@ async function checkSeeks(plan, send, output, wait = delay, now = () => performa
     return Number(match[1]);
   };
   try {
-    await run(commands(['play', '/large.mp4']), send, output);
+    await run(commands(['play', file]), send, output);
     await wait(5000);
     if (read().state !== 'PLAYING') throw Error('Fixture failed to start');
     for (const [i, jumps] of groups.entries()) {
@@ -141,7 +144,7 @@ function send(action, value) {
 async function main() {
   const args = process.argv.slice(2);
   const repeated = args[0] === 'check-seeks';
-  if (repeated && (args.length !== 2 || !/^([1-9]|10|gaps|varied)$/.test(args[1])))
+  if (repeated && (args.length > 3 || !/^([1-9]|10|gaps|varied)$/.test(args[1])))
     throw Error('Expected a cycle count, gaps or varied');
   const steps = repeated ? null : commands(args);
   const app = 'com.yichuanhuang.bilibilivega.main';
@@ -152,7 +155,10 @@ async function main() {
     .find((fields) => fields[0] === app);
   if (row?.[4] !== 'VISIBLE') throw Error('Expected a visible guest app');
   const output = (r) => console.log(JSON.stringify(r));
-  if (repeated) await checkSeeks(/^\d+$/.test(args[1]) ? Number(args[1]) : args[1], send, output);
+  if (repeated)
+    await checkSeeks(/^\d+$/.test(args[1]) ? Number(args[1]) : args[1], send, output, {
+      file: args[2],
+    });
   else await run(steps, send, output);
 }
 

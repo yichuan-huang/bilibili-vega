@@ -208,7 +208,7 @@ test('the simulator sender validates a whole sequence before dispatch and emits 
     assert.throws(() => commands(input.split(' ')));
 });
 
-test('the 4K seek check validates the final target, refuses active media and stops on failure', async () => {
+test('the MP4 seek check validates the final target, refuses active media and stops on failure', async () => {
   const { checkSeeks } = require('./simulator-cast.cjs');
   let playing = false;
   let position = 0;
@@ -216,10 +216,11 @@ test('the 4K seek check validates the final target, refuses active media and sto
   let started = 0;
   let frozenDelta;
   let stale = false;
+  const sources = [];
   const seeks = [];
   const reports = [];
   const send = (action, value) => {
-    if (action === 'SetAVTransportURI') assert.equal(value, '/large.mp4');
+    if (action === 'SetAVTransportURI') sources.push(value);
     if (action === 'Play') playing = true;
     if (action === 'Stop') playing = false;
     if (action === 'Seek') {
@@ -244,23 +245,25 @@ test('the 4K seek check validates the final target, refuses active media and sto
       );
     }
   };
-  const check = (n) =>
-    checkSeeks(
-      n,
-      send,
-      (r) => reports.push(r),
-      async (ms) => {
+  const check = (n, file) =>
+    checkSeeks(n, send, (r) => reports.push(r), {
+      file,
+      wait: async (ms) => {
         elapsed += ms;
       },
-      () => elapsed,
-    );
+      now: () => elapsed,
+    });
 
   for (const n of [0, -1, 1.5, 11, NaN]) await assert.rejects(check(n));
+  for (const file of ['/tv.m3u8', '/other.mp4', '/small.mp4?extra', '/p11/large.mp4'])
+    await assert.rejects(check(1, file), /fixture/);
+  assert.deepEqual(sources, []);
   playing = true;
   await assert.rejects(check(1), /idle/);
   assert.ok(playing);
   playing = false;
   await check(2);
+  assert.deepEqual(sources, ['/large.mp4']);
   const cycle = [38, 4, 45, 22, 6, 39, 12, 46, 8, 28, 6];
   assert.deepEqual(seeks, [...cycle, ...cycle]);
   assert.equal(playing, false);
@@ -280,6 +283,13 @@ test('the 4K seek check validates the final target, refuses active media and sto
   assert.equal(seeks.length, 140);
   assert.deepEqual(seeks.slice(0, 6), [1.25, 23.75, 22.75, 22, 36.5, 34]);
   assert.deepEqual(seeks.slice(-3), [37, 39.25, 1]);
+  const expected = [...seeks];
+  for (const file of ['/small.mp4', '/flash.mp4']) {
+    seeks.length = 0;
+    await check('varied', file);
+    assert.equal(sources.at(-1), file);
+    assert.deepEqual(seeks, expected);
+  }
   await assert.rejects(check('other'));
   for (frozenDelta of [0, 1]) {
     await assert.rejects(check(1), /progress/);

@@ -113,7 +113,7 @@ The production reader and MP4Box process the same 140 varied targets for each of
 
 ### Repeated 4K seeks
 
-Use the same subshell with a fresh idle receiver. Replace the playback commands with the following line to run 35 groups without restarting the decoder.
+Use the same subshell with a fresh idle receiver. Replace the playback commands with the following line to run 35 groups in one sender session.
 
 ```sh
 cast_fixture check-seeks 5
@@ -129,7 +129,15 @@ cast_fixture check-seeks gaps
 
 The 25 targets begin at 26.5, 22.5, 35.5 and 32 seconds. The fourth jump can land in a short range with no path to the next fragment. Another sequence tests a jump when only one of the tracks covers the target. The first four targets repeat at the end. The receiver rounds down to whole seconds in its status, so a seek to 22.5 s can initially report 22 s. The second reading must show progress.
 
-For a longer test, `cast_fixture check-seeks varied` uses a fixed seed to issue 140 jumps in quarter-second increments. Each run takes about 17 minutes. Repeat from an empty profile to compare memory after seeking to different parts of the file.
+For a longer test, use a fresh guest for each of the following runs. Each command uses the same fixed seed to issue 140 jumps in quarter-second increments and takes about 17 minutes. Without a path the sender uses the 4K file. The second and third commands exercise 1080p60 and 720p30.
+
+```sh
+cast_fixture check-seeks varied
+cast_fixture check-seeks varied /flash.mp4
+cast_fixture check-seeks varied /small.mp4
+```
+
+For the varied measurement, compare the video area at 4 and 6.15 seconds in groups 5, 12, 19 and every seventh group thereafter. Exclude the controls, which can change over a frozen picture. A second check is the number printed on the source frame. Check flags, progress and process identity separately at 2, 3, 4, 5 and 6.15 seconds. Expect a single sender session even if the app renews the decoder during a jump.
 
 Use a separate observer for memory and session flags. For a visual cross-check compare pictures near 5 and 6.35 seconds after the fifth group in each cycle. Keep the pictures private. If the command fails, check receiver state and process continuity before retrying. A clock reading alone cannot confirm motion or sound.
 
