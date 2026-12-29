@@ -309,13 +309,16 @@ export function attachProgressive(
   }
   // Only the last continuous range leads to the reader's current cursor.
   // Playing an earlier range can stall at a gap while the reader fills the tail.
+  // Check exact coverage. Even a gap shorter than a tenth of a second can
+  // leave Vega waiting for an earlier frame indefinitely.
   function isBuffered(position: number) {
     return Array.from(tracks.values()).every(({ buffer }) => {
       const ranges = buffer.buffered;
       const last = ranges.length - 1;
-      return last >= 0 && ranges.start(last) <= position + 0.1 && ranges.end(last) > position;
+      return last >= 0 && ranges.start(last) <= position && ranges.end(last) > position;
     });
   }
+  // A small offset near the start of a file still counts toward read-ahead.
   function ahead(track: Track, position: number) {
     const b = track.buffer.buffered;
     for (let i = 0; i < b.length; i++) {

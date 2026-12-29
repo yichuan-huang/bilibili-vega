@@ -968,6 +968,25 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   t.mock.timers.tick(200);
   assert.equal(targets.length, previous + 1);
   assert.equal(targets.at(-1), 32);
+  // Native video begins at 32.067 s after eviction. At 32.000 s the decoder
+  // stays in seeking even though audio covers the requested timestamp.
+  audio.buffered = { length: 1, start: () => 30.507, end: () => 46.613 };
+  buffer.buffered = { length: 1, start: () => 32.067, end: () => 48.1 };
+  media.currentTime = 32.067;
+  media.dispatchEvent(new Event('seeking'));
+  await Promise.resolve();
+  t.mock.timers.tick(200);
+  assert.equal(audio.updating || buffer.updating, false, 'retain data at the exact start');
+  const inFlight = ranges.length;
+  media.currentTime = 32;
+  media.dispatchEvent(new Event('seeking'));
+  await Promise.resolve();
+  t.mock.timers.tick(200);
+  assert.ok(audio.updating && buffer.updating, 'a gap of 67 ms still needs an earlier keyframe');
+  finishRemoval();
+  t.mock.timers.tick(200);
+  assert.equal(targets.length, previous + 2);
+  assert.ok(ranges.length > inFlight);
   const count = ranges.length;
   release.destroy();
   release.destroy();
