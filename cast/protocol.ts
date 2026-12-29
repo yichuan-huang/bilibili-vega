@@ -175,7 +175,7 @@ export class CastLanServer {
       this.controller.trace('Nirvana ' + (/^[A-Za-z]{1,35}$/.test(action) ? action : 'other'));
       if (action === 'GetAppInfo') {
         body =
-          '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetAppInfoResponse xmlns:u="urn:app-bilibili-com:service:NirvanaControl:3"><PackageName>com.iori.bilibilitv</PackageName><FriendlyName>BiliTV · Fire TV</FriendlyName></u:GetAppInfoResponse></s:Body></s:Envelope>';
+          '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetAppInfoResponse xmlns:u="urn:app-bilibili-com:service:NirvanaControl:3"><PackageName>com.yichuanhuang.bilibilivega</PackageName><FriendlyName>BiliTV Vega · Fire TV</FriendlyName></u:GetAppInfoResponse></s:Body></s:Envelope>';
         headers['Content-Type'] = 'text/xml; charset="utf-8"';
       } else {
         status = 500;

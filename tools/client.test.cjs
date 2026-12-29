@@ -28,7 +28,7 @@ test('guest, QR expiry, verified login and logout use the native session', async
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const tree = await mount(Login, { s: 1, close() {}, onAuth() {} });
   await act(async () => t.mock.timers.tick(2500));
-  assert.match(JSON.stringify(tree.toJSON()), /QR code expired/);
+  assert.match(JSON.stringify(tree.toJSON()), /二维码已过期/);
   await unmount(tree);
   logged = true;
   assert.equal(await api.confirmSession(), true);
@@ -142,4 +142,35 @@ test('leaving a live room cancels a pending reconnect', async (t) => {
   await unmount(tree);
   await act(async () => t.mock.timers.tick(30000));
   assert.equal(sockets.length, count);
+});
+
+test('new package defaults to Chinese, preserves system preference and waits on VOD resume', async () => {
+  const { rn } = require('./tv.cjs');
+  require('../index');
+  const { defaults, message } = require('../presentation');
+  assert.equal(defaults.lang, 'zh');
+  assert.equal(message('resume', 'es'), 'Seguir viendo');
+  storage.set('cast.enabled', '0');
+  global.fetch = async (url) => ({
+    ok: true,
+    json: async () => ({ code: 0, data: url.includes('nav') ? { isLogin: false } : { list: [] } }),
+  });
+  const tree = await mount(rn.App, {});
+  const { cast } = require('../cast/receiver');
+  await act(async () => cast.emitter.emit('intent', { type: 'play', bvid: 'BV1234567890' }));
+  await act(async () =>
+    events.emit('url', { url: 'pkg://com.yichuanhuang.bilibilivega.main?bvid=BV1234567890' }),
+  );
+  assert.equal(players.at(-1).active, true);
+  await act(async () => events.emit('change', 'background'));
+  assert.equal(players.at(-1).active, false);
+  const count = players.length;
+  await act(async () => events.emit('change', 'active'));
+  assert.equal(players.length, count);
+  assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
+  await act(async () => tree.root.findAllByType('Pressable')[0].props.onPress());
+  assert.equal(players.length, count + 1);
+  await unmount(tree);
+  assert.equal(players.at(-1).active, false);
+  storage.delete('cast.enabled');
 });

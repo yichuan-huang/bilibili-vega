@@ -22,7 +22,7 @@ function createDeviceProfile(
     uuid: options.uuid,
     ip: options.ip || '127.0.0.1',
     httpPort: options.httpPort || 9958,
-    friendlyName: options.friendlyName || 'BiliTV · Fire TV',
+    friendlyName: options.friendlyName || 'BiliTV Vega · Fire TV',
     manufacturer: 'BiliTV',
     manufacturerURL: 'https://github.com/asdf17128/bili-webos',
     modelDescription: 'BiliTV for Vega OS',

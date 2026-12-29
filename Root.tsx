@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, Display, defaults } from './presentation';
 import {
   AppRegistry,
-  AppState,
+  useKeplerAppStateManager,
   BackHandler,
   I18nManager,
   Linking,
@@ -25,6 +25,24 @@ import useReceiver from './cast/useReceiver';
 import { readSetting, saveSetting } from './preferences';
 
 function App() {
+  const manager = useKeplerAppStateManager();
+  const [foreground, setForeground] = useState(() => manager.getCurrentState() !== 'background');
+  const [confirmResume, setConfirmResume] = useState(false);
+  const wasPaused = useRef(false);
+  const checkpoint = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const sub = manager.addEventListener('change', (state) => {
+      if (state === 'background') {
+        const current = navigation.current;
+        if (current.route === 'player' && current.item) {
+          if (current.item.castKey) current.close();
+          else if (!current.item.roomId || wasPaused.current) setConfirmResume(true);
+        }
+        setForeground(false);
+      } else if (state === 'active') setForeground(true);
+    });
+    return () => sub.remove();
+  }, [manager]);
   const { width, height } = useWindowDimensions(),
     s = Math.min(width / 1920, height / 1080);
   const [route, setRoute] = useState('library'),
@@ -35,7 +53,7 @@ function App() {
     [cols, setCols] = useState(3),
     [notice, setNotice] = useState('');
   const cache = useRef<{ key: string; result: Results } | null>(null),
-    navigation = useRef({ close, play });
+    navigation = useRef({ close, play, route, item });
   const refreshAuth = useCallback(() => {
     cache.current = null;
     setScope(String(account()?.mid || 'guest'));
@@ -46,6 +64,9 @@ function App() {
     return true;
   }
   function play(v: Item) {
+    checkpoint.current = v.startAt;
+    wasPaused.current = false;
+    setConfirmResume(false);
     setItem(v);
     setRoute('player');
   }
@@ -71,7 +92,7 @@ function App() {
     }
     section({ kind: 'search', term: q, title: q });
   }
-  navigation.current = { close, play };
+  navigation.current = { close, play, route, item };
   const receiver = useReceiver(play, () => {
     if (route === 'player' && item?.castKey) close();
   });
@@ -94,9 +115,10 @@ function App() {
         if (active) setReady(true);
       });
     function deep(url: string | null) {
-      const id = /^pkg:\/\/com\.iori\.bilibilitv\.main\/?\?bvid=(BV[0-9a-zA-Z]{10})$/.exec(
-        url || '',
-      )?.[1];
+      const id =
+        /^pkg:\/\/com\.yichuanhuang\.bilibilivega\.main\/?\?bvid=(BV[0-9a-zA-Z]{10})$/.exec(
+          url || '',
+        )?.[1];
       if (id) navigation.current.play({ id, title: id });
     }
     Linking.getInitialURL()
@@ -115,6 +137,31 @@ function App() {
     cache.current = null;
     setView((v) => ({ ...v, page: 1, focus: 0, cursors: [null] }));
   }
+  if (!foreground) return null;
+  if (route === 'player' && item && confirmResume)
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: C.bg,
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: 24 * s,
+        }}
+      >
+        <Text literal style={{ color: C.text, fontSize: 36 * s }}>
+          {item.title}
+        </Text>
+        <View style={{ flexDirection: 'row' }}>
+          <Button preferred scale={s} onPress={() => setConfirmResume(false)}>
+            resume
+          </Button>
+          <Button scale={s} onPress={close}>
+            back
+          </Button>
+        </View>
+      </View>
+    );
   if (route === 'player' && item)
     return (
       <Player
@@ -127,7 +174,11 @@ function App() {
           item.seasonId,
           item.roomId,
         ].join('-')}
-        item={item}
+        item={{ ...item, startAt: checkpoint.current }}
+        onCheckpoint={(time, paused) => {
+          checkpoint.current = time;
+          wasPaused.current = paused;
+        }}
         scope={scope}
         close={close}
         play={play}
@@ -162,11 +213,12 @@ function App() {
       >
         <Text style={{ color: C.pink, fontSize: 28 * s }}>手机投屏</Text>
         <Text style={{ color: C.text, fontSize: 54 * s, fontWeight: 'bold' }}>
-          BiliTV · Fire TV
+          BiliTV Vega · Fire TV
         </Text>
         <Text style={{ color: C.text, fontSize: 32 * s }}>{receiver.status}</Text>
         <Text style={{ color: C.muted, fontSize: 27 * s }}>
-          保持 BiliTV 在前台。手机连同一 Wi-Fi，在哔哩哔哩投屏列表下方选择「BiliTV · Fire TV」。
+          保持 BiliTV 在前台。手机连同一 Wi-Fi，在哔哩哔哩投屏列表下方选择「BiliTV Vega · Fire
+          TV」。
         </Text>
         <View style={{ flexDirection: 'row' }}>
           <Button preferred scale={s} onPress={close}>
@@ -209,12 +261,13 @@ function App() {
   );
 }
 function Root() {
+  const manager = useKeplerAppStateManager();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [locale, setLocale] = useState(() => I18nManager.getSystemLocale());
   useEffect(() => {
     const refresh = () => setLocale(I18nManager.getSystemLocale());
     const setting = I18nManager.addEventListener(I18nManager.SettingEventName.Locale, refresh);
-    const foreground = AppState.addEventListener('change', (state) => {
+    const foreground = manager.addEventListener('change', (state) => {
       if (state === 'active') refresh();
     });
     refresh();

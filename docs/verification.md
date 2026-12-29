@@ -19,3 +19,7 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 3. Migrated media, hooks, UI and entry. No project-owned business JS remains. index.js imports App.tsx. JS exceptions are test files, build configs and the original dictionaries. Node 24 type gate passes with 44 expected third-party diagnostics, Prettier clean, 13 + 6 passed. SDK 2.0.15159 with Node 22.24.0, Python 3.10.12, Temurin 21.0.13 and verified Amazon Shaka 4.16.13-r1.2 built the original ARMv7 package with native ABI validation. Two upstream compatibility table warnings remain. Next verify package contents and implement independent identity and foreground handling.
 
 A and B ARMv7 Release packages passed VPT third-party and ABI checks. A build 5 SHA-256 46cdc5338dab71f06db971814a6ac6576712c22e024a54bb9d362dd6b4d631fe. B build 6 SHA-256 cc8bd6632ff1a130b0c3829b87d8839db381f50445ce062fc3ecede6207db57f. B uses the original identity. Both release bundles use the same SDK and player. Docker Node 22 checks passed 13 + 6. No device results.
+
+## C · Independent app
+
+- Package com.yichuanhuang.bilibilivega, version 1.0.0. New installs default to Chinese. Kepler app state controls playback and receiver lifetime. The new startup test exposed an App.tsx/app.json case-insensitive resolution collision on macOS. Renamed the entry to Root.tsx. Host 13 + 7 passed. A and B use the upstream package ID for comparison only. Next implement live recovery.

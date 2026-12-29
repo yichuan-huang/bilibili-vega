@@ -2,7 +2,7 @@ import type { Item } from '../src/types';
 import { errorText } from '../src/types';
 import type { Intent } from './castController';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { useKeplerAppStateManager } from 'react-native';
 import Store from '@amazon-devices/react-native-async-storage__async-storage';
 import { mediaUrl } from './metadata';
 import { cast, controls, receiverId, startReceiver, stopReceiver } from './receiver';
@@ -26,12 +26,13 @@ function castItem(c: Extract<Intent, { type: 'play' | 'playDirectUrl' }>) {
   };
 }
 export default function useReceiver(play: (item: Item) => void, close: () => void) {
+  const manager = useKeplerAppStateManager();
   const lastCast = useRef<Item | null>(null);
   const callbacks = useRef({ play, close });
   callbacks.current = { play, close };
   const [enabled, setEnabled] = useState<boolean | null>(null),
     [status, setStatus] = useState('正在启动');
-  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [foreground, setForeground] = useState(manager.getCurrentState() !== 'background');
   useEffect(() => {
     let live = true;
     Store.getItem('cast.enabled')
@@ -41,7 +42,9 @@ export default function useReceiver(play: (item: Item) => void, close: () => voi
       .catch((e) => {
         if (live) setStatus(e.message);
       });
-    const sub = AppState.addEventListener('change', (v) => setForeground(v === 'active'));
+    const sub = manager.addEventListener('change', (v) => {
+      if (v === 'active' || v === 'background') setForeground(v === 'active');
+    });
     return () => {
       live = false;
       sub.remove();
@@ -81,7 +84,7 @@ export default function useReceiver(play: (item: Item) => void, close: () => voi
         cast.reportState({ playState: 'error' });
       }
     }
-    cast.emitter.on('intent', command);
+    if (foreground && enabled) cast.emitter.on('intent', command);
     return () => {
       live = false;
       cast.emitter.removeListener('intent', command);

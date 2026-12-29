@@ -1,17 +1,17 @@
 schema-version = 1
 
 [package]
-id = "com.iori.bilibilitv"
-title = "BiliTV Community"
+id = "com.yichuanhuang.bilibilivega"
+title = "BiliTV Vega"
 icon = "@image/bilitv-community.png"
-version = "0.8.7"
+version = "1.0.0"
 
 [os.version]
 min = "2.0"
 target = "2.0"
 
 [[components.interactive]]
-id = "com.iori.bilibilitv.main"
+id = "com.yichuanhuang.bilibilivega.main"
 runtime-module = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"
 launch-type = "singleton"
 categories = ["com.amazon.category.main"]

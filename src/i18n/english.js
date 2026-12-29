@@ -13,7 +13,7 @@ export default {
   '蓝光': 'Blu-ray', '原画': 'Original', '杜比视界': 'Dolby Vision',
   '极清': 'Ultra HD', '智能修复': 'Enhanced',
 
-  '保持 BiliTV 在前台。手机连同一 Wi-Fi，在哔哩哔哩投屏列表下方选择「BiliTV · Fire TV」。': 'Keep BiliTV open. Connect your phone to the same Wi-Fi, then select “BiliTV · Fire TV” in the Bilibili cast menu.',
+  '保持 BiliTV 在前台。手机连同一 Wi-Fi，在哔哩哔哩投屏列表下方选择「BiliTV Vega · Fire TV」。': 'Keep BiliTV open. Connect your phone to the same Wi-Fi, then select “BiliTV Vega · Fire TV” in the Bilibili cast menu.',
   '开启投屏': 'Turn casting on',
   '关闭投屏': 'Turn casting off',
   '重播上次投屏': 'Replay last cast',

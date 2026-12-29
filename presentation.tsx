@@ -1,3 +1,4 @@
+import { translate } from './src/i18n/catalog';
 import type { TextProps } from 'react-native';
 function dict(value: Record<string, unknown>) {
   return value;
@@ -25,7 +26,7 @@ export type Prefs = {
 };
 export type Change = <K extends keyof Prefs>(key: K, value: Prefs[K]) => Promise<void>;
 export const defaults: Prefs = {
-  lang: 'system',
+  lang: 'zh',
   ui: 1,
   sub: 1,
   dm: 1,
@@ -134,6 +135,8 @@ const labels: Record<string, [string, string]> = {
   '正在打开 BiliTV…': ['Opening BiliTV…', 'Abriendo BiliTV…'],
 };
 export function message(value: string, lang: string) {
+  const current = translate(value, lang);
+  if (current) return current;
   if (typeof value !== 'string' || lang === 'zh') return value;
   const marker = value.startsWith('✓ ') ? '✓ ' : '',
     key = marker ? value.slice(2) : value;

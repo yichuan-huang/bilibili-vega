@@ -21,6 +21,7 @@ function listen(type, fn) {
   return { remove: () => events.off(type, fn) };
 }
 const state = { currentState: 'active', addEventListener: listen };
+const manager = { getCurrentState: () => state.currentState, addEventListener: listen };
 const rn = {
   View: 'View',
   Text: 'Text',
@@ -32,10 +33,15 @@ const rn = {
   useWindowDimensions: () => ({ width: 1920, height: 1080 }),
   BackHandler: { addEventListener: listen },
   AppState: state,
+  useKeplerAppStateManager: () => manager,
   KeplerAppState: state,
   useTVEventHandler: (fn) => React.useEffect(() => listen('remote', fn).remove, [fn]),
   Linking: { getInitialURL: async () => null, addEventListener: listen },
-  I18nManager: {},
+  I18nManager: {
+    getSystemLocale: () => 'en-US',
+    SettingEventName: { Locale: 'locale' },
+    addEventListener: listen,
+  },
   AppRegistry: {
     registerComponent: (_, fn) => {
       rn.App = fn();

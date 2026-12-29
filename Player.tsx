@@ -68,12 +68,14 @@ export default function Player({
   s,
   play,
   scope = 'guest',
+  onCheckpoint,
 }: {
   item: Item;
   close: () => void;
   s: number;
   play: (v: Item) => void;
   scope?: string;
+  onCheckpoint?: (time: number | undefined, paused: boolean) => void;
 }) {
   const t = useMessage();
   const [menu, setMenu] = useState(''),
@@ -342,6 +344,7 @@ export default function Player({
       }
     }, 35000);
     const previous = releasing;
+    let initialization: Promise<void> | undefined;
     const restorePhone = () => {
       if (!alternate.current || !alive) return false;
       alternate.current = null;
@@ -538,12 +541,10 @@ export default function Player({
       await previous;
       if (!alive) return;
       console.info('BiliTV stage initializing');
-      await v.initialize();
+      initialization = v.initialize();
+      await initialization;
       initialized = true;
-      if (!alive) {
-        await v.deinitialize();
-        return;
-      }
+      if (!alive) return;
       ready.current = true;
       console.info('BiliTV2 native initialized');
       if (surface.current) {
@@ -717,15 +718,23 @@ export default function Player({
         saveProgress(detail.current, lastTime.current, 0, completed || !!v.ended, scope).catch(() =>
           console.info('BiliTV2 resume write failed'),
         );
-      if (initialized) {
-        v.pause();
+      onCheckpoint?.(
+        item.roomId ? undefined : lastTime.current || resumeAt.current,
+        isPaused.current,
+      );
+      if (initialization) {
+        if (initialized) v.pause();
         releasing = (async () => {
+          await initialization;
           try {
             if (release.adaptive)
               await deadline(release.adaptive.destroy(), 4000, 'release.adaptive release');
           } finally {
-            await deadline(v.deinitialize(), 5000, 'native release');
-            if (global.gmedia === v) global.gmedia = null;
+            try {
+              await deadline(v.deinitialize(), 5000, 'native release');
+            } finally {
+              if (global.gmedia === v) global.gmedia = null;
+            }
           }
         })().catch(() => console.info('BiliTV stage release timeout'));
       }
