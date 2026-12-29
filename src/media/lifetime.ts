@@ -50,7 +50,18 @@ export class MediaLifetime {
   suspend() {
     if (owner !== this) return;
     owner = undefined;
-    if (!this.closed) this.onSuspend();
+    try {
+      if (!this.closed) this.onSuspend();
+      if (this.initialized) {
+        if (!this.closed) this.media.pause();
+        // load() with no URL detaches the SDK MediaSource and its source buffers.
+        this.media.removeAttribute('src');
+        this.media.load();
+      }
+    } catch {
+      // The surface or an adapter may already have started its own teardown.
+      console.warn('Media detach incomplete');
+    }
     try {
       // The SDK also cancels initialization if the media element is still pending.
       const status = this.media.deinitializeSync(1000);

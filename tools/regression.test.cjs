@@ -31,7 +31,17 @@ test('Home releases native media before returning from the background callback',
   await act(async () => events.emit('url', { url: link }));
   const media = players.at(-1);
   const asyncRelease = t.mock.method(media, 'deinitialize');
-  const syncRelease = t.mock.method(media, 'deinitializeSync');
+  const calls = [];
+  const surface = tree.root.findByType('Surface');
+  await act(async () => surface.props.onSurfaceViewCreated('fixture'));
+  t.mock.method(media, 'clearSurfaceHandle', (id) => calls.push('surface ' + id));
+  t.mock.method(media, 'removeAttribute', (key) => calls.push('remove ' + key));
+  t.mock.method(media, 'load', () => calls.push('detach'));
+  const syncRelease = t.mock.method(media, 'deinitializeSync', () => {
+    calls.push('release');
+    media.active = false;
+    return 'success';
+  });
   assert.equal(media.active, true);
   let activeAtReturn;
   await act(async () => {
@@ -42,6 +52,7 @@ test('Home releases native media before returning from the background callback',
   assert.equal(activeAtReturn, false);
   assert.equal(syncRelease.mock.callCount(), 1);
   assert.equal(asyncRelease.mock.callCount(), 0);
+  assert.deepEqual(calls, ['surface fixture', 'remove src', 'detach', 'release']);
   await act(async () => events.emit('change', 'active'));
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
 });
@@ -55,6 +66,8 @@ test('Home can release a previous player while its adapter is still closing', as
       {
         initialize: async () => calls.push('open'),
         pause: () => calls.push('pause'),
+        removeAttribute: () => calls.push('remove'),
+        load: () => calls.push('detach'),
         deinitialize: async () => calls.push('async'),
         deinitializeSync: () => {
           calls.push('sync');
@@ -73,11 +86,11 @@ test('Home can release a previous player while its adapter is still closing', as
   next.release(null);
   unlock();
   assert.equal(await starting, false);
-  assert.deepEqual(calls, ['open', 'pause', 'sync']);
+  assert.deepEqual(calls, ['open', 'pause', 'remove', 'detach', 'sync']);
   const normal = makeSession();
   assert.equal(await normal.initialize(), true);
   normal.release(null);
-  assert.deepEqual(calls.slice(3), ['open', 'pause', 'async']);
+  assert.deepEqual(calls.slice(5), ['open', 'pause', 'async']);
 });
 test('Home cancels a pending native initialization once, even if JS cleanup runs later', async () => {
   const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');

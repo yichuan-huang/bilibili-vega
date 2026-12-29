@@ -66,6 +66,10 @@ class VideoPlayer extends EventTarget {
     this.active = false;
     return 'success';
   }
+  removeAttribute() {}
+  load() {}
+  setSurfaceHandle() {}
+  clearSurfaceHandle() {}
   setSrcWithCustomHeaders(url) {
     this.url = url;
   }

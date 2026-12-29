@@ -578,9 +578,11 @@ export default function Player({
     const v = new VideoPlayer();
     const lifetime = new MediaLifetime(v, () => {
       alive = false;
+      const handle = ready.current && surface.current;
       ready.current = false;
       ref.current = null;
       hold.stop();
+      if (handle) v.clearSurfaceHandle(handle);
     });
     completed.current = false;
     frames.nextStream();
@@ -1033,6 +1035,7 @@ export default function Player({
           }
         }}
         onSurfaceViewDestroyed={(h) => {
+          if (h !== surface.current) return;
           surface.current = null;
           if (ready.current) ref.current?.clearSurfaceHandle(h);
         }}
