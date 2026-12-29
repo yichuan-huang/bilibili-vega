@@ -1,15 +1,18 @@
 # BiliTV Vega
 
-[English](README.md) · [架构](Architecture.md) · [隐私说明](docs/privacy.html) · [验证记录](docs/verification.md)
+[English](README.md) · [架构](Architecture.md) · [隐私说明](docs/privacy.html) · [验证记录](docs/verification.md) · [模拟器测试](docs/simulator.md)
 
 这是面向第三代 Fire TV Stick 4K 和 Vega OS 2.x 的第三方哔哩哔哩电视客户端。使用 React Native for Vega、W3C Media、Amazon Shaka 和 C++ 投屏模块。独立包名为 `com.yichuanhuang.bilibilivega`，可以与上游原版共存。默认简体中文，设置中可切换英语、西班牙语或跟随电视语言。
 
+播放和遥控器测试在 AArch64 Vega 模拟器上进行。ARMv7 电视包已通过构建和包校验，实际电视上的内存、帧率和音画同步仍待真机验证。详见[本次验证结果](docs/verification.md#current-results)。
+
 ## 遥控器操作
 
-- 访客可浏览热门视频。通过栏目访问推荐、排行榜、分区、本地续播和账号片库。搜索支持视频、UP 主、番剧和直播间。直播页提供分区、关注和关键词入口。
-- 长按卡片打开菜单。左右键预览进度，OK 确认，返回取消。可在设置开启快跳。点播时长按 OK 临时加速到 2 倍，松开恢复原速。遥控器无法提供释放事件时可使用倍速菜单。
+- 访客可浏览热门视频。通过栏目访问推荐、排行榜、分区、本地续播和账号片库。搜索支持视频、UP 主、番剧和直播间。直播页提供分区、关注和关键词入口。在直播搜索中输入房间号，或粘贴直播间链接，即可直接打开。
+- 在卡片上长按 OK，松开后显示菜单，再按一次 OK 执行选中的操作。左右键预览进度，OK 确认，返回取消。可在设置开启快跳。点播时长按 OK 临时加速到 2 倍，松开恢复原速。遥控器无法提供释放事件时可使用倍速菜单。
 - 上键打开播放设置，下键打开选集、章节、UP 主和评论回复。支持 DASH 选轨、双字幕和弹幕设置。直播聊天栏与屏上弹幕可独立开启。
-- 直播中断会重新取流、尝试换线，必要时临时降档，稳定后尝试恢复首选画质。从主页返回时直播自动接回，点播等待确认。可用档位取决于账号、地区、片源和设备。
+- 直播画质菜单分别显示首选画质、哔哩哔哩实际返回的档位和线路。临时降档后，客户端会在继续播放的同时检查能否恢复首选画质。启动直播时，一轮自动尝试最长 35 秒，超时后可以手动重试。可用档位取决于账号、地区、片源和设备。
+- 从主页返回时，正在播放的直播自动重连，暂停的直播和点播等待确认。如果系统已终止应用，直播可在 30 分钟内恢复，点播可在 24 小时内恢复。投屏需要重新发起。
 - 扫码登录后访问账号片库。在可信局域网中选择「BiliTV Vega · Fire TV」投屏。可在投屏页关闭接收。翻译、账号历史同步和社区片段查询默认关闭，开启前请阅读隐私说明。
 
 ## 检查与构建
@@ -32,12 +35,14 @@ docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.0-9-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.0-9-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.1-35-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.1-35-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.0-9-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
+新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.1-35-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
+
+如果模拟器中多个原本能播放的片源突然没有声音并报错 3，可以先换片源，再重启模拟器，保留原有数据。在[一次模拟器测试](docs/verification.md#interrupted-order-control-and-audio-isolation)中，新旧两个版本都遇到了音频输出故障。仅凭错误码无法确定原因。
 
 ## 来源与许可
 

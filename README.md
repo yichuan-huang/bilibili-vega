@@ -1,15 +1,18 @@
 # BiliTV Vega
 
-[简体中文](README.zh-CN.md) · [Architecture](Architecture.md) · [Privacy](PRIVACY.md) · [Verification](docs/verification.md)
+[简体中文](README.zh-CN.md) · [Architecture](Architecture.md) · [Privacy](PRIVACY.md) · [Verification](docs/verification.md) · [Simulator tests](docs/simulator.md)
 
 A community Bilibili client for the third-generation Fire TV Stick 4K with Vega OS 2.x. It uses React Native for Vega, W3C Media, Amazon's Shaka integration and a C++ casting module. Its package ID is `com.yichuanhuang.bilibilivega`, separate from the upstream app. The interface starts in Simplified Chinese. English, Spanish and the TV locale are available in Settings.
 
+Playback and remote checks use the AArch64 Vega simulator. The ARMv7 TV package has passed build and package checks. Actual Fire TV memory, frame rate and audio sync still need hardware measurements. See [the current results](docs/verification.md#current-results).
+
 ## Using the remote
 
-- Browse popular videos as a guest. Open Channels for recommendations, rankings, categories, local resume and account libraries. Search by video, creator, series or live room. The Live screen offers category, following and keyword paths.
-- Hold a card for its menu. Use left and right to preview a seek, OK to commit and Back to cancel. Quick seek is optional. Hold OK during VOD for temporary 2× speed. Use the speed menu if the remote does not deliver release events.
+- Browse popular videos as a guest. Open Channels for recommendations, rankings, categories, local resume and account libraries. Search by video, creator, series or live room. The Live screen offers categories, followed rooms and keyword search. Enter a room number in Live search or paste a room link to open it directly.
+- Hold OK on a card and release to open its menu. Press OK again to choose an action. Use left and right to preview a seek, OK to commit and Back to cancel. Quick seek is optional. Hold OK during VOD for temporary 2× speed. Use the speed menu if the remote does not deliver release events.
 - Up opens playback controls. Down opens the episode, chapter, creator and reply panel. Choose DASH quality and audio, two subtitle tracks and danmaku settings. Live chat and on-screen messages are independent.
-- Live recovery tries fresh addresses, rotates lines and can temporarily lower quality. The preferred quality is retried after stability. A live session resumes on return from Home. VOD waits for confirmation. Playback depends on account permissions, region, source and hardware support.
+- During live playback, the quality menu shows your preference, the tier supplied by Bilibili and the current line. After a temporary downgrade, the app checks for your preferred tier while playback continues. Automatic startup attempts share 35 seconds. Choose Retry to start a new attempt. Availability depends on account permissions, region, source and hardware.
+- After Home, an active live room reconnects automatically. A paused room and on-demand video wait for confirmation. If Vega stopped the app, the return window is 30 minutes for live and 24 hours for video. A cast must be sent again.
 - Scan a QR code for account libraries. Cast from a trusted local network to **BiliTV Vega · Fire TV**. Turn the receiver off on the Cast screen. Translation, account progress sync and community segment lookup are optional. Read the privacy policy before enabling them.
 
 ## Check and build
@@ -34,12 +37,14 @@ Install and activate the host Vega SDK. Pair an authorized device in developer m
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.0-9-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.0-9-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.1-35-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.1-35-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.0-9-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
+For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.1-35-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
+
+If several otherwise playable clips lose sound and show error 3 on one simulator, try another clip, then restart the virtual device. Keep the existing profile intact. In [one simulator trial](docs/verification.md#interrupted-order-control-and-audio-isolation) the audio output failed across two app versions. The error code alone cannot identify the cause.
 
 ## Credits
 

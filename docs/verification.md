@@ -669,3 +669,97 @@ Used a fresh emulator per build and the same 140 targets as `cast_fixture check-
 On probe 28, all 83 completed groups passed the clock condition. Of 12 picture pairs, the first nine changed. The pictures were identical in groups 68, 75 and 82, even with advancing clocks. Additional guest images showed different numbered frames after new jumps. During a separate 12-second window observation the locked host returned audio buffers but no screen samples, so the host capture could not verify motion. At group 84, the sender timed out and Stop failed. The SDK and lifecycle reports recorded one `AppNotResponding` in the JS thread. The sampled stack included waits and both native Vega player libraries. It does not identify the JavaScript call or root cause. No low-memory kill, background reclamation or segmentation fault was reported.
 
 For the 415 completed samples, PSS median, P95 and peak were 301.25, 329.46 and 334.50 MiB. USS was 272.90, 301.11 and 306.15 MiB. Guest availability stayed above 2,001 MiB. Full pressure was unchanged through the last completed group. Next compare the same targets with the 16 MiB input cleanup and check progress and pictures separately.
+
+### Cache trial and frozen pictures
+
+On probe 29 all 140 clocks passed. The last twelve of the twenty picture pairs were identical, starting at group 61. At group 67, after asking for 42.75 s, the transport reported 44 and then 46 s. The on-screen controls disappeared between guest captures, but both still displayed source frame 1,281. A changing timer alone would have missed the frozen video. No matching incident on this boot. The guest had at least 1,823 MiB available and no increase in full pressure. Filtered media event counts added after startup included late frames during moving and stationary pictures. Those counts alone could not classify a freeze.
+
+| First 83 completed jumps, 415 polls | PSS median / P95 / high | USS median / P95 / high | Three flags at 2 / 3 / 4 s | Moving pairs | Requested MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 28 | 301.25 / 329.46 / 334.50 | 272.90 / 301.11 / 306.15 | 65 / 80 / 83 | 9/12 | 1,331.73 |
+| 29 with input cleanup | 304.79 / 324.48 / 330.52 | 277.28 / 296.98 / 303.02 | 58 / 80 / 83 | 8/12 | 1,610.48 |
+
+Across all 700 polls in 29, PSS was 318.64 / 337.71 / 339.83 MiB and USS was 291.16 / 310.20 / 312.32. PSS settled at 268.5 MiB after Stop. Requested 2,603.96 MiB. A new session in the **same process** on the same 4K file showed moving pictures when starting from zero and after jumping to 42.75 and 5 s. PSS after the second Stop was 256.5 MiB. Both Stops cleared transport and flags.
+
+Removed the 16 MiB trial. The first 83 jumps requested 20.9% more data, median PSS was slightly higher and the picture problem remained. The host test still reports retained input. Next inspect native frame counts and buffer coverage during a longer session before choosing a recovery action.
+
+### Native delay during a longer seek session
+
+Probe 30 used the application at `9da782e` (same reader as 28) with private frame and range counters. Its AArch64 Release passed the type gate, VPT and the 14-entry check. SHA-256 `66657a6e2dfd3b2ae47a9ab624d73287130ff708eee569562fb5c86431e5253b`. Traces sampled source timestamps, seek events, both buffers, bytes, fragment counts and video quality counters. No source URLs, content, identities or diagnostic code are part of the release.
+
+All 89 clock comparisons passed. The first eleven picture pairs changed. Both pairs at groups 82 and 89 stayed still. PSS median, P95 and maximum in 445 observations were 319.13, 342.38 and 347.48 MiB. USS was 291.14, 314.40 and 319.49 MiB. There was no rise in full pressure or matching lifecycle or SDK incident. Availability stayed above 1,983 MiB.
+
+- From immediately before setting native time to the `seeking` callback, all 81 initial jumps took 1–153 ms. The next eight took 1,088–1,135 ms. The callback announcing `seeked` on the latter jumps arrived after 1,133–1,245 ms. These intervals include dispatch. They cannot time the setter in isolation.
+- At group 82, the last regular sample reached 43.937 s with video from 38.067 to 49.700 s and audio covering 38.059 to 48.640 s. The video counter stayed between 197 and 198 after the seek. The visible frame did not advance in the picture comparison. At group 83, even a reuse of the current buffer took more than one second. The drop counter still reported zero. Neither counter establishes presented fps.
+- At group 89, extended observation found two flags and a frozen 27-second position. Pause then Play did not restore motion. A jump to 5 s left the sender reporting paused. Stop exceeded the four-second request timeout. A later check had both times and all flags cleared, Popular visible and PSS 269.6 MiB. No new process was launched by the test. This sequence differs from 28, which had a recorded application hang.
+
+Next compare 1080p60 and test a fresh decoder on a new out-of-buffer jump after extensive high-resolution seeking. Check sender intent while old media is releasing.
+
+Ran the same diagnostic build on a fresh emulator with the 1080p60 fixture and unchanged targets. The first 50 jumps advanced and all seven picture pairs changed. Time to the native `seeking` event was 0–138 ms, median 100.5. The reader counted 38 discontinuities. On jump 51, from 6 to 37 s in the sequence, callback latency reached 3,453 ms. The clock stayed at 37 s and the flags dropped to zero. Jump 52 to 33 s did not reach the decoder. Stop cleared transport. Neither the lifecycle history nor the SDK export showed an app incident. The 260 samples gave PSS 206.76 / 223.64 / 224.84 MiB and USS 180.30 / 197.12 / 198.33 MiB. PSS was 203.7 MiB after five seconds. Minimum guest availability was about 2,565 MiB with no full pressure increase.
+
+Based on these observations, tested renewal for local MP4 at all resolutions. The 32-discontinuity trial leaves steady playback alone and keeps a seek that can reuse the last continuous range. At a subsequent miss it replaces the player as part of seeking. This threshold is an engineering margin below 38 discontinuities, the earliest observed preceding count. The simulator measurements do not establish a device limit.
+
+The new sender test initially assigned 39 s to the old decoder. With renewal enabled, a burst returning to an in-buffer position keeps the old player. Another burst during a pending release reaches the new player at the newest position, 12.5 s, still paused. Only one native owner is active. The integration test initially missed the lower-resolution guard. After removing the 4K restriction, strict host checks, 13 unit, 61 client, 16 stress and harness, and three FFmpeg tests on the previously generated fixtures passed.
+
+### Renewal during repeated MP4 jumps
+
+Probe 31 used the same application source as 30 without diagnostic traces, plus the 32-discontinuity change. AArch64 Release SHA-256 `071d58305673673193ad8fa3abf43fb2b30a070af066859add6ecbfd93dbff05`. Passed the type gate, VPT and all 14 entry checks. [The sender](simulator.md#repeated-4k-seeks) now accepts the three MP4 fixture paths (`e5fed43`). The harness suite passed all 16 tests, including equality of all three target sequences.
+
+The 1080p60 run completed in a fresh guest. All 140 clocks advanced. All 20 picture pairs changed. The first 52 jumps passed all checks, including the two that failed on 30. Filtered app events recorded native initialization during group 44. The first probe at two seconds already saw three flags. The available event stream omitted some other expected messages, so its counts are lower bounds.
+
+Group 57 moved from 20 to 24 s but the final poll caught one flag and PAUSED_PLAYBACK. The observer received a pause followed 0.809 s later by playing, before the next seek. This is a missed check and spontaneous recovery. Count 139/140 for the combined criterion. The other 699 polls reported all flags. No matched lifecycle or SDK incident. Both flags and transport cleared on Stop. Guest availability stayed above 2,318 MiB without new full pressure time.
+
+| 1080p60 run | N | PSS median / P95 / high | USS median / P95 / high | Requested MiB | PSS five seconds after Stop |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30, stopped after 52 | 260 | 206.76 / 223.64 / 224.84 | 180.30 / 197.12 / 198.33 | 372.65 | 203.7 |
+| 31, first 52 | 260 | 206.84 / 221.38 / 222.03 | 179.11 / 193.66 / 194.31 | 410.58 | — |
+| 31, all 140 | 700 | 215.90 / 224.62 / 228.54 | 188.18 / 196.91 / 200.83 | 1,091.24 | 193.8 |
+
+Probe 30 included instrumentation and lost the last two seeks. Its smaller request total includes the period when playback had already stopped. The sampled peaks in the shared interval were close. The extended observation does not establish a general memory saving. Next compare moving pictures and clock behavior on the 4K file.
+
+On the 4K file, probe 31 passed 140/140 clock and session checks. All twenty picture pairs changed, including every previously frozen group. The process stayed in the foreground, flags were clear after Stop and both sender times returned to zero. The guest had no increase in full pressure or matching incident. At group 117 filtered initialization events coincided with a drop in PSS. The first probe had one flag, and by three seconds all three were present. The clock advanced from 13 to 17 s across the five checks.
+
+| 4K varied | N | PSS median / P95 / high | USS median / P95 / high | Motion | Flags at 2 / 3 / 4 s | Requested MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 28, first 83 | 415 | 301.25 / 329.46 / 334.50 | 272.90 / 301.11 / 306.15 | 9/12 | 65 / 80 / 83 | 1,331.73 |
+| 31, first 83 | 415 | 284.10 / 309.74 / 311.80 | 255.69 / 281.32 / 283.38 | 12/12 | 78 / 83 / 83 | 1,559.25 |
+| 31, all 140 | 700 | 300.97 / 324.50 / 333.39 | 272.52 / 296.05 / 304.94 | 20/20 | 130 / 140 / 140 | 2,461.61 |
+
+The first 83 groups requested 17.1% more bytes. The new session has to read its index and replace earlier input, and playback did more work. After 140, PSS fell to 263.7 MiB and USS to 235.3 MiB five seconds after Stop. Application memory alone misses a second observation. Guest `Shmem` went from 513 to 986 MiB during the session. It rose by about 64 and 111 MiB at groups 40 and 117, then fell to about 415 MiB after Stop. Frame capture also uses shared memory. Guest availability reached 1,584.1 MiB before Stop. Next repeat decoder replacement more often without intervening screenshots and test explicit surface detachment.
+
+### Surface lifetime during repeated decoder changes
+
+Used accelerated AArch64 trials only. Reduced the renewal threshold in an isolated copy of 31 from 32 to four discontinuities. The fixture is the same 56 s 4K MP4. Start in a fresh guest. Wait five seconds, then seek to 34, 6, 38 and 10 seconds ten times, followed by 34 s once more. Leave 5.5 s after each acknowledgment. Check the transport, flags, process, PSS, USS and guest memory at 2.4 and 4.6 s. Collect 82 readings and check the last picture pair only after memory sampling. This avoids the effect of repeated screenshots. Check transport on Stop and memory after about five and twenty seconds. Count a pass when the second position is later than the first, in bounds with three flags and a playing state.
+
+- Probe 32 kept the same TV surface. AArch64 SHA-256 `9590d30b78cce1a362f20ab1bbe5b37f4f41fedab45f7cd10a062f5629c73c28`.
+- Probe 33 additionally cleared the previous native surface handle on renewal. AArch64 SHA-256 `f485edb5b0be9b4f36562ed0ae75958f788c8a6f29a0037f48082a9c141bba6e`.
+- Probe 34 replaced the video surface along with the decoder. AArch64 SHA-256 `fa69bc45ff98de732c79d2bbabf7bdb07ee9cda17aa62a20ffe13b94a46f080a`.
+
+All three trial packages passed the strict application gate, VPT and the 14-entry check. Ran 32, 33, 34, 34 and 32 in that order. Each row below contains 82 samples. Values are MiB. The final two columns are from a single sample about twenty seconds after Stop.
+
+| Trial | PSS median / P95 / high | USS median / P95 / high | Guest Shmem median / P95 / high | Min available | Final PSS | Final Shmem |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 A | 258.8 / 277.2 / 280.7 | 230.6 / 249.1 / 252.6 | 577.8 / 633.0 / 633.8 | 2,083.1 | 250.0 | 112.7 |
+| 33 | 262.2 / 286.2 / 291.5 | 234.2 / 258.1 / 263.5 | 549.2 / 585.3 / 609.6 | 2,145.2 | 252.7 | 113.9 |
+| 34 A | 256.4 / 272.3 / 275.4 | 228.2 / 244.1 / 247.2 | 514.1 / 515.2 / 515.4 | 2,225.7 | 235.1 | 112.9 |
+| 34 B | 277.2 / 296.5 / 299.7 | 248.7 / 268.0 / 271.2 | 513.8 / 515.1 / 515.3 | 2,191.1 | 278.6 | 112.9 |
+| 32 B | 255.4 / 283.6 / 287.7 | 228.1 / 256.3 / 260.4 | 585.8 / 620.8 / 621.9 | 2,078.4 | 240.9 | 113.1 |
+
+Every run passed all 41 jumps, showed motion in the final pair and cleared both clocks and all flags on Stop. Probe 33 had three flags at 39/41 of the 2.4 s checks. The other runs had three at all 41 checks. No matched lifecycle or SDK incident or increase in full memory pressure.
+
+The peak of guest shared memory fell by 118.4 and 106.6 MiB with a new surface. This is a guest-wide reading. Do not add it to process PSS. The first run also had lower PSS, but this did not repeat. In the second run PSS at exit was 37.7 MiB higher than the second control. Retain the surface change to prevent shared memory growth during repeated renewals. Keep the release threshold at 32 and check it separately over a full-length session.
+
+The client tests caught the original reused view and then a stale handle bound to the new player before its surface arrived. Invalidate the handle and ready flag before remount. Cover both initialization orders, an old destroy callback, one native owner, the latest sender position and a paused replacement. Host checks passed 13 unit, 62 client, 16 stress and harness and three MP4 integration tests on existing media. The strict application gate still reported the same 44 dependency diagnostics.
+
+## Release regression · 1.0.1 build 35
+
+Application source `ea358ac274fd09abf35f2f452e1bb4b082c1f6c4`. The release includes `2a42c39` for the range boundary, `114d4ff` for the decoder and `7c8e50a` for the surface. It uses 32 discontinuities. No diagnostic counters, test media or reduced thresholds are included.
+
+On 2026-12-29, used the same Apple Silicon host, SDK 2.0.15159, Node 22 build container, Amazon Shaka 4.16.13-r1.2 and ABI checks as build 19. Ran both [Docker build commands](#interim-regression--101-build-19) on a clean Git archive, ARMv7 first. Both passed strict application checks, VPT, the 14 package entries, licensing, ABI and the internal digest table. Verified both copies in `dist/` with `shasum -a 256 -c`. The SDK compatibility warnings for AsyncStorage and W3C Media remain. No physical device was connected or installed.
+
+| Local package | Bytes | Change from build 9 | SHA-256 |
+| --- | ---: | ---: | --- |
+| `bilibili-vega-1.0.1-35-armv7.vpkg` | 1,987,793 | +25,853 | `dd64eb1e1d194f013c378ad5f7445891a5880a1b9e185708c63ded3431f19140` |
+| `bilibili-vega-1.0.1-35-aarch64.vpkg` | 2,028,832 | +25,598 | `2ced4dc772137dfe0670435b328b978456f92740ec4c285ad7bea357cf7566f1` |
+
+Regenerated all three files with `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs`. Passed 3/3 with 130,544, 173,780 and 102,233 sample comparisons at 720p30, 1080p60 and 2160p30. These are host parser checks. The simulator exercises decoder renewal and actual presentation separately.

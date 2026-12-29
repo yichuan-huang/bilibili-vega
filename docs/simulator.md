@@ -139,7 +139,9 @@ cast_fixture check-seeks varied /small.mp4
 
 For the varied measurement, compare the video area at 4 and 6.15 seconds in groups 5, 12, 19 and every seventh group thereafter. Exclude the controls, which can change over a frozen picture. A second check is the number printed on the source frame. Check flags, progress and process identity separately at 2, 3, 4, 5 and 6.15 seconds. Expect a single sender session even if the app renews the decoder during a jump.
 
-Use a separate observer for memory and session flags. For a visual cross-check compare pictures near 5 and 6.35 seconds after the fifth group in each cycle. Keep the pictures private. If the command fails, check receiver state and process continuity before retrying. A clock reading alone cannot confirm motion or sound.
+Use a separate observer for memory and session flags. For the shorter seven-group cycles, compare pictures near 5 and 6.35 seconds after the fifth group in each cycle. Keep the pictures private. If the command fails, check receiver state and process continuity before retrying. A clock reading alone cannot confirm motion or sound.
+
+The release keeps its decoder for at least 32 MP4 discontinuities. The next unbuffered target replaces both the decoder and video surface. When checking the new session, verify that a late callback from the old surface does not blank the picture. Also check Stop, a new cast of the same file, and an uninterrupted play through the end of the file. Compare guest shared memory in a separate run without frequent screenshots. See [the accelerated comparison](verification.md#surface-lifetime-during-repeated-decoder-changes) for the distinction between shared memory in the guest and the app's PSS.
 
 ### Paced 4K reads
 
