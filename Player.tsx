@@ -875,6 +875,9 @@ export default function Player({
         })().catch(() => console.info('BiliTV stage release timeout'));
       }
       ref.current = null;
+      parts.current = [];
+      lastSource.current = null;
+      selectVariant.current = null;
     };
   }, [item.id, retry]);
   const choices = alternate.current ? available : lookup?.choices || available;
@@ -913,6 +916,8 @@ export default function Player({
         extra={extra}
         live={details.roomId ? chat.messages : null}
         readTime={commentTime}
+        position={time}
+        paused={paused}
         total={total}
         preview={preview}
         menu={menu}

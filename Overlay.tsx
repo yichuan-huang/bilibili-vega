@@ -7,6 +7,8 @@ type Common = {
   prefs: Prefs;
   live: LiveComment[] | null;
   readTime: () => number;
+  position?: number;
+  paused?: boolean;
 };
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text, View, Image, StyleSheet } from 'react-native';
@@ -26,6 +28,8 @@ function Comments({
   height,
   prefs,
   lines,
+  position,
+  paused,
   live,
   readTime,
 }: Common & { width: number; height: number; lines: Comment[] }) {
@@ -56,11 +60,17 @@ function Comments({
     function tick() {
       const time = isLive ? Date.now() / 1000 : readTime();
       setNow(time);
-      timer = setTimeout(tick, schedule.at(time).length ? 40 : 200);
+      if (paused && !isLive) return;
+      if (schedule.at(time).length) timer = setTimeout(tick, 40);
+      else if (!isLive) {
+        const next = schedule.nextTime(time);
+        if (next !== undefined)
+          timer = setTimeout(tick, Math.max(40, Math.min(1000, Math.ceil((next - time) * 1000))));
+      }
     }
     tick();
     return () => clearTimeout(timer);
-  }, [readTime, schedule, isLive, hasMessages]);
+  }, [readTime, schedule, isLive, hasMessages, live, paused, position]);
   const rows = schedule
     .at(now)
     .map((entry) => positionComment(entry, now, duration, width, height, size, prefs.area, lanes));
@@ -108,6 +118,8 @@ export default function Overlay({
   readTime,
   total,
   preview,
+  position,
+  paused,
   menu,
   live,
 }: Common & {
@@ -141,6 +153,8 @@ export default function Overlay({
           lines={extra.lines}
           live={live}
           readTime={readTime}
+          position={position}
+          paused={paused}
         />
       )}
       {!menu && Boolean(extra.subtitle || extra.secondary) && (

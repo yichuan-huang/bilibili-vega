@@ -36,3 +36,8 @@ A and B ARMv7 Release packages passed VPT third-party and ABI checks. A build 5 
 
 - C4 build 8 passed VPT, native ABI, Hermes, license and all 14 entry checks. ARMv7 SHA-256 e24b923deb174b0a061cc326699c7f0b2005f34ddc56ba2f208f4afe051fb562. Negative checks rejected wrong target and version. No TV connected according to host Vega CLI 2.0.15159.
 - npm run test:soak passed six tests including 20 simulated exits, stale socket and receiver teardown, 54,000 synthetic messages across 30 virtual minutes and memory aggregation. These are offline results. Next compare scheduler work, validate the final packages and try the virtual device.
+
+## Optimization and package verification
+
+- Host overlay replay with a 40-second virtual clock and two distinct comments used 440 callbacks before the change and 309 after it, with no timer left after unmount. The scheduler now waits for the next visible comment and stops when a VOD window is exhausted. This is a callback count, not device memory or frame timing. Progressive MP4 queues now have explicit segment and byte limits and release listeners on exit. Host 13 + 16 + 6 passed.
+- Rust decision pending physical device validation. Retain TypeScript and C++ for this release. No D trial without a measured hotspot. Next verify both targets, test the simulator and publish the reviewed sources.

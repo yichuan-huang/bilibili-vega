@@ -1,7 +1,7 @@
 import type { VideoPlayer, SourceBuffer } from '@amazon-devices/react-native-w3cmedia';
 import type { Release } from './engine';
 type Size = { width: number; height: number };
-type Track = { buffer: SourceBuffer; queue: ArrayBuffer[] };
+type Track = { buffer: SourceBuffer; queue: ArrayBuffer[]; bytes: number; dispose: () => void };
 // Vega's native URL player can stall before issuing a cleartext LAN request.
 // Read the sender's file by ranges and feed its existing tracks to native MSE.
 import { MediaSource } from '@amazon-devices/react-native-w3cmedia';
@@ -120,7 +120,15 @@ export function attachProgressive(
     onFailure('MP4');
   }
   function destroy() {
+    if (dead) return;
     dead = true;
+    if (!metadata) reject(Error('Playback canceled'));
+    tracks.forEach((track) => {
+      track.dispose();
+      track.queue.length = 0;
+      track.bytes = 0;
+    });
+    tracks.clear();
     clearTimeout(timer);
     request?.cancel();
     file.stop();
@@ -133,6 +141,7 @@ export function attachProgressive(
     if (track.queue.length) {
       try {
         const bytes = track.queue.shift();
+        track.bytes -= bytes?.byteLength || 0;
         track.buffer.appendBuffer(new Uint8Array(bytes!));
       } catch (e) {
         error(e);
@@ -166,14 +175,20 @@ export function attachProgressive(
         const mime = (t.video ? 'video' : 'audio') + '/mp4; codecs="' + t.codec + '"';
         if (!MediaSource.isTypeSupported(mime)) throw Error('本机不支持手机视频的编码');
         const buffer = ms.addSourceBuffer(mime),
-          track: Track = { buffer, queue: [] };
+          track: Track = { buffer, queue: [], bytes: 0, dispose: () => {} };
         tracks.set(t.id, track);
-        buffer.addEventListener('updateend', () => {
+        const update = () => {
           if (dead) return;
           push(track);
           schedule(0);
-        });
-        buffer.addEventListener('error', () => error(Error('MP4 解码失败')));
+        };
+        const failed = () => error(Error('MP4 解码失败'));
+        buffer.addEventListener('updateend', update);
+        buffer.addEventListener('error', failed);
+        track.dispose = () => {
+          buffer.removeEventListener('updateend', update);
+          buffer.removeEventListener('error', failed);
+        };
         file.setSegmentOptions(t.id, track, { nbSamples: t.video ? 48 : 95, rapAlignement: false });
       }
       console.info(
@@ -183,6 +198,7 @@ export function attachProgressive(
       for (const init of file.initializeSegmentation()) {
         const track = tracks.get(init.id);
         if (!track) throw Error('Missing track');
+        track.bytes += init.buffer.byteLength;
         track.queue.push(init.buffer);
         push(track);
       }
@@ -197,6 +213,11 @@ export function attachProgressive(
     if (dead) return;
     const target = tracks.get(id);
     if (!target) return;
+    if (target.queue.length >= 16 || target.bytes + bytes.byteLength > 8 * 1024 * 1024) {
+      error(Error('Segment queue limit'));
+      return;
+    }
+    target.bytes += bytes.byteLength;
     target.queue.push(bytes);
     file.releaseUsedSamples(id, sample);
     push(target);

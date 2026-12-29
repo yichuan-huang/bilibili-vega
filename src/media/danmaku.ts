@@ -83,6 +83,16 @@ export function createCommentSchedule(
         if (time + duration > now) append(message, time, 1);
       }
     },
+    nextTime(now: number) {
+      let left = 0,
+        right = entries.length;
+      while (left < right) {
+        const middle = (left + right) >>> 1;
+        if (entries[middle].time <= now) left = middle + 1;
+        else right = middle;
+      }
+      return entries[left]?.time;
+    },
     at(now: number) {
       let lo = 0,
         hi = entries.length;
