@@ -60,6 +60,7 @@ import {
 } from './src/media/quality';
 import { representations, attachAdaptive } from './src/media/adaptive';
 import { attachProgressive, probeMp4Size } from './src/media/progressive';
+import { ProgressiveSeek } from './src/media/progressiveSeek';
 function bufferedSeconds(v: VideoPlayer, at: number) {
   try {
     const ranges = v.buffered;
@@ -108,6 +109,7 @@ export default function Player({
   const compatAudio = useRef(false),
     lastSource = useRef<Source | null>(null);
   const audioChoice = useRef<number | undefined>(undefined);
+  const progressiveSeek = useRef<ProgressiveSeek | null>(null);
   const context = useRef({ preview, menu, visible: true }),
     buffered = useRef<number | undefined>(undefined),
     resumeAt = useRef(item.startAt),
@@ -319,7 +321,7 @@ export default function Player({
     }
     setAtEnd(false);
   }
-  function seek(delta: number, absolute = false) {
+  function seek(delta: number, absolute = false, sender = false) {
     if (atEnd) {
       replay(jump(absolute ? 0 : total, delta, total), true);
       return;
@@ -328,7 +330,7 @@ export default function Player({
     if (!v || !ready.current || !parts.current.length || item.roomId) return;
     const elapsed =
       parts.current.slice(0, part.current).reduce((a, p) => a + p.seconds, 0) +
-      (v.currentTime || 0);
+      (progressiveSeek.current?.target ?? (v.currentTime || 0));
     let n = 0,
       offset = Math.max(
         0,
@@ -338,7 +340,8 @@ export default function Player({
       offset -= parts.current[n].seconds;
       n++;
     }
-    if (n === part.current) v.currentTime = offset;
+    if (progressiveSeek.current) progressiveSeek.current.request(offset, sender);
+    else if (n === part.current) v.currentTime = offset;
     else loadPart(n, offset).catch(() => fail('跳转失败，请重试'));
     console.info('BiliTV2 seek ' + Math.round(offset));
     show();
@@ -397,7 +400,7 @@ export default function Player({
       if (!item.castKey || cast.activeKey !== item.castKey) return;
       if (c.type === 'switchDanmaku')
         change('danmaku', Boolean(c.open)).catch((e) => fail(errorText(e)));
-      if (c.type === 'seek') press.current.seek(c.positionSec, true);
+      if (c.type === 'seek') press.current.seek(c.positionSec, true, true);
       if (c.type === 'pause') v?.pause();
       if (c.type === 'resume') {
         if (stayPaused.current) stayPaused.current = false;
@@ -604,6 +607,7 @@ export default function Player({
     const v = new VideoPlayer();
     const lifetime = new MediaLifetime(v, () => {
       alive = false;
+      progressiveSeek.current?.close();
       const handle = ready.current && surface.current;
       ready.current = false;
       ref.current = null;
@@ -868,6 +872,7 @@ export default function Player({
             recover,
           );
           if (!alive) return;
+          progressiveSeek.current = new ProgressiveSeek(v, () => recover('MP4'));
           parts.current = [{ seconds: result.duration }];
           setTotal(result.duration);
           setFormat('手机投屏 · MP4');
@@ -1025,6 +1030,8 @@ export default function Player({
     return () => {
       alive = false;
       checkRoom.current = null;
+      progressiveSeek.current?.close();
+      progressiveSeek.current = null;
       hold.stop();
       cancel.abort();
       clearTimeout(reconnect);

@@ -1283,6 +1283,88 @@ test('natural end still follows repeat and next with one new player', async (t) 
   }
 });
 
+test('the local MP4 remote stays immediate and a busy native seek has a finite deadline', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ProgressiveSeek } = require('../src/media/progressiveSeek');
+  const media = { currentTime: 4, seeking: false };
+  const failed = t.mock.fn();
+  const seek = new ProgressiveSeek(media, failed);
+  seek.request(14, false);
+  assert.equal(media.currentTime, 14);
+  media.seeking = true;
+  seek.request(24, false);
+  seek.request(seek.target + 10, false);
+  assert.equal(seek.target, 34);
+  assert.equal(media.currentTime, 14);
+  media.seeking = false;
+  t.mock.timers.tick(100);
+  assert.equal(media.currentTime, 34);
+  assert.equal(seek.target, undefined);
+  media.seeking = true;
+  seek.request(6, true);
+  for (let i = 0; i < 95; i++) t.mock.timers.tick(100);
+  assert.equal(failed.mock.callCount(), 1);
+  assert.equal(seek.target, undefined);
+  media.seeking = false;
+  seek.request(12, false);
+  assert.equal(media.currentTime, 34, 'an expired player cannot start a later seek');
+  seek.close();
+});
+
+test('a burst of MP4 sender positions becomes one native seek and cannot outlive the cast', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  appFixture(t);
+  const { cast, controls } = require('../cast/receiver');
+  const progressive = require('../src/media/progressive');
+  t.mock.method(progressive, 'attachProgressive', async () => ({
+    duration: 56,
+    video: { width: 3840, height: 2160 },
+  }));
+  cast.reset();
+  cast.activeKey = 35;
+  const tree = await mount(Player, {
+    item: { title: 'MP4', castKey: 35, directUrl: 'http://example.invalid/large.mp4' },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  let mounted = true;
+  t.after(async () => {
+    if (mounted) await unmount(tree);
+    cast.reset();
+  });
+  const player = players.at(-1);
+  const writes = [];
+  Object.defineProperty(player, 'currentTime', {
+    get: () => writes.at(-1) ?? 9,
+    set: (position) => writes.push(position),
+  });
+  const send = (positionSec) => controls.emit('command', { type: 'seek', positionSec });
+  await act(async () => {
+    send(45);
+    t.mock.timers.tick(250);
+    send(22);
+    t.mock.timers.tick(250);
+    send(6);
+  });
+  assert.deepEqual(writes, [], 'avoid starting a decoder seek for a transient target');
+  t.mock.timers.tick(400);
+  assert.deepEqual(writes, [6]);
+  player.seeking = true;
+  await act(async () => send(39));
+  t.mock.timers.tick(600);
+  assert.deepEqual(writes, [6], 'one native seek at a time');
+  await act(async () => send(12));
+  player.seeking = false;
+  t.mock.timers.tick(500);
+  assert.deepEqual(writes, [6, 12], 'resume at the last pending target');
+  await act(async () => send(46));
+  await unmount(tree);
+  mounted = false;
+  t.mock.timers.tick(12000);
+  assert.deepEqual(writes, [6, 12]);
+});
+
 test('a cast seek after completion rebuilds at the target and waits for Play', async (t) => {
   appFixture(t);
   const { cast, controls } = require('../cast/receiver');
