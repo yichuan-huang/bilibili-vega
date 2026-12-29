@@ -2,12 +2,12 @@ import { SpeedHold, jump } from './src/media/remote';
 import { Comments } from './PlaybackPanel';
 import { useKeplerAppStateManager } from 'react-native';
 import { LiveRecovery } from './src/media/liveRecovery';
-import { MediaLifetime } from './src/media/lifetime';
+import { MediaLifetime, PlaybackVideo } from './src/media/lifetime';
 import { FrameTally, sourceRate } from './src/media/statistics';
 import { LiveEnded } from './api';
 import type { Item, Source, Part } from './src/types';
 import { errorText } from './src/types';
-import type { Release, Variants } from './src/media/engine';
+import type { Variants } from './src/media/engine';
 import type { Intent } from './cast/castController';
 type Choice = { q: number; label: string };
 function menuItems(items: [string, () => void][]) {
@@ -37,7 +37,7 @@ import {
   ScrollView,
   TextInput,
 } from 'react-native';
-import { VideoPlayer, KeplerVideoSurfaceView } from '@amazon-devices/react-native-w3cmedia';
+import { type VideoPlayer, KeplerVideoSurfaceView } from '@amazon-devices/react-native-w3cmedia';
 import {
   clock,
   videoDetails,
@@ -476,7 +476,6 @@ export default function Player({
     let alive = true,
       last = -1,
       serial = 0,
-      release: { adaptive: Release | null } = { adaptive: null },
       building = true;
     let started = false;
     let mediaTime = 0;
@@ -621,7 +620,7 @@ export default function Player({
       reportCast('error');
       fail('播放器无法继续（' + (code || '媒体错误') + '）');
     };
-    const v = new VideoPlayer();
+    const v = new PlaybackVideo();
     const lifetime = new MediaLifetime(v, () => {
       alive = false;
       progressiveSeek.current?.close();
@@ -888,7 +887,7 @@ export default function Player({
             v,
             info.directUrl,
             (p) => {
-              release.adaptive = p;
+              lifetime.adapter = p;
             },
             recover,
           );
@@ -936,7 +935,7 @@ export default function Player({
             q,
             start,
             (p) => {
-              release.adaptive = p;
+              lifetime.adapter = p;
             },
             recover,
             compatAudio.current || prefRef.current.aac,
@@ -1002,9 +1001,9 @@ export default function Player({
               .replace(/[^a-zA-Z0-9]/g, '')
               .slice(0, 30),
         );
-        if (release.adaptive) {
-          await release.adaptive.destroy();
-          release.adaptive = null;
+        if (lifetime.adapter) {
+          await lifetime.adapter.destroy();
+          lifetime.adapter = null;
           if (!alive) return;
         }
         if (source?.dash && !compatAudio.current) {
@@ -1083,7 +1082,7 @@ export default function Player({
         saveProgress(detail.current, lastTime.current, 0, completed.current, scope).catch(() =>
           console.info('BiliTV2 resume write failed'),
         );
-      lifetime.release(release.adaptive);
+      lifetime.release();
       ref.current = null;
       parts.current = [];
       lastSource.current = null;

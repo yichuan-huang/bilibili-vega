@@ -56,6 +56,123 @@ test('Home releases native media before returning from the background callback',
   await act(async () => events.emit('change', 'active'));
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
 });
+test('Home preserves updateend on the second track and waits before opening the next player', async (t) => {
+  appFixture(t);
+  const { mocks } = require('./tv.cjs');
+  const sdk = mocks['@amazon-devices/react-native-w3cmedia'];
+  const Source = sdk.MediaSource;
+  t.after(() => {
+    sdk.MediaSource = Source;
+  });
+  sdk.MediaSource = class {};
+  const audio = { updating: true };
+  const source = new sdk.MediaSource();
+  source.sourceBuffers = { length: 2, 0: { updating: false }, 1: audio };
+  const calls = [];
+  let finish;
+  const drain = new Promise((resolve) => {
+    finish = resolve;
+  });
+  t.mock.method(api, 'playback', async () => ({ manifest: { format: 'hls' } }));
+  t.mock.method(
+    require('../src/media/adaptive'),
+    'attachAdaptive',
+    async (media, _, q, start, register) => {
+      media.srcObject = source;
+      register({
+        destroy: () => {
+          calls.push('adapter');
+          return drain;
+        },
+      });
+      return { options: [] };
+    },
+  );
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  const media = players.at(-1);
+  t.mock.method(media, 'pause', () => calls.push('pause'));
+  t.mock.method(media, 'load', () => calls.push('detach'));
+  t.mock.method(media, 'deinitializeSync', () => {
+    calls.push('sync');
+    return 'success';
+  });
+  t.mock.method(media, 'deinitialize', async () => {
+    media.active = false;
+    calls.push('native');
+  });
+  const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
+  let inCallback;
+  await act(async () => {
+    events.emit('change', 'background');
+    inCallback = [...calls];
+    releaseForBackground();
+  });
+  const next = new MediaLifetime(
+    { initialize: async () => calls.push('open'), pause() {}, deinitialize: async () => {} },
+    () => {},
+  );
+  const opening = next.initialize();
+  await Promise.resolve();
+  const waiting = [...calls];
+  audio.updating = false;
+  finish();
+  assert.equal(await opening, true);
+  next.release();
+  assert.deepEqual(inCallback, ['pause', 'adapter']);
+  assert.deepEqual(waiting, ['pause', 'adapter']);
+  assert.deepEqual(calls, ['pause', 'adapter', 'native', 'open']);
+});
+
+test('Home bounds a stuck busy adapter and never destroys the next player on late completion', async (t) => {
+  const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const calls = [];
+  let resolve;
+  const stuck = new Promise((done) => {
+    resolve = done;
+  });
+  const make = (busy) =>
+    new MediaLifetime(
+      {
+        hasPendingUpdate: busy,
+        initialize: async () => calls.push('open'),
+        pause: () => calls.push('pause'),
+        deinitialize: async () => calls.push('async'),
+        removeAttribute() {},
+        load: () => calls.push('detach'),
+        deinitializeSync: () => {
+          calls.push('sync');
+          return 'success';
+        },
+      },
+      () => calls.push('hide'),
+    );
+  const first = make(true);
+  await first.initialize();
+  first.adapter = { destroy: () => stuck };
+  releaseForBackground();
+  first.release();
+  const next = make(false);
+  const ready = next.initialize();
+  t.mock.timers.tick(749);
+  await Promise.resolve();
+  assert.deepEqual(calls, ['open', 'hide', 'pause']);
+  t.mock.timers.tick(1);
+  assert.equal(await ready, true);
+  resolve();
+  await Promise.resolve();
+  releaseForBackground();
+  next.release();
+  assert.deepEqual(calls.slice(3), ['async', 'open', 'hide', 'pause', 'detach', 'sync']);
+  assert.deepEqual(
+    warnings.mock.calls.map((c) => c.arguments.join(' ')),
+    ['Media cleanup incomplete adapter timeout'],
+  );
+});
+
 test('Home can release a previous player while its adapter is still closing', async () => {
   const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
   const calls = [];
@@ -78,18 +195,19 @@ test('Home can release a previous player while its adapter is still closing', as
     );
   const first = makeSession();
   await first.initialize();
-  first.release({ destroy: () => done });
+  first.adapter = { destroy: () => done };
+  first.release();
   const next = makeSession();
   const starting = next.initialize();
   await Promise.resolve();
   releaseForBackground();
-  next.release(null);
+  next.release();
   unlock();
   assert.equal(await starting, false);
   assert.deepEqual(calls, ['open', 'pause', 'remove', 'detach', 'sync']);
   const normal = makeSession();
   assert.equal(await normal.initialize(), true);
-  normal.release(null);
+  normal.release();
   assert.deepEqual(calls.slice(5), ['open', 'pause', 'async']);
 });
 test('Home cancels a pending native initialization once, even if JS cleanup runs later', async () => {
@@ -116,7 +234,7 @@ test('Home cancels a pending native initialization once, even if JS cleanup runs
   await new Promise(setImmediate);
   releaseForBackground();
   releaseForBackground();
-  session.release(null);
+  session.release();
   await assert.rejects(opening, /Canceled/);
   assert.deepEqual(calls, ['init', 'inactive', 'sync']);
 });
@@ -1301,19 +1419,21 @@ test('a timed-out adapter never prevents native release or leaks error contents'
     );
   const first = session();
   await first.initialize();
-  first.release({ destroy: () => new Promise(() => {}) });
+  first.adapter = { destroy: () => new Promise(() => {}) };
+  first.release();
   const second = session();
   const ready = second.initialize();
   t.mock.timers.tick(4000);
   assert.equal(await ready, true);
-  second.release({
+  second.adapter = {
     destroy: async () => {
       throw Error('private URL');
     },
-  });
+  };
+  second.release();
   const third = session();
   await third.initialize();
-  third.release(null);
+  third.release();
   assert.deepEqual(calls, ['open', 'close', 'open', 'close', 'open', 'close']);
   assert.deepEqual(
     warnings.mock.calls.map((c) => c.arguments.join(' ')),

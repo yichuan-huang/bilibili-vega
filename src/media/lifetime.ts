@@ -1,5 +1,36 @@
-import type { VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
+import { MediaSource, VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
+import type {
+  MediaProvider,
+  SourceBuffer,
+  SourceBufferList,
+} from '@amazon-devices/react-native-w3cmedia';
 import type { Release } from './engine';
+
+// The SDK resolves blob URLs through this setter but has no srcObject getter.
+export class PlaybackVideo extends VideoPlayer {
+  private source?: MediaSource;
+
+  override set srcObject(provider: MediaProvider) {
+    super.srcObject = provider;
+    this.source = provider instanceof MediaSource ? provider : undefined;
+  }
+
+  get hasPendingUpdate() {
+    if (!this.source) return false;
+    try {
+      // The SDK implements indexed access with a Proxy. The declaration only
+      // exposes length and the two list events.
+      const buffers = this.source.sourceBuffers as SourceBufferList & ArrayLike<SourceBuffer>;
+      for (let i = 0; i < buffers.length; i++) {
+        if (buffers[i]?.updating) return true;
+      }
+      return false;
+    } catch {
+      // A closing source may already have dropped its native handle.
+      return true;
+    }
+  }
+}
 
 // Vega may suspend JavaScript as soon as the background event returns.
 // Keep the native owner reachable even while React is replacing the player.
@@ -34,13 +65,15 @@ async function cleanup(
 }
 
 export class MediaLifetime {
+  adapter: Release | null = null;
   private started = false;
   private initialized = false;
   private closed = false;
+  private suspending = false;
   private fallback?: Promise<void>;
 
   constructor(
-    private readonly media: VideoPlayer,
+    private readonly media: PlaybackVideo,
     private readonly onSuspend: () => void,
   ) {}
 
@@ -56,10 +89,21 @@ export class MediaLifetime {
   }
 
   suspend() {
-    if (owner !== this) return;
-    owner = undefined;
+    if (owner !== this || this.suspending) return;
+    this.suspending = true;
     try {
       if (!this.closed) this.onSuspend();
+    } catch {
+      console.warn('Media surface detach incomplete');
+    }
+    // Detaching a busy MediaSource can drop updateend and block native
+    // destruction. Start the ordered release now, before React unmounts.
+    if (this.initialized && this.media.hasPendingUpdate) {
+      this.release();
+      return;
+    }
+    owner = undefined;
+    try {
       if (this.initialized) {
         if (!this.closed) this.media.pause();
         // load() with no URL detaches the SDK MediaSource and its source buffers.
@@ -81,7 +125,7 @@ export class MediaLifetime {
     }
   }
 
-  release(adapter: Release | null) {
+  release() {
     if (this.closed) return;
     this.closed = true;
     if (!this.started) return;
@@ -92,12 +136,12 @@ export class MediaLifetime {
         console.warn('Could not pause media before release');
       }
     }
-    releasing = this.finish(adapter);
+    releasing = this.finish(this.adapter);
   }
 
   private async finish(adapter: Release | null) {
     try {
-      if (adapter) await cleanup('adapter', () => adapter.destroy(), 4000);
+      if (adapter) await cleanup('adapter', () => adapter.destroy(), this.suspending ? 750 : 4000);
       // Home can take ownership while an adapter is closing. Never destroy twice.
       if (owner === this) {
         owner = undefined;
