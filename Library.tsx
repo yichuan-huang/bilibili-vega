@@ -271,6 +271,14 @@ export default function Library({
   const gridWidth = width - 100 * s,
     gap = 16 * s,
     count = cols * 2;
+  // Keep both rows clear of the bottom edge. On Vega, focusing a card
+  // near that edge can delay each vertical move by a scroll animation.
+  // Scale the text separately from the padding, borders and row gap.
+  const header = (74 + 94 * prefs.ui) * s;
+  const extraControls = ['live', 'region', 'up'].includes(view.kind) ? (20 + 32 * prefs.ui) * s : 0;
+  const caption = (22 + 62 * prefs.ui) * s;
+  const rowHeight = (height - header - extraControls - gap - 52 * s) / 2;
+  const coverHeight = Math.min(rowHeight - caption, (gridWidth / cols) * 0.55);
   const key = JSON.stringify([
     view.kind,
     view.term,
@@ -492,7 +500,7 @@ export default function Library({
                     item={v}
                     scale={s}
                     width={(gridWidth - gap * (cols - 1)) / cols}
-                    height={Math.min((height - 322 * s) / 2, (gridWidth / cols) * 0.55)}
+                    height={coverHeight}
                     preferred={i === preferred}
                     focus={() => {
                       lastFocus.current = i;

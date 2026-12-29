@@ -88,6 +88,45 @@ test('return to the focused card on the same page', async () => {
   );
   await unmount(back);
 });
+test('two rows of cards leave room for focus movement with live controls and larger text', async () => {
+  const { Display, defaults } = require('../presentation');
+  async function coverHeight(kind, cols, ui) {
+    const view = { kind, page: 1, title: 'Sample', focus: 0 };
+    const rows = Array.from({ length: 2 * cols }, (_, i) => ({
+      title: 'Card ' + i,
+      id: String(i),
+    }));
+    const cache = {
+      current: {
+        key: JSON.stringify([kind, null, null, 1, cols, 'guest', null, null, null]),
+        result: { rows, more: true },
+      },
+    };
+    const tree = await mount(Display.Provider, {
+      value: { prefs: { ...defaults, ui } },
+      children: React.createElement(Library, { s: 1, view, cols, scope: 'guest', cache }),
+    });
+    try {
+      const cards = tree.root.findAllByType('Pressable').filter((p) => p.props.onLongPress);
+      assert.equal(cards.length, 2 * cols);
+      return cards[0].findAllByType('View')[0].props.style.height;
+    } finally {
+      await unmount(tree);
+    }
+  }
+  // On a 1080p guest the title and controls end at y=220 on Live.
+  // Both caption blocks measured 84 pixels, with a 16 pixel row gap.
+  const live = await coverHeight('live', 3, 1);
+  assert.ok(220 + 2 * (live + 84) + 16 <= 1030);
+  assert.ok(live >= 300);
+  for (const kind of ['region', 'up']) assert.equal(await coverHeight(kind, 3, 1), live);
+  assert.equal(await coverHeight('live', 2, 1), live);
+  assert.ok((await coverHeight('popular', 2, 1)) <= 339);
+  assert.ok((await coverHeight('popular', 3, 1)) > live);
+  assert.equal(await coverHeight('live', 4, 1), await coverHeight('popular', 4, 1));
+  assert.ok((await coverHeight('live', 3, 1.3)) < live);
+  assert.ok((await coverHeight('live', 3, 0.85)) >= live);
+});
 test('Back mounts the preferred cached card before a direction key can reach the header', async () => {
   const { create } = require('react-test-renderer');
   const view = { kind: 'popular', page: 2, title: 'Popular', focus: 1 };
