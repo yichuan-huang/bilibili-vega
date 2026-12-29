@@ -12,15 +12,22 @@ export function releaseForBackground() {
   owner?.suspend();
 }
 
-async function deadline(promise: Promise<unknown> | void, ms: number) {
+async function cleanup(
+  stage: 'adapter' | 'native',
+  run: () => Promise<unknown> | void,
+  ms: number,
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = Symbol();
   try {
     await Promise.race([
-      promise,
+      run(),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Error('Release timeout')), ms);
+        timer = setTimeout(() => reject(expired), ms);
       }),
     ]);
+  } catch (error) {
+    console.warn('Media cleanup incomplete', stage, error === expired ? 'timeout' : 'error');
   } finally {
     clearTimeout(timer);
   }
@@ -30,6 +37,7 @@ export class MediaLifetime {
   private started = false;
   private initialized = false;
   private closed = false;
+  private fallback?: Promise<void>;
 
   constructor(
     private readonly media: VideoPlayer,
@@ -69,7 +77,7 @@ export class MediaLifetime {
     } catch {
       // Start the fallback within this callback if the synchronous entry point failed.
       console.warn('Native background release unavailable');
-      this.media.deinitialize().catch(() => console.warn('Native background release failed'));
+      this.fallback = cleanup('native', () => this.media.deinitialize(), 5000);
     }
   }
 
@@ -77,23 +85,26 @@ export class MediaLifetime {
     if (this.closed) return;
     this.closed = true;
     if (!this.started) return;
-    if (this.initialized && owner === this) this.media.pause();
-    releasing = this.finish(adapter).catch(() => console.warn('Media cleanup incomplete'));
+    if (this.initialized && owner === this) {
+      try {
+        this.media.pause();
+      } catch {
+        console.warn('Could not pause media before release');
+      }
+    }
+    releasing = this.finish(adapter);
   }
 
   private async finish(adapter: Release | null) {
     try {
-      if (adapter) await deadline(adapter.destroy(), 4000);
+      if (adapter) await cleanup('adapter', () => adapter.destroy(), 4000);
+      // Home can take ownership while an adapter is closing. Never destroy twice.
+      if (owner === this) {
+        owner = undefined;
+        await cleanup('native', () => this.media.deinitialize(), 5000);
+      } else if (this.fallback) await this.fallback;
     } finally {
-      try {
-        // Home can take ownership while an adapter is closing. Never destroy twice.
-        if (owner === this) {
-          owner = undefined;
-          await deadline(this.media.deinitialize(), 5000);
-        }
-      } finally {
-        if (global.gmedia === this.media) global.gmedia = null;
-      }
+      if (global.gmedia === this.media) global.gmedia = null;
     }
   }
 }

@@ -1090,3 +1090,39 @@ test('Vega memory warnings and Home drop the directory and detach listeners on e
   await unmount(tree);
   assert.equal(events.listenerCount('memoryWarning'), 0);
 });
+
+test('a timed-out adapter never prevents native release or leaks error contents', async (t) => {
+  const { MediaLifetime } = require('../src/media/lifetime');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const calls = [];
+  const session = () =>
+    new MediaLifetime(
+      {
+        initialize: async () => calls.push('open'),
+        pause() {},
+        deinitialize: async () => calls.push('close'),
+      },
+      () => {},
+    );
+  const first = session();
+  await first.initialize();
+  first.release({ destroy: () => new Promise(() => {}) });
+  const second = session();
+  const ready = second.initialize();
+  t.mock.timers.tick(4000);
+  assert.equal(await ready, true);
+  second.release({
+    destroy: async () => {
+      throw Error('private URL');
+    },
+  });
+  const third = session();
+  await third.initialize();
+  third.release(null);
+  assert.deepEqual(calls, ['open', 'close', 'open', 'close', 'open', 'close']);
+  assert.deepEqual(
+    warnings.mock.calls.map((c) => c.arguments.join(' ')),
+    ['Media cleanup incomplete adapter timeout', 'Media cleanup incomplete adapter error'],
+  );
+});
