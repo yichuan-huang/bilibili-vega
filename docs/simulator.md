@@ -50,6 +50,13 @@ Set the revision to the package source if it differs from HEAD. The sampler take
 - Use local synthetic media for deterministic cast and outage tests. Check 720p, 1080p60, 4K30 and two-second HLS segments. Include Stop and immediate replay, one 503, a 16-second outage, a 16-second delay on every attempt and Stop while a 24-second response is pending. A stopped sender must see zero position and duration.
 - On exit remove only the test reverse mapping, end the Appium session, restore the previous automation flag, stop the isolated simulator and remove temporary samples. Never publish screenshots, sender addresses, signed links, raw device output or account data.
 
+### Live quality and media errors
+
+1. From the upper left of the three-column live page, visit the top row from left to right, then the lower row from right to left. On each visit allow 39 seconds for a picture. Check motion, quality, line and clock separately. Note Retry or offline even if no picture appears. Return and verify both card identity and media release. Treat changed recommendation lists as different samples.
+2. Find a playing room that offers Original in its menu but delivers a lower tier. Choose Original, reopen the menu, and sample the clock, preferred and actual tiers and line every four seconds for 168 seconds. Sample the three playback flags at 250 ms intervals. This spans the initial 45-second check and the next 90-second interval after an unavailable offer. Verify the clock continues on the lower tier. Record any stall, line change, confirmed upgrade or room closure separately. Restore Auto afterwards.
+3. If a room ends, verify the offline label, zero flags and no automatic reopen. A user Retry should recheck availability. If playback fails with error 3, compare a known local clip in the same guest with a video-only copy. For a generated MP4, use `ffmpeg -i input.mp4 -map 0:v:0 -c copy silent.mp4` in a private directory and compare packet hashes with `ffmpeg -i input.mp4 -map 0:v:0 -c copy -f hash -` on both files. Use the same sender and path for both runs. Keep any system audio measurements local and retain only aggregate counts.
+4. Run `npm run test:client` for deterministic recovery cases. The fixtures drive native error callbacks, an unavailable higher tier, a confirmed upgrade and a second failure. Check that a late event from the retired player cannot trigger an extra retry.
+
 ## Reproduce the cast checks
 
 The following optional host tools use Node, FFmpeg with libx264 and drawtext, and the SDK's VDA. Start with a dedicated guest, the app visible and the receiver enabled. Use a private network. The host serves generated media only on loopback. Leave the first command running in a separate terminal until testing ends.

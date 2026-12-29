@@ -1095,3 +1095,28 @@ Built a clean archive of `8eacfb05657010180d022a13cf779b96d36bddf1` on the same 
 A local AArch64 control from the build 61 commit used a loopback HLS fixture with a numbered picture and AAC, synthetic tier metadata and a call to the recovery callback after four seconds on each of the first three decoders. Build 62 was confined to the test directory, SHA-256 `c49d505bb254330c0b975496a581b030c5d00780bcd3ee22926cf3eb7078e6ae`. The release contains no injection.
 
 The first 250 failure reconnected at 4.86 s. The second left zero media flags and focused Retry at 10.75 s with the localized media error 3. The prompt persisted until confirmation. A manual retry started at 10000. The third failure at 4.37 s brought back 250 by 5.40 s. The panel showed 10000 again at 51.60 s and the renewed clock reached 13 s by the end. No matching system incident. This checks recovery timing, controls and real decoder replacement. The two tier labels shared one test video, so a bitrate change or repair of a broken simulator sound output is outside this control. Next repeat the room, lifecycle, remote and cast workloads on the unchanged release.
+
+### Public live playback
+
+Used the [live quality procedure](simulator.md#live-quality-and-media-errors). Summaries below use median / nearest-rank P95 / maximum. Picture means the first sampled video image, including input and capture latency. All counts refer to one guest per release. Public recommendations changed, so the following is a check of availability and cleanup across different sources.
+
+| Version and entry | Pictures | Picture ms | Main PSS at successful opens, MiB | Back to first zero flags, s | Correct card after Back |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 9 recommendations | 5/6 | 2982 / 4116 / 4116 | 181.4 / 192.9 / 192.9 | 0.94 / 1.26 / 1.26 | 6/6 |
+| 61 recommendations | 6/6 | 3184 / 3621 / 3621 | 180.9 / 194.1 / 194.1 | 0.94 / 1.25 / 1.25 | 6/6 |
+| 61 CS2 search | 6/6 | 3499.5 / 4665 / 4665 | 213.0 / 217.2 / 217.2 | 1.25 / 1.26 / 1.26 | 6/6 |
+
+The area directory showed six groups, six subcategories and six rooms on their respective first pages. A room reached moving HLS at 250 in 3,811 ms. Back returned to the original result, category, group and recommendation page. One CS2 quality panel sample was unavailable. No matching incident in SDK history or exported reports.
+
+- An actual room closed while running at 250 with 10000 selected. The clock reached 59 s. Offline and Retry appeared at the 44 s observation. After 175 polls with all flags present, 497 consecutive 250 ms polls had zero flags. Manual Retry confirmed offline.
+- The next room retained 10000 and delivered 250 on the first line. The clock advanced from 12 to 179 over 168 s with no reset. All 43 menu samples agreed. All 672 flag samples had three flags, all seven picture pairs changed and all six audio probes had signal. PSS 196.6 / 199.7 / 199.8 MiB. Compare the three resets on build 9 above, with different content. Returning to Auto and switching to line 2 gave 128/128 full flags, a clock from 16 to 47 in 32 s, two moving pairs and a non-silent probe.
+- Ten live control loops had Up at 117.5 / 168 / 168 ms and Back at 329 / 521 / 521 ms. These measure host dispatch to the observed focus change. They include automation cost.
+- `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs` passed all three FFmpeg and MP4Box integration checks. Across 720p30, 1080p60 and 4K30, the tests checked 130,544, 173,780 and 102,233 samples respectively. The media source buffers in this offline test are substitutes.
+
+### Vertical focus delay on the live page
+
+Build 61 took a median 267 and 262 ms for vertical moves in successive 36-key loops after playback. The same process took 48.5 ms on the CS2 results page. Individual accessibility tree reads while waiting for focus had a 4.45 ms median on Live. A run on a new guest before playing any video reproduced 267.5 ms on Live. The bottom card extended to y=1072 on the 1080p guest, compared with y=1010 on the search page.
+
+A private AArch64 control from build 61 reduced the available cover height to 312 px on Live and kept the bottom edge at y=1028. Build 63 passed the package gate and VPT, SHA-256 `741f603d72789241d0ff99aea7ad0a5385e9c2b763b8ada80766cbc196d89de8`. The two 36-key loops then took 54.5 and 55 ms for vertical moves, with maxima of 66 and 59 ms. Both 14-key bursts ended on the expected card. An extra 200 ms transition is consistent with automatic scrolling near a viewport edge.
+
+One new layout test failed before `32900f1`. Reserve space for controls, captions, text scaling and a bottom inset before sizing the two rows. Keep the original aspect cap for smaller covers. The strict application check and all 13 + 77 + 19 offline tests passed. Next repeat these checks on release packages in all three column modes, including larger type, then repeat playback and memory workloads.
