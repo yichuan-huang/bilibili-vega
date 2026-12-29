@@ -80,7 +80,7 @@ export default function Player({
   s,
   play,
   scope = 'guest',
-  onCheckpoint,
+  snapshot,
   section,
 }: {
   item: Item;
@@ -89,7 +89,7 @@ export default function Player({
   play: (v: Item) => void;
   scope?: string;
   section?: (v: import('./src/types').ViewKey) => void;
-  onCheckpoint?: (time: number | undefined, paused: boolean) => void;
+  snapshot?: React.Ref<() => import('./src/media/resume').ResumePoint | null>;
 }) {
   const t = useMessage();
   const hold = useRef(new SpeedHold()).current;
@@ -252,6 +252,20 @@ export default function Player({
   const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     isPaused = useRef(false),
     press = useRef({ seek, toggle, show, broken });
+  React.useImperativeHandle(
+    snapshot,
+    () => () => {
+      if ((broken && item.roomId) || ref.current?.ended) return null;
+      return {
+        item: {
+          ...detail.current,
+          startAt: item.roomId ? undefined : lastTime.current || resumeAt.current,
+        },
+        paused: isPaused.current,
+      };
+    },
+    [broken, item.roomId],
+  );
   function show() {
     setVisible(true);
     clearTimeout(hide.current);
@@ -854,10 +868,6 @@ export default function Player({
         saveProgress(detail.current, lastTime.current, 0, completed || !!v.ended, scope).catch(() =>
           console.info('BiliTV2 resume write failed'),
         );
-      onCheckpoint?.(
-        item.roomId ? undefined : lastTime.current || resumeAt.current,
-        isPaused.current,
-      );
       if (initialization) {
         if (initialized) v.pause();
         releasing = (async () => {

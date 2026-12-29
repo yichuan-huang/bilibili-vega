@@ -7,7 +7,7 @@
     "test": "node --require ./tools/register.cjs --test cast/*.test.js src/media/*.test.js src/i18n/*.test.js",
     "prepare-player": "node tools/prepare-player.cjs",
     "prebuild": "node tools/package-notices.cjs",
-    "test:client": "node --require ./tools/register.cjs --test tools/client.test.cjs",
+    "test:client": "node --require ./tools/register.cjs --test tools/client.test.cjs tools/regression.test.cjs",
     "typecheck": "node tools/check-types.cjs",
     "format:check": "prettier --check \"*.{ts,tsx}\" \"src/**/*.{ts,tsx}\" \"cast/*.ts\" \"upstream/*.ts\" \"tools/*.cjs\" --ignore-path .gitignore",
     "test:soak": "node --require ./tools/register.cjs --test tools/soak.test.cjs tools/memory.test.cjs"

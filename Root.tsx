@@ -23,23 +23,43 @@ import ItemMenu from './ItemMenu';
 import Settings from './Settings';
 import useReceiver from './cast/useReceiver';
 import { readSetting, saveSetting } from './preferences';
+import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume';
+import type { ResumePoint } from './src/media/resume';
 
 function App() {
   const manager = useKeplerAppStateManager();
   const [foreground, setForeground] = useState(() => manager.getCurrentState() !== 'background');
   const [confirmResume, setConfirmResume] = useState(false);
-  const wasPaused = useRef(false);
-  const checkpoint = useRef<number | undefined>(undefined);
+  const snapshot = useRef<(() => ResumePoint | null) | null>(null);
+  const hidden = useRef(!foreground);
   useEffect(() => {
     const sub = manager.addEventListener('change', (state) => {
-      if (state === 'background') {
+      if (state === 'background' && !hidden.current) {
+        hidden.current = true;
         const current = navigation.current;
         if (current.route === 'player' && current.item) {
-          if (current.item.castKey) current.close();
-          else if (!current.item.roomId || wasPaused.current) setConfirmResume(true);
+          const point = snapshot.current
+            ? snapshot.current()
+            : { item: current.item, paused: true };
+          if (current.item.castKey || !point) current.close();
+          else {
+            // Start the write before unmount. Vega can reclaim the process during teardown.
+            saveSuspended(current.scope, point).catch(() =>
+              console.warn('Resume checkpoint unavailable'),
+            );
+            setItem(point.item);
+            setConfirmResume(!point.item.roomId || point.paused);
+          }
         }
         setForeground(false);
-      } else if (state === 'active') setForeground(true);
+      } else if (state === 'active' && hidden.current) {
+        hidden.current = false;
+        if (navigation.current.route === 'player')
+          clearSuspended(navigation.current.scope).catch(() =>
+            console.warn('Resume cleanup unavailable'),
+          );
+        setForeground(true);
+      }
     });
     return () => sub.remove();
   }, [manager]);
@@ -53,25 +73,26 @@ function App() {
     [cols, setCols] = useState(3),
     [notice, setNotice] = useState('');
   const cache = useRef<{ key: string; result: Results } | null>(null),
-    navigation = useRef({ close, play, route, item });
+    navigation = useRef({ close, play, route, item, scope });
   const refreshAuth = useCallback(() => {
     cache.current = null;
     setScope(String(account()?.mid || 'guest'));
   }, []);
   function close() {
     if (route === 'library') return false;
+    setItem(null);
+    setConfirmResume(false);
     setRoute('library');
     return true;
   }
   function play(v: Item) {
-    checkpoint.current = v.startAt;
-    wasPaused.current = false;
     setConfirmResume(false);
     setItem(v);
     setRoute('player');
   }
   function section(v: ViewKey) {
     cache.current = null;
+    setItem(null);
     setView({ ...v, parent: view, focus: 0, page: 1, cursors: [null] });
     setRoute('library');
   }
@@ -96,7 +117,7 @@ function App() {
     }
     section({ kind: 'search', term: q, title: q, category });
   }
-  navigation.current = { close, play, route, item };
+  navigation.current = { close, play, route, item, scope };
   const receiver = useReceiver(play, () => {
     if (route === 'player' && item?.castKey) close();
   });
@@ -105,11 +126,31 @@ function App() {
       navigation.current.close(),
     );
     let active = true;
-    Promise.all([readSetting('columns', 3), restoreSession()])
-      .then(([n]) => {
-        if (active) {
-          setCols([2, 3, 4].includes(n) ? n : 3);
-          refreshAuth();
+    Promise.all([
+      readSetting('columns', 3).catch(() => 3),
+      restoreSession().catch((error: unknown) => {
+        if (active) setNotice(errorText(error));
+        return null;
+      }),
+      Linking.getInitialURL().catch(() => null),
+    ])
+      .then(async ([n, signedIn, initial]) => {
+        if (!active) return;
+        setCols([2, 3, 4].includes(n) ? n : 3);
+        refreshAuth();
+        const owner = String(account()?.mid || 'guest');
+        const point = signedIn === null ? null : await takeSuspended(owner).catch(() => null);
+        if (
+          !active ||
+          navigation.current.route !== 'library' ||
+          owner !== String(account()?.mid || 'guest')
+        )
+          return;
+        if (deep(initial)) return;
+        if (point) {
+          setItem(point.item);
+          setConfirmResume(!point.item.roomId || point.paused);
+          setRoute('player');
         }
       })
       .catch((e) => {
@@ -124,10 +165,8 @@ function App() {
           url || '',
         )?.[1];
       if (id) navigation.current.play({ id, title: id });
+      return Boolean(id);
     }
-    Linking.getInitialURL()
-      .then(deep)
-      .catch(() => {});
     const sub = Linking.addEventListener('url', (e) => deep(e.url));
     return () => {
       active = false;
@@ -178,11 +217,8 @@ function App() {
           item.seasonId,
           item.roomId,
         ].join('-')}
-        item={{ ...item, startAt: checkpoint.current }}
-        onCheckpoint={(time, paused) => {
-          checkpoint.current = time;
-          wasPaused.current = paused;
-        }}
+        item={item}
+        snapshot={snapshot}
         scope={scope}
         section={section}
         close={close}

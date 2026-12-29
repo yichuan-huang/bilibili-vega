@@ -83,7 +83,9 @@ export async function logout() {
   restoring = null;
   if (scope)
     await Promise.all(
-      ['recent.', 'search.'].map((key) => Storage.removeItem('bilitv.' + key + scope)),
+      ['recent.', 'search.', 'suspended.'].map((key) =>
+        Storage.removeItem('bilitv.' + key + scope),
+      ),
     );
   await CookieManager.clearAll();
   await Storage.removeItem(SESSION);
