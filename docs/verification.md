@@ -1145,3 +1145,33 @@ Cold-started each package on a new guest. Opened Live from Popular before starti
 | 3 columns, 130% text | 36 | 125.5 / 269 / 285 | 57 / 79 / 167 | 12 | 254.5 / 285 / 285 | 58.5 / 79 / 79 |
 
 All 148 measured moves and five burst endpoints (58 keys) passed on each release. The four-column grid retained its dimensions and was slightly slower at the median on this pass. The other layouts avoided the repeatable long vertical transition. The 130% lower edge moved from y=1070 to y=1024. On the default three-column grid the two horizontal medians were 55 and 54 ms on 9, 58.5 and 55 ms on 64. The improvement is concentrated in the formerly slow transitions. These are virtual input measurements, without physical remote or panel latency. Next check real playback, including an extended CS2 room and memory after exit.
+
+### Two half-hour CS2 sessions
+
+Repeated the public live run in two different guests. Used 10000 (Original) and the first line in both measured intervals. The app reported no reliable frame rate or bitrate. Recorded 1,801 one-second flag samples and 361 five-second memory samples per run, with a maximum memory gap of 5.07 s. Each overlay phase has 120 scheduled samples. The last reading belongs to the whole session only. A moving picture here means a change above 0.03 in two cropped 80×48 luminance observations about 0.9 seconds apart. Audio checks count non-silent buffers in five-second output probes. Neither check establishes continuous playback between probes.
+
+| Main PSS in MiB | Build 9, earlier room | 64, search after recovery | 64, category in a new guest |
+| --- | ---: | ---: | ---: |
+| Entire session | 229.3 / 239.6 / 248.1 | 257.9 / 271.2 / 274.6 | 208.1 / 211.0 / 213.5 |
+| Overlays off | 222.5 / 225.9 / 227.3 | 226.8 / 239.3 / 242.1 | 207.1 / 207.5 / 210.9 |
+| Danmaku | 229.3 / 234.7 / 238.0 | 260.7 / 267.7 / 268.9 | 208.1 / 208.1 / 208.6 |
+| Chat | 235.2 / 242.1 / 248.1 | 268.2 / 272.5 / 274.6 | 210.2 / 211.3 / 213.5 |
+| First and last minute medians | 215.4 → 235.6 | 232.7 → 271.8 | 204.2 → 211.3 |
+
+- **Search and recovery.** An earlier room played through 550 consecutive full flag samples. One empty focus read stopped the first driver. The live clock had reached 588 s on recheck. The harness now retries an empty tree for up to 1.6 s. This room subsequently went offline with zero flags. A second CS2 result offered only Original. During initial playback, frequent gaps and automatic retries led to the timeout prompt. Manual Retry restored playback. In the following 168-second probe there were two zero-flag intervals of 4.75 and 13.5 s across line changes. The last line then continued advancing. This is a real start and recovery failure, excluded from the continuous interval and retained as a separate result.
+- **Recovered interval.** Three flags in 1,783 of 1,801 samples, one or two in 18, never zero. The longest reduced run lasted two samples. The clock advanced from 175 s at the first statistics check to 1,965 s at the end. The observed drop count started and ended at 96. Picture changes in 27/30 pairs, non-silent output in 6/7 probes. Chat was connected for all ten checks with messages visible in six. Some intervals contained a static broadcaster image. PSS was higher than in the earlier build 9 run.
+- **Fresh category interval.** Opened the live directory, online games, CS2 and an active match. An initial visit offered 250, then a different room delivered Original. The first measured picture there took 3,498 ms. Three flags in 1,801/1,801 samples. All 30 picture pairs changed. All seven audio windows contained signal. The clock advanced from 35 to 1,824 s between statistics checks. The observed drop count remained zero. The chat connection was visible in all ten checks. No message row was counted in this interval.
+- Both half-hour intervals kept the same app process. Main USS was 232.2 / 245.5 / 248.9 and 180.1 / 183.0 / 185.5 MiB respectively. Swap PSS, ION and DRM were zero in these readings. Full guest pressure accumulated 0 µs. Guest-wide shared memory reached 1,254 and 871 MiB respectively. These figures overlap process memory. The different rooms, prior retries, sources and traffic preclude a controlled estimate of the cost of an overlay or a version-wide live memory saving.
+
+### Home and exit after each live run
+
+Sent Home after each half hour, stayed away 60 s and relaunched. Both processes survived. All three flags were already clear at 0.55 s and 0.49 s respectively, and stayed clear in all eleven background probes per visit. No matching app incident appeared in the two guest histories or SDK exports.
+
+| Visit | PSS before Home, MiB | Background PSS, MiB | Return to three flags, s | First picture pair after return | Subsequent 96 s |
+| --- | ---: | ---: | ---: | --- | --- |
+| Search after recovery | 265.7 | 214.2 / 214.4 / 214.4 | 4.50 | Unchanged | One further clock reset before observation. Then 6 → 102 s at 10000, 380/384 full flags |
+| Fresh category | 211.6 | 187.8 / 187.9 / 187.9 | 1.59 | Motion | 20 → 116 s at 250, 384/384 full flags |
+
+The search room displayed a static broadcaster holding image during the return probe. Three audio windows contained signal but none of the four image pairs established moving gameplay. The category room showed motion in all four pairs and signal in all three windows. Both were set to Auto. The service returned a different tier on the second return.
+
+Both Back actions restored the original card. All observations from two seconds onward had zero flags. Main PSS at about 4, 6 and 60 s after Back was 259.2, 216.2 and 216.2 MiB for the search result, and 209.0, 186.9 and 186.8 MiB for the category. The drop coincided with the deferred allocator request. After the minute, separately issued the SDK warning `vlcm trim-app --pid <guest-app-pid> --resource memory --level warn --action trim` only to the test app. PSS fell from 216.3 to 191.6 and from 187.0 to 168.6 MiB by 0.4 s and stayed there for 15 s. This measures a combined response to a system signal. It is outside ordinary app behavior. Both long-run background readings remain above the [published 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq). Next isolate the graphics cache contribution and compare rapid returns with the original release.
