@@ -1489,6 +1489,9 @@ test('a heavy MP4 seek replaces one decoder and keeps the latest sender position
   });
   const send = (type, positionSec) => controls.emit('command', { type, positionSec });
   const first = attached[0];
+  const original = tree.root.findByType('Surface');
+  const detachOriginal = original.props.onSurfaceViewDestroyed;
+  await act(async () => original.props.onSurfaceViewCreated('first'));
   await act(async () => {
     send('seek', 45);
     send('seek', 6);
@@ -1499,6 +1502,7 @@ test('a heavy MP4 seek replaces one decoder and keeps the latest sender position
     6,
     'discard transient sender positions before deciding to replace',
   );
+  assert(tree.root.findByType('Surface') === original);
   await act(async () => {
     send('seek', 39);
     t.mock.timers.tick(400);
@@ -1507,6 +1511,14 @@ test('a heavy MP4 seek replaces one decoder and keeps the latest sender position
   assert.deepEqual(destroyed, [1]);
   assert.equal(attached.length, 1);
   assert.equal(cast.status.duration, 56);
+  const replacement = tree.root.findByType('Surface');
+  assert(replacement !== original, 'release the old surface queue during decoder renewal');
+  const initializing = players.at(-1);
+  assert(!initializing.active);
+  const bind = t.mock.method(initializing, 'setSurfaceHandle');
+  const clear = t.mock.method(initializing, 'clearSurfaceHandle');
+  await act(async () => replacement.props.onSurfaceViewCreated('next'));
+  assert.equal(bind.mock.callCount(), 0);
   await act(async () => {
     send('seek', 14);
     send('pause');
@@ -1517,6 +1529,13 @@ test('a heavy MP4 seek replaces one decoder and keeps the latest sender position
   const next = attached[1];
   assert.equal(first.active, false);
   assert.equal(next.active, true);
+  assert.equal(next, initializing);
+  assert.deepEqual(
+    bind.mock.calls.map((call) => call.arguments),
+    [['next']],
+  );
+  await act(async () => detachOriginal('first'));
+  assert.equal(clear.mock.callCount(), 0, 'a late destroy must not detach the new surface');
   assert.equal(next.paused, true);
   await act(async () => next.dispatchEvent(new Event('loadedmetadata')));
   assert.equal(next.currentTime, 12.5);
@@ -1529,6 +1548,51 @@ test('a heavy MP4 seek replaces one decoder and keeps the latest sender position
   });
   assert.equal(next.currentTime, 32);
   assert.equal(attached.length, 2);
+});
+
+test('an MP4 decoder that initializes first waits for its own surface', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  appFixture(t);
+  const { cast, controls } = require('../cast/receiver');
+  const progressive = require('../src/media/progressive');
+  const { VideoPlayer } = require('./tv.cjs').mocks['@amazon-devices/react-native-w3cmedia'];
+  const calls = [];
+  t.mock.method(VideoPlayer.prototype, 'setSurfaceHandle', (handle) => calls.push(handle));
+  t.mock.method(progressive, 'attachProgressive', async () => ({
+    duration: 56,
+    video: { width: 1920, height: 1080 },
+    needsReload: () => true,
+  }));
+  cast.reset();
+  cast.activeKey = 37;
+  const tree = await mount(Player, {
+    item: { title: 'MP4', castKey: 37, directUrl: 'http://example.invalid/flash.mp4' },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(async () => {
+    await unmount(tree);
+    cast.reset();
+  });
+  const old = tree.root.findByType('Surface').props;
+  await act(async () => old.onSurfaceViewCreated('initial'));
+  await act(async () => controls.emit('command', { type: 'pause' }));
+  await act(async () => {
+    controls.emit('command', { type: 'seek', positionSec: 37 });
+    t.mock.timers.tick(400);
+  });
+  const next = players.at(-1);
+  assert.equal(next.paused, true);
+  assert.deepEqual(calls, ['initial'], 'never rebind the previous surface to a new decoder');
+  await act(async () => {
+    old.onSurfaceViewDestroyed('initial');
+    tree.root.findByType('Surface').props.onSurfaceViewCreated('replacement');
+    next.dispatchEvent(new Event('loadedmetadata'));
+  });
+  assert.equal(next.currentTime, 37);
+  assert.deepEqual(calls, ['initial', 'replacement']);
+  assert.equal(next.paused, true);
 });
 
 test('a cast seek after completion rebuilds at the target and waits for Play', async (t) => {

@@ -112,6 +112,7 @@ export default function Player({
   const progressiveSeek = useRef<ProgressiveSeek | null>(null);
   // Keep the latest sender commands while the previous decoder is closing.
   const reloadDuration = useRef<number | null>(null);
+  const [surfaceVersion, setSurfaceVersion] = useState(0);
   const context = useRef({ preview, menu, visible: true }),
     buffered = useRef<number | undefined>(undefined),
     resumeAt = useRef(item.startAt),
@@ -896,6 +897,12 @@ export default function Player({
             (position) => {
               if (!result.needsReload(position)) return false;
               reloadDuration.current = result.duration;
+              // Reusing the same view across many decoders can retain native
+              // picture buffers until the user exits the entire cast.
+              // Either the new surface or the new decoder can arrive first.
+              ready.current = false;
+              surface.current = null;
+              setSurfaceVersion((n) => n + 1);
               replay(position, isPaused.current, result.duration);
               setRetry((n) => n + 1);
               return true;
@@ -1096,6 +1103,7 @@ export default function Player({
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <KeplerVideoSurfaceView
+        key={surfaceVersion}
         style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
         scalingmode="fit"
         onSurfaceViewCreated={(h) => {
