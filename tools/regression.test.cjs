@@ -520,3 +520,120 @@ test('live controls never present the on-demand scrubber or a zero duration', as
   assert.match(texts, /0:03/);
   assert.doesNotMatch(texts, /\/ 0:00|预览进度/);
 });
+
+test('a progressive cast seeks to the newest target during an in-flight range, even behind the buffer', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { mocks } = require('./tv.cjs');
+  const native = mocks['@amazon-devices/react-native-w3cmedia'];
+  const mp4 = require('mp4box');
+  const { attachProgressive } = require('../src/media/progressive');
+  const oldSource = native.MediaSource,
+    oldHttp = global.XMLHttpRequest;
+  t.after(() => {
+    native.MediaSource = oldSource;
+    global.XMLHttpRequest = oldHttp;
+  });
+  const media = new EventTarget();
+  media.currentTime = 36;
+  const buffer = new EventTarget();
+  buffer.buffered = { length: 1, start: () => 30, end: () => 38 };
+  buffer.updating = false;
+  buffer.appendBuffer = () => {};
+  buffer.remove = () => {};
+  native.MediaSource = class extends EventTarget {
+    static isTypeSupported() {
+      return true;
+    }
+    addSourceBuffer() {
+      return buffer;
+    }
+  };
+  const ranges = [],
+    targets = [],
+    failures = [];
+  let outstanding;
+  global.XMLHttpRequest = class {
+    status = 206;
+    open() {}
+    setRequestHeader(key, val) {
+      if (key === 'Range') this.range = val;
+    }
+    getResponseHeader() {
+      return 'bytes ' + this.offset + '-' + (this.offset + 7) + '/99999';
+    }
+    complete() {
+      this.response = new ArrayBuffer(8);
+      this.onload();
+    }
+    send() {
+      this.offset = Number(this.range.match(/=(\d+)/)[1]);
+      ranges.push(this.offset);
+      if (ranges.length === 1) this.complete();
+      else outstanding = this;
+    }
+    abort() {
+      this.onabort();
+    }
+  };
+  const reader = {
+    setSegmentOptions() {},
+    initializeSegmentation() {
+      return [];
+    },
+    start() {},
+    stop() {},
+    appendBuffer(data) {
+      if (data.fileStart === 0)
+        this.onReady({
+          duration: 90,
+          timescale: 1,
+          audioTracks: [],
+          videoTracks: [{ id: 1, codec: 'avc1', video: { width: 1280, height: 720 } }],
+        });
+      return data.fileStart + 8;
+    },
+    seek(target) {
+      targets.push(target);
+      return { offset: target * 100 };
+    },
+  };
+  t.mock.method(mp4, 'createFile', () => reader);
+  let release;
+  const started = attachProgressive(
+    media,
+    'http://192.168.1.5/sample.mp4',
+    (r) => {
+      release = r;
+    },
+    (e) => failures.push(e),
+  );
+  media.srcObject.dispatchEvent(new Event('sourceopen'));
+  await started;
+  t.mock.timers.tick(1);
+  assert.deepEqual(ranges, [0, 8]);
+  buffer.updating = true;
+  for (const to of [8, 4]) {
+    media.currentTime = to;
+    media.dispatchEvent(new Event('seeking'));
+  }
+  outstanding.complete();
+  await Promise.resolve();
+  buffer.updating = false;
+  buffer.dispatchEvent(new Event('updateend'));
+  t.mock.timers.tick(500);
+  assert.deepEqual(targets, [4]);
+  assert.equal(ranges.at(-1), 400);
+  media.currentTime = 55;
+  media.dispatchEvent(new Event('seeking'));
+  media.currentTime = 35;
+  media.dispatchEvent(new Event('seeking'));
+  await Promise.resolve();
+  t.mock.timers.tick(20);
+  assert.deepEqual(failures, []);
+  const count = ranges.length;
+  release.destroy();
+  await Promise.resolve();
+  t.mock.timers.tick(5000);
+  assert.equal(ranges.length, count);
+  assert.deepEqual(failures, []);
+});

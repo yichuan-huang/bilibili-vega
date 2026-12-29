@@ -103,6 +103,8 @@ export function attachProgressive(
     size = Infinity,
     eof = false,
     dead = false,
+    pendingSeek: number | undefined,
+    seekGeneration = 0,
     request: ReturnType<typeof range> | undefined,
     timer: ReturnType<typeof setTimeout> | undefined,
     metadata = false,
@@ -115,8 +117,8 @@ export function attachProgressive(
   });
   function error(e: unknown) {
     if (dead) return;
-    destroy();
     reject(e);
+    destroy();
     onFailure('MP4');
   }
   function destroy() {
@@ -137,7 +139,7 @@ export function attachProgressive(
   }
   register({ destroy });
   function push(track: Track) {
-    if (dead || track.buffer.updating) return;
+    if (dead || track.buffer.updating || pendingSeek !== undefined) return;
     if (track.queue.length) {
       try {
         const bytes = track.queue.shift();
@@ -225,17 +227,46 @@ export function attachProgressive(
   function onSeek() {
     if (dead || !metadata) return;
     const target = media.currentTime;
-    const tract = Array.from(tracks.values())[0];
-    if (!tract || !Number.isFinite(target)) return;
-    const b = tract.buffer.buffered;
-    for (let i = 0; i < b.length; i++) if (b.start(i) <= target && b.end(i) >= target) return;
-    if (tract.buffer.updating || pumping) return;
-    next = file.seek(target, true).offset;
+    if (!Number.isFinite(target)) return;
+    if (Array.from(tracks.values()).every((track) => ahead(track, target) > 0)) {
+      pendingSeek = undefined;
+      for (const track of tracks.values()) push(track);
+      return;
+    }
+    // Coalesce keys while the demuxer or either source buffer is busy.
+    pendingSeek = target;
+    seekGeneration++;
     eof = false;
+    request?.cancel();
     schedule(0);
+  }
+  function ahead(track: Track, position: number) {
+    const b = track.buffer.buffered;
+    for (let i = 0; i < b.length; i++) {
+      if (b.start(i) <= position + 0.1 && b.end(i) >= position) return b.end(i) - position;
+    }
+    return 0;
   }
   async function pump() {
     if (dead || pumping || eof) return;
+    if (pendingSeek !== undefined) {
+      if (Array.from(tracks.values()).some((t) => t.buffer.updating)) {
+        schedule(100);
+        return;
+      }
+      try {
+        next = file.seek(pendingSeek, true).offset;
+        if (!Number.isSafeInteger(next) || next < 0) throw Error('Invalid MP4 seek offset');
+        pendingSeek = undefined;
+        for (const track of tracks.values()) {
+          track.queue.length = 0;
+          track.bytes = 0;
+        }
+      } catch (e) {
+        error(e);
+        return;
+      }
+    }
     for (const t of tracks.values()) {
       const b = t.buffer.buffered;
       if (!t.buffer.updating && b.length && media.currentTime - b.start(0) > 20) {
@@ -243,16 +274,17 @@ export function attachProgressive(
         schedule(250);
         return;
       }
-      if (t.queue.length > 1 || (b.length && b.end(b.length - 1) - media.currentTime > 16)) {
+      if (t.queue.length > 1 || ahead(t, media.currentTime) > 16) {
         schedule(300);
         return;
       }
     }
     pumping = true;
+    const generation = seekGeneration;
     try {
       request = range(url, next);
       const part = await request.promise;
-      if (dead) return;
+      if (dead || generation !== seekGeneration) return;
       size = part.size;
       next = file.appendBuffer(Object.assign(part.content, { fileStart: next }));
       if (!Number.isFinite(next)) throw Error('找不到下一个视频分段');
@@ -263,7 +295,7 @@ export function attachProgressive(
         for (const t of tracks.values()) push(t);
       }
     } catch (e) {
-      if (!dead) error(e);
+      if (!dead && generation === seekGeneration) error(e);
     } finally {
       pumping = false;
       request = undefined;
