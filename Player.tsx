@@ -1,3 +1,5 @@
+import { LiveRecovery } from './src/media/liveRecovery';
+import { LiveEnded } from './api';
 import type { Item, Source, Part } from './src/types';
 import { errorText } from './src/types';
 import type { Release, Variants } from './src/media/engine';
@@ -92,7 +94,7 @@ export default function Player({
     lastTime = useRef(0),
     forceMP4 = useRef(false),
     attempts = useRef(0),
-    hlsHosts = useRef<string[]>([]),
+    liveRecovery = useRef(new LiveRecovery()),
     speed = useRef(1);
   const [trackSize, setTrackSize] = useState(''),
     [nativeSize, setNativeSize] = useState(''),
@@ -110,6 +112,7 @@ export default function Player({
     stayPaused.current = isPaused.current;
     forceMP4.current = false;
     attempts.current = 0;
+    if (item.roomId) liveRecovery.current.reset(q);
     setQuality(q);
     setRetry((n) => n + 1);
     setMenu('');
@@ -337,8 +340,30 @@ export default function Player({
       release: { adaptive: Release | null } = { adaptive: null },
       building = true;
     let started = false;
+    const recovery = liveRecovery.current;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+    let monitor: ReturnType<typeof setInterval> | undefined;
+    function retryLive(decode = false) {
+      if (!alive || reconnect) return;
+      clearInterval(monitor);
+      clearTimeout(watchdog);
+      const delay = recovery.retry(decode);
+      if (delay === null) {
+        fail('timeout');
+        return;
+      }
+      setMessage('recovering');
+      setVisible(true);
+      reconnect = setTimeout(() => {
+        if (alive) setRetry((n) => n + 1);
+      }, delay);
+    }
     const watchdog = setTimeout(() => {
       if (alive && !started) {
+        if (item.roomId) {
+          retryLive();
+          return;
+        }
         cast.reportState({ playState: 'error' });
         fail('电视在 35 秒内没有开始播放。请重试或重新投屏。');
       }
@@ -355,6 +380,10 @@ export default function Player({
     };
     const recover = (code?: number | string) => {
       if (!alive || building) return;
+      if (item.roomId) {
+        retryLive(code === 3);
+        return;
+      }
       if (lastSource.current?.dash && !compatAudio.current) {
         compatAudio.current = true;
         resumeAt.current = lastTime.current;
@@ -564,10 +593,14 @@ export default function Player({
       let q =
         retry === 0 ? await readSetting(item.roomId ? 'quality.live' : 'quality', 0) : quality;
       if (!alive) return;
+      if (item.roomId) {
+        if (retry === 0) recovery.reset(q);
+        q = recovery.target;
+      }
       setQuality(q);
       let source: Source | undefined;
       try {
-        source = await playback(info, cancel.signal, q, forceMP4.current, hlsHosts.current);
+        source = await playback(info, cancel.signal, q, forceMP4.current, recovery.hosts);
         if (!alive) return;
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
@@ -596,8 +629,9 @@ export default function Player({
         }
         if (source.dash || source.live || source.manifest) {
           if (source.live) {
-            const h = source.live.url.match(/^https?:\/\/([^/]+)/)?.[1];
-            if (h) hlsHosts.current.push(h);
+            recovery.received(source.live, Date.now());
+            setAvailable(source.live.accept.map((o) => ({ q: o.qn, label: o.label })));
+            setQualityNote(recovery.actual < recovery.preferred ? t('downgraded') : '');
           }
           const result = await attachAdaptive(
             v,
@@ -633,8 +667,23 @@ export default function Player({
             setTrackSize(pixels(track.width, track.height));
             setGrade(namedQuality(track.id, source.support));
           }
-          if (source.live)
+          if (source.live) {
+            monitor = setInterval(() => {
+              if (!alive || reconnect) return;
+              const status = recovery.tick(
+                Date.now(),
+                v.currentTime,
+                v.paused || v.seeking,
+                v.readyState >= 3,
+              );
+              if (status === 'stalled') retryLive();
+              if (status === 'restore') {
+                setMessage('autoRestore');
+                setRetry((n) => n + 1);
+              }
+            }, 1000);
             setGrade(source.live.accept.find((o) => o.qn === source?.live?.qn)?.label || '');
+          }
           setFormat(
             track ? 'DASH' : source.live ? '直播 HLS' : source.manifest?.format.toUpperCase() || '',
           );
@@ -661,7 +710,13 @@ export default function Player({
           setRetry((n) => n + 1);
           return;
         }
-        if (info.roomId) throw Error('直播播放器加载失败（' + (errorCode(e) || 'HLS') + '）');
+        if (info.roomId) {
+          if (e instanceof LiveEnded) {
+            clearTimeout(watchdog);
+            fail('offline');
+          } else retryLive();
+          return;
+        }
         if (forceMP4.current || info.directUrl) throw e;
         source = await playback(info, cancel.signal, q, true);
       }
@@ -710,6 +765,8 @@ export default function Player({
     return () => {
       alive = false;
       cancel.abort();
+      clearTimeout(reconnect);
+      clearInterval(monitor);
       clearTimeout(watchdog);
       clearTimeout(hide.current);
       ready.current = false;
@@ -840,7 +897,14 @@ export default function Player({
           </Text>
           {broken && (
             <View style={{ flexDirection: 'row', marginTop: 16 * s }}>
-              <Button scale={s} preferred onPress={() => setRetry((a) => a + 1)}>
+              <Button
+                scale={s}
+                preferred
+                onPress={() => {
+                  liveRecovery.current.reset(quality);
+                  setRetry((a) => a + 1);
+                }}
+              >
                 重试
               </Button>
               <Button scale={s} onPress={close}>
@@ -872,6 +936,14 @@ export default function Player({
           </Text>
           {menu === 'quality' && (
             <Text style={{ ...txt, color: C.muted, marginBottom: 18 * s }}>
+              {item.roomId && (
+                <Text>
+                  {t('requested')} {quality || t('automatic')} · {t('actual')}{' '}
+                  {liveRecovery.current.actual || t('unknown')} · {t('route')}{' '}
+                  {lastSource.current?.live?.line || '?'}/{lastSource.current?.live?.lines || '?'}{' '}
+                  {'\n'}
+                </Text>
+              )}
               {statusMessage(qualityNote, prefs.lang) ||
                 (hasManifestChoices
                   ? '可选择自动调整，或固定一个档位。'
@@ -906,6 +978,7 @@ export default function Player({
                           '切换线路',
                           () => {
                             setMenu('');
+                            liveRecovery.current.target = liveRecovery.current.actual;
                             setRetry((n) => n + 1);
                           },
                         ],
@@ -994,7 +1067,10 @@ export default function Player({
                           scale={s}
                           onPress={() => chooseBili(q, item.directUrl ? lookup?.info : null)}
                         >
-                          {quality === q && (!item.directUrl || alternate.current) ? '✓ ' : ''}
+                          {(item.roomId ? liveRecovery.current.preferred : quality) === q &&
+                          (!item.directUrl || alternate.current)
+                            ? '✓ '
+                            : ''}
                           {qualityLabel(label, prefs.lang)}
                         </Button>
                       ))}

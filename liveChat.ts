@@ -79,6 +79,7 @@ export function useLiveChat(room: number | undefined, enabled: boolean) {
       try {
         setState('正在连接直播聊天…');
         const info = await data('/room/v1/Room/room_init', { id: room }, c.signal, LIVE);
+        if (!active) return;
         const real = Number(info.room_id);
         const config = await signed(
           '/xlive/web-room/v1/index/getDanmuInfo',
@@ -94,6 +95,7 @@ export function useLiveChat(room: number | undefined, enabled: boolean) {
         const host = hosts[failures % hosts.length];
         ws = new WebSocket('wss://' + host.host + ':' + host.wss_port + '/sub');
         ws.binaryType = 'arraybuffer';
+        const connection = ws;
         const send = (op: number, body?: string) => {
           const b = packet(op, body);
           ws?.send(Uint8Array.from(b).buffer);
@@ -112,12 +114,14 @@ export function useLiveChat(room: number | undefined, enabled: boolean) {
             }),
           );
         ws.onmessage = (e) => {
+          if (!active || ws !== connection) return;
           try {
             packets(Buffer.from(e.data), (op, msg) => {
               if (op === 8) {
                 if (msg.code !== 0) throw Error('聊天室未授权');
                 clearTimeout(timer);
                 setState('聊天已连接');
+                clearInterval(heartbeat);
                 heartbeat = setInterval(() => {
                   if (ws?.readyState === 1) send(2, '');
                 }, 30000);
@@ -151,8 +155,8 @@ export function useLiveChat(room: number | undefined, enabled: boolean) {
             lost(errorText(e));
           }
         };
-        ws.onerror = () => lost('直播聊天连接失败');
-        ws.onclose = () => lost('直播聊天已断开');
+        ws.onerror = () => ws === connection && lost('直播聊天连接失败');
+        ws.onclose = () => ws === connection && lost('直播聊天已断开');
       } catch (e) {
         if (active) lost(errorText(e));
       }

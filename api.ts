@@ -4,6 +4,7 @@ import { biliMedia, matchingPage, normalizedTitle } from './src/media/quality';
 import CookieManager from '@amazon-devices/react-native-cookies__cookies';
 import Storage from '@amazon-devices/react-native-async-storage__async-storage';
 import { formatOf } from './cast/metadata';
+import { MediaSource } from '@amazon-devices/react-native-w3cmedia';
 import { selectLivePlayback } from './upstream/liveStream';
 import { getWbiKeys, signWbi } from './upstream/wbi';
 
@@ -124,7 +125,7 @@ function result(j: Status) {
         j.code +
         (j.message && String(j.code) !== j.message ? ' · ' + j.message : ''),
     );
-  return record(j.data ?? j.result);
+  return Array.isArray(j.data) ? { data: j.data } : record(j.data ?? j.result);
 }
 export async function signed(path: string, params: Params, signal?: AbortSignal, host = API) {
   const keys = await getWbiKeys((keyPath) => request(API, keyPath, signal));
@@ -339,6 +340,11 @@ export async function castQualitySource(
   const results = await catalog(item.title.slice(0, 80), 1, signal);
   return match(results.items);
 }
+export class LiveEnded extends Error {
+  constructor() {
+    super('offline');
+  }
+}
 export const LIVE = 'https://api.live.bilibili.com';
 export async function playback(
   item: Item,
@@ -391,7 +397,19 @@ export async function playback(
       signal,
       LIVE,
     );
-    return { live: selectLivePlayback({ data: res }, 'fmp4', avoided) };
+    if (res.live_status !== undefined && num(res.live_status) !== 1) throw new LiveEnded();
+    return {
+      live: selectLivePlayback({ data: res }, 'fmp4', avoided, (codec) => {
+        const supported =
+          codec === 'hevc' ? 'hvc1.1.6.L120.B0' : codec === 'av1' ? 'av01.0.08M.08' : '';
+        if (!supported) return false;
+        try {
+          return MediaSource.isTypeSupported('video/mp4; codecs="' + supported + '"');
+        } catch {
+          return false;
+        }
+      }),
+    };
   }
   let media: Fields;
   if (item.epid) {

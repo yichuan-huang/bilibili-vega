@@ -1,0 +1,91 @@
+import type { Live } from '../types';
+// A retry budget belongs to a room and a user choice. Every attempt fetches
+// fresh URLs. Only the selected quality is persisted by the player.
+export class LiveRecovery {
+  preferred = 0;
+  target = 0;
+  actual = 0;
+  hosts: string[] = [];
+  private ladder: number[] = [];
+  private failures = 0;
+  private stableAt = 0;
+  private position = 0;
+  private movedAt = 0;
+  private restoredAt = 0;
+  private cooldown = 45000;
+  private fallback = 0;
+  private unsupported = new Set<number>();
+  reset(q: number) {
+    this.preferred = q;
+    this.target = q;
+    this.actual = 0;
+    this.failures = 0;
+    this.hosts = [];
+    this.ladder = [];
+    this.cooldown = 45000;
+    this.fallback = 0;
+    this.unsupported.clear();
+  }
+  received(live: Live, now: number) {
+    this.actual = live.qn;
+    this.ladder = [...new Set(live.accept.map((x) => x.qn).filter((q) => q > 0))].sort(
+      (a, b) => b - a,
+    );
+    this.stableAt = now;
+    this.movedAt = now;
+    this.position = 0;
+    if (!this.preferred) this.preferred = live.qn;
+    if (!this.target) this.target = live.qn;
+    if (live.qn < this.preferred) this.target = live.qn;
+    const host = new URL(live.url).host;
+    if (!this.hosts.includes(host)) this.hosts.push(host);
+  }
+  retry(decode = false) {
+    if (++this.failures > 7) return null;
+    if (decode) this.unsupported.add(this.actual);
+    if (this.fallback) {
+      this.target = this.fallback;
+      this.fallback = 0;
+      this.cooldown = Math.min(300000, this.cooldown * 2);
+      this.hosts = [];
+    } else if (decode || this.hosts.length >= 2 || this.failures % 3 === 0) {
+      const lower = this.ladder.find(
+        (q) => q < (this.actual || this.target) && !this.unsupported.has(q),
+      );
+      if (lower) {
+        this.target = lower;
+        this.hosts = [];
+      } else if (decode) return null;
+    }
+    return Math.min(8000, 500 * 2 ** (this.failures - 1));
+  }
+  tick(now: number, time: number, paused: boolean, buffered: boolean) {
+    if (paused || !Number.isFinite(time)) {
+      this.stableAt = now;
+      this.movedAt = now;
+      return 'idle';
+    }
+    if (Math.abs(this.position - time) >= 0.05) {
+      this.position = time;
+      this.movedAt = now;
+    }
+    if (now - this.movedAt >= 10000) return 'stalled';
+    if (!buffered || now - this.movedAt > 2000) this.stableAt = now;
+    if (now - this.stableAt >= 30000) this.failures = 0;
+    if (
+      this.actual > 0 &&
+      this.actual < this.preferred &&
+      !this.unsupported.has(this.preferred) &&
+      now - this.stableAt >= this.cooldown &&
+      now - this.restoredAt >= this.cooldown
+    ) {
+      this.restoredAt = now;
+      this.fallback = this.actual;
+      this.target = this.preferred;
+      this.hosts = [];
+      return 'restore';
+    }
+    if (this.actual >= this.preferred) this.fallback = 0;
+    return 'idle';
+  }
+}

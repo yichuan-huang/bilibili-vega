@@ -229,6 +229,57 @@ export async function listVideos(
       const d = await related(id, signal);
       return localPage(d.map(archive), page, count);
     }
+    case 'liveAreas': {
+      const groups = await data('/xlive/web-interface/v1/index/getWebAreaList', {}, signal, LIVE);
+      return {
+        rows: list(groups.data).flatMap((g) =>
+          list(g.list).map((area) => {
+            const title = str(area.name);
+            return folder(title, { kind: 'liveArea', id: num(area.id), mid: num(g.id), title });
+          }),
+        ),
+        more: false,
+      };
+    }
+    case 'liveArea':
+    case 'liveFollowing':
+    case 'liveSearch': {
+      if (kind === 'liveFollowing' && !user) throw Error('请先登录');
+      const result =
+        kind === 'liveSearch'
+          ? await signed(
+              '/x/web-interface/search/type',
+              { search_type: 'live_room', keyword: term, page, page_size: count },
+              signal,
+            )
+          : kind === 'liveArea'
+            ? await data(
+                '/xlive/web-interface/v1/second/getList',
+                { platform: 'web', parent_area_id: view.mid, area_id: id, page, page_size: count },
+                signal,
+                LIVE,
+              )
+            : await data(
+                '/xlive/web-ucenter/user/following',
+                { page, page_size: count },
+                signal,
+                LIVE,
+              );
+      const rooms = list(result.result || result.list || result.rooms);
+      return {
+        rows: rooms
+          .map((v) => ({
+            title: str(v.title).replace(/<\/?em[^>]*>/g, ''),
+            roomId: num(v.roomid || v.room_id),
+            author: str(v.uname),
+            image: str(v.cover || v.user_cover || v.cover_from_user)
+              .replace(/^\/\//, 'https://')
+              .replace(/^http:/, 'https:'),
+          }))
+          .filter((v) => v.roomId),
+        more: kind === 'liveSearch' ? page < num(result.numPages) : rooms.length >= count,
+      };
+    }
     case 'live': {
       const d = await data(
         '/xlive/web-interface/v1/webMain/getMoreRecList',

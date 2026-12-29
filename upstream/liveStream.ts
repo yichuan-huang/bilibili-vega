@@ -6,6 +6,7 @@ export function selectLivePlayback(
   response: unknown,
   preferredFormat = 'fmp4',
   avoidedHosts: string[] = [],
+  supports: (codec: string) => boolean = () => false,
 ) {
   const payload = record(response);
   if (payload.code && payload.code !== 0) throw new Error('Live API: ' + payload.code);
@@ -18,12 +19,20 @@ export function selectLivePlayback(
       for (const entry of list(stream.format)) {
         if (entry.format_name !== format) continue;
         for (const codec of list(entry.codec)) {
-          if (codec.codec_name !== 'avc' || !codec.base_url) continue;
+          if (!codec.base_url || (codec.codec_name !== 'avc' && !supports(str(codec.codec_name))))
+            continue;
           const infos = list(codec.url_info)
             .map((info) => {
               try {
                 const parsed = new URL(str(info.host));
-                return /^https?:$/.test(parsed.protocol) ? { info, host: parsed.host } : null;
+                return /^https?:$/.test(parsed.protocol) &&
+                  !parsed.username &&
+                  !parsed.password &&
+                  parsed.pathname === '/' &&
+                  !parsed.search &&
+                  !parsed.hash
+                  ? { info, host: parsed.host }
+                  : null;
               } catch {
                 return null;
               }
@@ -42,6 +51,8 @@ export function selectLivePlayback(
           return {
             url: str(info.host) + str(codec.base_url) + str(info.extra),
             format,
+            line: infos.indexOf(candidate!) + 1,
+            lines: infos.length,
             qn: num(codec.current_qn),
             accept: (Array.isArray(codec.accept_qn) ? codec.accept_qn.map(num) : [])
               .sort((a, b) => b - a)

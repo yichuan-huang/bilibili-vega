@@ -23,3 +23,5 @@ A and B ARMv7 Release packages passed VPT third-party and ABI checks. A build 5 
 ## C · Independent app
 
 - Package com.yichuanhuang.bilibilivega, version 1.0.0. New installs default to Chinese. Kepler app state controls playback and receiver lifetime. The new startup test exposed an App.tsx/app.json case-insensitive resolution collision on macOS. Renamed the entry to Root.tsx. Host 13 + 7 passed. A and B use the upstream package ID for comparison only. Next implement live recovery.
+
+- C1. Compared NeoBV v0.5.3 and bili-webos v2.9.0 playback and recovery behaviors. Added live search, area and following paths, host rotation, bounded retry, temporary downgrade, stability checks and recovery. Host 13 + 9 passed. SDK rewrites module entries in the manifest. Updated the verifier to check module sets and the exact generated dependencies. Next verify the new package and complete catalog and account behavior.

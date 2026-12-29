@@ -131,14 +131,17 @@ export function Search({
   close,
   open,
   scope,
+  initialCategory = 'video',
 }: {
+  initialCategory?: string;
   s: number;
   close: () => void;
-  open: (query: string) => void;
+  open: (query: string, category?: string) => void;
   scope: string;
 }) {
   const t = useMessage();
   const { prefs } = React.useContext(Display);
+  const [category, setCategory] = useState(initialCategory);
   const [word, setWord] = useState(''),
     [suggest, setSuggest] = useState<string[]>([]),
     [history, setHistory] = useState<string[]>([]),
@@ -175,7 +178,7 @@ export function Search({
       await updateList<string>('search.' + scope, (rows) =>
         [value, ...rows.filter((w) => w !== value)].slice(0, 12),
       );
-      open(value);
+      open(value, category);
     } catch (e) {
       setErr(errorText(e));
     }
@@ -194,6 +197,11 @@ export function Search({
         style={{ color: C.text, fontSize: 30 * s, backgroundColor: C.panel, padding: 18 * s }}
       />
       <View style={{ flexDirection: 'row' }}>
+        {['video', 'live', 'creator', 'series'].map((key) => (
+          <Button key={key} scale={s} onPress={() => setCategory(key)}>
+            {(category === key ? '✓ ' : '') + t(key)}
+          </Button>
+        ))}
         <Button scale={s} onPress={() => search(word)}>
           搜索
         </Button>
@@ -326,6 +334,7 @@ export default function Library({
             [
               ['栏目', () => setSide(!side)],
               ['搜索', () => open('search')],
+              ['live', () => select({ kind: 'live', title: 'live' }, view)],
               ['投屏', () => open('cast')],
               [account()?.name || '我的', () => open('login')],
               ['设置', () => open('settings')],
@@ -333,6 +342,15 @@ export default function Library({
           ).map(([t, f], i) => nav(t, f, undefined, i === 3 && Boolean(account()?.name)))}
         </View>
       </View>
+      {!side && view.kind === 'live' && (
+        <View style={{ flexDirection: 'row' }}>
+          {nav('liveAreas', () => select({ kind: 'liveAreas', title: 'liveAreas' }, view))}
+          {nav('liveFollowing', () =>
+            select({ kind: 'liveFollowing', title: 'liveFollowing' }, view),
+          )}
+          {nav('liveSearch', () => open('liveSearch'))}
+        </View>
+      )}
       {side ? (
         <ScrollView style={{ marginTop: 28 * s }}>
           <Text style={{ color: C.muted, fontSize: 24 * s }}>浏览栏目</Text>

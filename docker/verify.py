@@ -19,7 +19,23 @@ def load(name):
 info = load("meta-info/build-info.json")["data"]
 require(info["version"] == version and info["build-number"] == int(number), "Wrong build")
 manifest = pathlib.Path("manifest.toml").read_bytes()
-require(read("manifest.toml") == manifest, "Manifest mismatch")
+# The SDK moves declared modules into a generated needs section and adds
+# its own OS and interactive runtime dependencies.
+def sections(data):
+    groups = {}
+    for section in data.decode().split("[["):
+        lines = [line for line in section.splitlines() if line and line != "[needs]"]
+        if not lines:
+            continue
+        groups.setdefault(lines[0], []).append(tuple(lines[1:]))
+    return groups
+
+expected = sections(manifest)
+observed = sections(read("manifest.toml"))
+for extra in ('id = "/com.amazon.vega.os@IVega_2_0"',
+              'id = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"'):
+    observed["needs.module]]"].remove((extra,))
+require({k:sorted(v) for k,v in expected.items()} == {k:sorted(v) for k,v in observed.items()}, "Manifest mismatch")
 app = load("bundle/assets/app.json")
 require(app == json.loads(pathlib.Path("app.json").read_bytes()), "Wrong app")
 require(('id = "' + app["name"] + '"').encode() in manifest, "Wrong component")

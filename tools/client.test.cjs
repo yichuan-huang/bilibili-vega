@@ -174,3 +174,60 @@ test('new package defaults to Chinese, preserves system preference and waits on 
   assert.equal(players.at(-1).active, false);
   storage.delete('cast.enabled');
 });
+
+test('live recovery rotates then lowers quality and restores the preferred choice after stability', () => {
+  const { LiveRecovery } = require('../src/media/liveRecovery');
+  const state = new LiveRecovery();
+  const offer = (qn, host) => ({
+    url: 'https://' + host + '.invalid/stream',
+    qn,
+    accept: [80, 80, 64, 32].map((qn) => ({ qn, label: String(qn) })),
+  });
+  state.reset(80);
+  state.received(offer(80, 'a'), 0);
+  assert.equal(state.retry(), 500);
+  assert.equal(state.target, 80);
+  state.received(offer(80, 'b'), 1000);
+  state.retry();
+  assert.equal(state.target, 64);
+  assert.equal(state.preferred, 80);
+  state.received(offer(64, 'c'), 2000);
+  for (let i = 1; i < 45; i++) assert.equal(state.tick(2000 + 1000 * i, i, false, true), 'idle');
+  assert.equal(state.tick(47000, 45, false, true), 'restore');
+  assert.equal(state.target, 80);
+  state.retry();
+  assert.equal(state.target, 64);
+  state.reset(32);
+  assert.equal(state.preferred, 32);
+  for (let i = 0; i < 7; i++) state.retry();
+  assert.equal(state.retry(), null);
+});
+test('live source keeps signatures paired and rejects unsupported codecs', () => {
+  const { selectLivePlayback } = require('../upstream/liveStream');
+  const codec = {
+    codec_name: 'avc',
+    base_url: '/v',
+    current_qn: 80,
+    accept_qn: [64, 80],
+    url_info: [
+      { host: 'https://a.invalid', extra: '?a' },
+      { host: 'https://b.invalid', extra: '?b' },
+    ],
+  };
+  const data = {
+    playurl_info: {
+      playurl: {
+        stream: [
+          { format: [{ format_name: 'fmp4', codec: [{ ...codec, codec_name: 'hevc' }, codec] }] },
+        ],
+      },
+    },
+  };
+  const choice = selectLivePlayback({ data }, 'fmp4', ['a.invalid']);
+  assert.equal(choice.url, 'https://b.invalid/v?b');
+  assert.equal(choice.line, 2);
+  assert.deepEqual(
+    choice.accept.map((x) => x.qn),
+    [80, 64],
+  );
+});

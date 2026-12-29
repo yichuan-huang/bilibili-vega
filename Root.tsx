@@ -75,7 +75,11 @@ function App() {
     setView({ ...v, parent: view, focus: 0, page: 1, cursors: [null] });
     setRoute('library');
   }
-  function search(q: string) {
+  function search(q: string, category = 'video') {
+    if (category === 'live') {
+      section({ kind: 'liveSearch', term: q, title: q });
+      return;
+    }
     const bv = q.match(
       /^(?:(?:https?:\/\/(?:www\.|m\.)?bilibili\.com\/video\/))?(BV[0-9a-zA-Z]{10})(?:[/?#].*)?$/,
     );
@@ -90,7 +94,7 @@ function App() {
       play({ [ep[1].toLowerCase() === 'ss' ? 'seasonId' : 'epid']: Number(ep[2]), title: '番剧' });
       return;
     }
-    section({ kind: 'search', term: q, title: q });
+    section({ kind: 'search', term: q, title: q, category });
   }
   navigation.current = { close, play, route, item };
   const receiver = useReceiver(play, () => {
@@ -186,7 +190,16 @@ function App() {
       />
     );
   if (route === 'login') return <Login s={s} close={close} onAuth={refreshAuth} />;
-  if (route === 'search') return <Search s={s} close={close} open={search} scope={scope} />;
+  if (route === 'search' || route === 'liveSearch')
+    return (
+      <Search
+        initialCategory={route === 'liveSearch' ? 'live' : 'video'}
+        s={s}
+        close={close}
+        open={search}
+        scope={scope}
+      />
+    );
   if (route === 'menu' && item)
     return <ItemMenu item={item} s={s} close={close} play={play} section={section} />;
   if (route === 'settings')
