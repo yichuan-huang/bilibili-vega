@@ -19,12 +19,13 @@ function take() {
   const {
     processes,
     playback,
+    system,
     visibility,
     quality,
     fps,
     events = [],
   } = JSON.parse(execFileSync(observer, [], { encoding: 'utf8', timeout: 4000 }));
-  result.samples.push({ ms, phase, visibility, quality, fps, playback, processes });
+  result.samples.push({ ms, phase, visibility, quality, fps, playback, processes, system });
   result.events.push(...events);
   summarize(result);
   fs.writeFileSync(output, JSON.stringify(result), { mode: 0o600 });

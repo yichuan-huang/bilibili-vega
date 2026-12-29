@@ -98,3 +98,26 @@ test('a small host scheduling delay is not a missed five-second observation', ()
   config.samples.splice(3, 2);
   assert.equal(summarize(config).gaps, 2);
 });
+
+test('guest memory headroom and pressure stay outside the application budget', () => {
+  const { observe } = require('./simulator-observer.cjs');
+  const lines = [
+    'InstId: 7, id: com.yichuanhuang.bilibilivega.main, state: FOREGROUND, type: I',
+    'pss: 120000kb, uss: 91000kb, swap pss: 0kb, ion: 0kb, drm: 3kb',
+    'MemAvailable: 2010000 kB',
+    'AnonPages:  684200 kB',
+    'Shmem:  610200 kB',
+    'full avg10=0.00 avg60=0.07 avg300=0.22 total=3123456',
+  ];
+  const observed = observe(lines.join('\n'));
+  assert.deepEqual(observed.system, {
+    availableKiB: 2010000,
+    anonymousKiB: 684200,
+    sharedKiB: 610200,
+    fullPressureUs: 3123456,
+  });
+  assert.equal(observed.processes[0].pss, 120000);
+  const limited = observe(lines.slice(0, 2).join('\n'));
+  assert.equal(limited.system.availableKiB, null);
+  assert.equal(limited.system.fullPressureUs, null);
+});

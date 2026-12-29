@@ -9,8 +9,8 @@ function observe(output) {
     .filter((v) => /\bid:\s*com\.yichuanhuang\.bilibilivega\.main,/.test(v));
   if (blocks.length !== 1) throw Error('Expected one main application container');
   const block = blocks[0];
-  const value = (re) => {
-    const m = re.exec(block);
+  const value = (re, source = block) => {
+    const m = re.exec(source);
     return m ? Number(m[1]) : null;
   };
   const visibility = block.match(/\bstate:\s*(FOREGROUND|BACKGROUND)\b/)?.[1].toLowerCase();
@@ -28,14 +28,24 @@ function observe(output) {
     swapPss: value(/swap pss:\s*(\d+)kb/i),
     drm: value(/\bdrm:\s*(\d+)kb/i),
   };
-  return { visibility, playback, quality: 'unknown', fps: 'unknown', processes: [process] };
+  // Guest-wide observations help diagnose pressure outside the app's container.
+  // The kernel pressure total is cumulative time, not a memory size.
+  const system = {
+    availableKiB: value(/^MemAvailable:\s*(\d+)\s+kB/m, output),
+    anonymousKiB: value(/^AnonPages:\s*(\d+)\s+kB/m, output),
+    sharedKiB: value(/^Shmem:\s*(\d+)\s+kB/m, output),
+    fullPressureUs: value(/^full\s+.*\btotal=(\d+)/m, output),
+  };
+  return { visibility, playback, quality: 'unknown', fps: 'unknown', processes: [process], system };
 }
 if (require.main === module) {
   try {
     if (!fs.existsSync('.measure-memory')) throw Error('Memory measurement is disabled');
     const { VEGA_CLI = 'vega', VEGA_EMULATOR, VDA = 'vda' } = process.env;
     if (VEGA_EMULATOR && !/^emulator-\d+$/.test(VEGA_EMULATOR)) throw Error('Simulator required');
-    const command = 'vlcm dump-state rm';
+    const command =
+      'vlcm dump-state rm && { grep -E "^(MemAvailable|AnonPages|Shmem):" /proc/meminfo 2>/dev/null || true; ' +
+      'grep "^full " /proc/pressure/memory 2>/dev/null || true; }';
     const result = execFileSync(
       VEGA_EMULATOR ? VDA : VEGA_CLI,
       VEGA_EMULATOR

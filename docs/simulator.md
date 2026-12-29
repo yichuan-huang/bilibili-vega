@@ -4,7 +4,9 @@ Use a separate Vega Virtual Device data directory for each measured run. Keep th
 
 ## Read-only sampling
 
-The host observer reads the main container from `vlcm dump-state rm`. It excludes identifiers, content, network addresses and logs. It reports KiB, three media session flags as a count, and unknown quality and fps. Verify stream properties separately in the player. RSS reported as zero is unavailable. Keep swaps and graphics values of zero. Check other processes and services separately before making a device budget decision.
+The host observer reads the main container from `vlcm dump-state rm`. It excludes identifiers, content, network addresses and logs. It reports KiB, three media session flags as a count, and unknown quality and fps. Verify stream properties separately in the player. RSS reported as zero is unavailable. Keep swap and graphics values of zero.
+
+The optional `system` object reports guest-wide `availableKiB`, `anonymousKiB` and `sharedKiB` from `/proc/meminfo`. Its `fullPressureUs` field is the kernel's cumulative full memory pressure time from `/proc/pressure/memory`. Compare deltas within one guest boot. Unavailable fields are null. These measurements overlap with process memory. Keep them separate from the foreground total. If a test becomes unresponsive, compare a run without screenshots or tree queries and check lifecycle events before attributing the failure to the application.
 
 Use an absolute path to the SDK CLI in `VEGA_CLI` if it is outside PATH. For a faster connection, set `VDA` to the local SDK adapter and `VEGA_EMULATOR` to the emulator serial shown by that adapter. The observer rejects non-emulator serials. A local marker file enables measurement. Keep the marker, configuration and output outside the checkout.
 
