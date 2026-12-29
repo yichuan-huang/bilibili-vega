@@ -895,3 +895,41 @@ Packaged commit `94cfd07502b8566cbd76c7af92facdf1fe5d2973` without the timing an
 | AArch64 | `bilibili-vega-1.0.1-50-aarch64.vpkg` | 2,031,861 | `93585b55e900758d51b53fe37333bc5d8da20d39e85e6c05e544cdabb2c4584b` |
 
 Only the AArch64 package goes to newly created virtual devices after confirming the app is absent. No hardware installation. Next repeat the paired episode measurements and the interruption, input and endurance checks on this binary.
+
+### Build 50 interruptions and replay
+
+In the same guest after the first 20 opens and five-minute idle, used the original local media files, synthetic faults and window-only timing procedure. The 36 five-second readings had main PSS median / P95 / high of 210.4 / 257.6 / 260.6 MiB and USS of 184.5 / 231.6 / 234.6 MiB. The same process remained in the foreground. The intensive capture workload ended with 1,372.9 MiB of guest shared memory. Use the low-frequency comparison to judge playback memory.
+
+- The 1080p60 MP4 paused at 33 s, resumed and sought to 38 s, then advanced to 53 s. The 4K clock went from 5 s to 47 s with 19 audible markers. Switched to 720p and stopped. HLS reached 56 s and released playback on natural completion. The numbered frame method measured median apparent audio lag of 336 ms over 12 markers, 319 ms over seven after seeking, and 366 ms over 14 on HLS. The measurements include the emulator and host capture path.
+- Re-sent the same URI and Play immediately after Stop for both 720p and 1080p60. The new build reached 2 s on all four starts. Each Stop cleared the times, flags and transport. Both second starts had failed on build 9. The guest lifecycle and SDK incident checks had no matching incident.
+- A private diagnostic build ran on the host during part of the fault tests after the timed memory run. All waits below are source-side delays. Position is in seconds at the last wall-clock sample.
+
+| Fault | Wall time | Build 9 A / B | Build 50 A | Observation on 50 |
+| --- | ---: | ---: | ---: | --- |
+| One 503 | 19 | 18 / 18 | 18 | All 19 checks had three flags |
+| One outage of 16 s | 36 | 29 / 29 | 28 | First sample above 9 s at 17 s |
+| Each request delayed by 16 s | 38 | 9 / 9 | 30 | First sample above 9 s at 18 s |
+| Stop at 13 s during a 24 s delay | 32 | 9 / 9 | 0 | The final 20 checks were empty with zero times and flags |
+
+### Simulator setup and focus
+
+- With a separate profile active, `vega virtual-device status` returned `running=false` while `vega device is-connected -d Simulator` succeeded. The smoke script listed all devices, omitted the package digest and could issue a start command in this state. Two new offline tests failed before the change. `2273cac` checks both signals, validates the file and limits all queries to the Simulator target. Synthetic cases cover a connected guest, startup in progress, unavailable status, wrong architecture, changed package, installed and absent packages, unknown installation state and install failure. `sh -n tools/simulator.sh` and `npm run test:soak` passed, 19 cases without skips.
+- Run 50 B opened the 5:05 public episode before timing. The setup check 0.6 s after Back did not observe a card at least 400 px wide. The next independent check showed the expected first Popular card, zero playback flags and the same foreground process. Continued to the correct Continue Watching card and only then started the timed run. Kept the setup miss separate from the 20 timed exits.
+- A React Profiler test reproduced an initial commit with a header and zero cards even when the matching page was already in memory. `3f4c57e` initializes the grid from the matching account and page on its first render. A different scope still gets no cached cards. Strict host checks and 13 + 68 + 19 tests passed. This identifies a window without a target. Check real rapid direction presses before attributing older missed observations to this window.
+
+### Build 50 paired playback
+
+Followed the [paired guest procedure](#paired-guest-procedure) on the same public 852 × 480 episode, starting from the first Continue Watching card. Initial opening checks took 3,166 and 2,891 ms. Both guests completed 20 timed opens with motion, correct focus and the same foreground process. Both the 1.2 and 4 s exit checks showed zero playback flags on all 40 exits. No gaps across the 240 five-second samples. Reported Swap PSS and DRM were zero.
+
+| Phase | N per build | PSS 9 median / P95 / high, MiB | PSS 50 median / P95 / high, MiB | USS median 9 → 50, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Warm | 24 | 150.72 / 151.01 / 151.01 | 150.22 / 151.35 / 151.35 | 124.84 → 124.67 |
+| Open and exit | 96 | 181.22 / 191.16 / 191.66 | 182.33 / 194.05 / 194.98 | 155.30 → 156.40 |
+| Idle | 120 | 191.20 / 191.64 / 191.66 | 189.03 / 189.03 / 189.05 | 165.29 → 163.12 |
+| Last minute | 24 | 191.20 / 191.64 / 191.64 | 189.03 / 189.03 / 189.03 | 165.28 → 163.11 |
+
+The two runs on 50 retained an extra 39.30 and 37.68 MiB over their warm minute. The original runs retained 39.75 and 41.20 MiB. Pooled cycle PSS rose by 1.11 MiB at the median and 3.32 MiB at the high. Idle median fell by 2.17 MiB. All three builds 9, 35 and 50 show a large initial rise followed by flat idle readings. There is no general saving across the workload.
+
+The two medians from OK to picture on 50 were 2,336.5 and 2,704.5 ms. Across 40 opens per build, median / P95 / maximum went from 2,669 / 2,969 / 3,265 ms on 9 to 2,517 / 2,953 / 3,046 ms on 50. The between-run spread exceeds the pooled median change. Keep these times separate from native decode latency.
+
+After 50 B, canceling a preview preserved normal progress from 50 to 53 s. Confirming the second seek reached 94 s. Reopening the same episode reached 99 s after picture confirmation. The two additional picture checks took 3,047 and 4,169 ms.
