@@ -1403,6 +1403,7 @@ test('a burst of MP4 sender positions becomes one native seek and cannot outlive
   t.mock.method(progressive, 'attachProgressive', async () => ({
     duration: 56,
     video: { width: 3840, height: 2160 },
+    needsReload: () => false,
   }));
   cast.reset();
   cast.activeKey = 35;
@@ -1447,6 +1448,87 @@ test('a burst of MP4 sender positions becomes one native seek and cannot outlive
   mounted = false;
   t.mock.timers.tick(12000);
   assert.deepEqual(writes, [6, 12]);
+});
+
+test('a heavy MP4 seek replaces one decoder and keeps the latest sender position and pause', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  appFixture(t);
+  const { cast, controls } = require('../cast/receiver');
+  const progressive = require('../src/media/progressive');
+  const attached = [];
+  const destroyed = [];
+  let release;
+  const closing = new Promise((resolve) => (release = resolve));
+  t.mock.method(progressive, 'attachProgressive', async (v, url, register) => {
+    assert.equal(players.filter((player) => player.active).length, 1);
+    const id = attached.push(v);
+    register({
+      destroy() {
+        destroyed.push(id);
+        if (id === 1) return closing;
+      },
+    });
+    return {
+      duration: 56,
+      video: { width: 3840, height: 2160 },
+      needsReload: (pos) => id === 1 && pos >= 30,
+    };
+  });
+  cast.reset();
+  cast.activeKey = 36;
+  const tree = await mount(Player, {
+    item: { title: 'MP4', castKey: 36, directUrl: 'http://example.invalid/large.mp4' },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(async () => {
+    release();
+    await unmount(tree);
+    cast.reset();
+  });
+  const send = (type, positionSec) => controls.emit('command', { type, positionSec });
+  const first = attached[0];
+  await act(async () => {
+    send('seek', 45);
+    send('seek', 6);
+    t.mock.timers.tick(400);
+  });
+  assert.equal(
+    first.currentTime,
+    6,
+    'discard transient sender positions before deciding to replace',
+  );
+  await act(async () => {
+    send('seek', 39);
+    t.mock.timers.tick(400);
+  });
+  assert.equal(first.currentTime, 6, 'do not start a native seek on the old decoder');
+  assert.deepEqual(destroyed, [1]);
+  assert.equal(attached.length, 1);
+  assert.equal(cast.status.duration, 56);
+  await act(async () => {
+    send('seek', 14);
+    send('pause');
+    send('seek', 12.5);
+  });
+  assert.equal(cast.status.progress, 12.5);
+  await act(async () => release());
+  const next = attached[1];
+  assert.equal(first.active, false);
+  assert.equal(next.active, true);
+  assert.equal(next.paused, true);
+  await act(async () => next.dispatchEvent(new Event('loadedmetadata')));
+  assert.equal(next.currentTime, 12.5);
+  assert.equal(cast.status.playState, 'paused');
+  await act(async () => send('resume'));
+  assert.equal(next.paused, false);
+  await act(async () => {
+    send('seek', 32);
+    t.mock.timers.tick(400);
+  });
+  assert.equal(next.currentTime, 32);
+  assert.equal(attached.length, 2);
 });
 
 test('a cast seek after completion rebuilds at the target and waits for Play', async (t) => {

@@ -207,11 +207,18 @@ for (const name of ['small.mp4', 'flash.mp4', 'large.mp4']) {
     }
 
     source.dispatchEvent(new Event('sourceopen'));
-    await ready;
+    const { needsReload } = await ready;
     await fill();
     assert.equal(tracks.length, 2);
     await advance(0);
-    for (const [target] of seekGroups('varied')) {
+    let reloads = 0;
+    for (const [index, [target]] of seekGroups('varied').entries()) {
+      // Keep the same reader for this stress test even when the app would
+      // replace the decoder. Check the recommendation separately.
+      if (needsReload(target)) {
+        assert(index >= 32);
+        reloads++;
+      }
       now += 3000;
       media.currentTime = target;
       media.dispatchEvent(new Event('seeking'));
@@ -220,6 +227,8 @@ for (const name of ['small.mp4', 'flash.mp4', 'large.mp4']) {
         tracks.every((b) => b.covers(target)),
         'Missing sample at ' + target,
       );
+      if (tracks.every((b) => b.ranges.at(-1)[0] <= target))
+        assert.equal(needsReload(target), false, 'reuse a target in the active ranges');
       await advance(target);
       assert(
         tracks.every((b) => b.covers(target + 4)),
@@ -227,6 +236,7 @@ for (const name of ['small.mp4', 'flash.mp4', 'large.mp4']) {
       );
     }
     assert(checked > 0);
+    assert(reloads > 0, 'also renew at lower resolutions after repeated discontinuities');
     const mib = (n) => Math.round((n / 1048576) * 100) / 100;
     t.diagnostic(
       JSON.stringify({ checked, requestedMiB: mib(read), peakInputAtSeekMiB: mib(peak) }),

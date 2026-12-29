@@ -15,6 +15,7 @@ export class ProgressiveSeek {
   constructor(
     private readonly media: Pick<VideoPlayer, 'currentTime' | 'seeking'>,
     private readonly failed: () => void,
+    private readonly replace?: (position: number) => boolean,
   ) {}
 
   get target() {
@@ -35,7 +36,8 @@ export class ProgressiveSeek {
       if (!this.media.seeking) {
         const position = this.waiting;
         this.waiting = undefined;
-        this.media.currentTime = position;
+        if (this.replace?.(position)) this.close();
+        else this.media.currentTime = position;
         return;
       }
       if (remaining > 0) {

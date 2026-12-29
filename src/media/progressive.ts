@@ -20,6 +20,10 @@ const FORWARD_SECONDS = 10;
 const PREFETCH_BYTES = 10 * 1024 * 1024;
 const TRIM_AFTER_SECONDS = 12;
 const KEEP_BEHIND_SECONDS = 5;
+// Simulator sessions started missing pictures or closing after extensive
+// seeking at 1080p60 and 4K. Renew before the first observed failure, only
+// on a jump that would already need to replace the current buffer.
+const MAX_DISCONTINUITIES = 32;
 
 // Retain the full network reserve during normal playback. Two jumps inside
 // one buffer window suggest that further prefetches may be discarded.
@@ -153,7 +157,7 @@ export function attachProgressive(
     timer: ReturnType<typeof setTimeout> | undefined,
     metadata = false,
     pumping = false;
-  type Result = { duration: number; video: Size };
+  type Result = { duration: number; video: Size; needsReload(position: number): boolean };
   let resolve!: (value: Result) => void, reject!: (e: unknown) => void;
   const ready = new Promise<Result>((ok, no) => {
     resolve = ok;
@@ -267,7 +271,13 @@ export function attachProgressive(
       }
       file.start();
       metadata = true;
-      resolve({ duration: info.duration / info.timescale, video: info.videoTracks[0].video });
+      const video = info.videoTracks[0].video;
+      resolve({
+        duration: info.duration / info.timescale,
+        video,
+        needsReload: (position) =>
+          !dead && seekGeneration >= MAX_DISCONTINUITIES && !isBuffered(position),
+      });
     } catch (e) {
       error(e);
     }

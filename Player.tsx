@@ -110,6 +110,8 @@ export default function Player({
     lastSource = useRef<Source | null>(null);
   const audioChoice = useRef<number | undefined>(undefined);
   const progressiveSeek = useRef<ProgressiveSeek | null>(null);
+  // Keep the latest sender commands while the previous decoder is closing.
+  const reloadDuration = useRef<number | null>(null);
   const context = useRef({ preview, menu, visible: true }),
     buffered = useRef<number | undefined>(undefined),
     resumeAt = useRef(item.startAt),
@@ -292,6 +294,7 @@ export default function Player({
     if (!isPaused.current) hide.current = setTimeout(() => setVisible(false), 4500);
   }
   function fail(m: string) {
+    reloadDuration.current = null;
     clearTimeout(hide.current);
     setMenu('');
     setBroken(true);
@@ -309,7 +312,7 @@ export default function Player({
     console.info('BiliTV stage progressive');
     return ref.current.play();
   }
-  function replay(position: number, pause: boolean) {
+  function replay(position: number, pause: boolean, duration = total) {
     resumeAt.current = position;
     lastTime.current = position;
     stayPaused.current = pause;
@@ -317,11 +320,17 @@ export default function Player({
     if (item.castKey && item.castKey === cast.activeKey) {
       // A sender can issue Play immediately after Seek, before the new player exists.
       cast.reportState({ playState: pause ? 'paused' : 'loading' });
-      cast.reportProgress({ position, duration: total });
+      cast.reportProgress({ position, duration });
     }
     setAtEnd(false);
   }
   function seek(delta: number, absolute = false, sender = false) {
+    if (reloadDuration.current !== null) {
+      const position = jump(absolute ? 0 : resumeAt.current || 0, delta, reloadDuration.current);
+      pending.current = position;
+      replay(position, stayPaused.current, reloadDuration.current);
+      return;
+    }
     if (atEnd) {
       replay(jump(absolute ? 0 : total, delta, total), true);
       return;
@@ -347,6 +356,10 @@ export default function Player({
     show();
   }
   function toggle() {
+    if (reloadDuration.current !== null) {
+      stayPaused.current = !stayPaused.current;
+      return;
+    }
     if (atEnd) {
       replay(0, false);
       return;
@@ -401,6 +414,10 @@ export default function Player({
       if (c.type === 'switchDanmaku')
         change('danmaku', Boolean(c.open)).catch((e) => fail(errorText(e)));
       if (c.type === 'seek') press.current.seek(c.positionSec, true, true);
+      if (reloadDuration.current !== null) {
+        if (c.type === 'pause' || c.type === 'resume') stayPaused.current = c.type === 'pause';
+        return;
+      }
       if (c.type === 'pause') v?.pause();
       if (c.type === 'resume') {
         if (stayPaused.current) stayPaused.current = false;
@@ -648,6 +665,7 @@ export default function Player({
     const events = {
       resize: measure,
       loadedmetadata: () => {
+        reloadDuration.current = null;
         measure();
         // Vega resets playbackRate on load. Apply the menu choice once per source,
         // leaving a temporary OK hold alone when playback resumes after buffering.
@@ -862,7 +880,7 @@ export default function Player({
           source = { ...source, live: { ...source.live, recovering: true } };
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
-          pending.current = start || 0;
+          pending.current = resumeAt.current || 0;
           const result = await attachProgressive(
             v,
             info.directUrl,
@@ -872,13 +890,24 @@ export default function Player({
             recover,
           );
           if (!alive) return;
-          progressiveSeek.current = new ProgressiveSeek(v, () => recover('MP4'));
+          progressiveSeek.current = new ProgressiveSeek(
+            v,
+            () => recover('MP4'),
+            (position) => {
+              if (!result.needsReload(position)) return false;
+              reloadDuration.current = result.duration;
+              replay(position, isPaused.current, result.duration);
+              setRetry((n) => n + 1);
+              return true;
+            },
+          );
           parts.current = [{ seconds: result.duration }];
           setTotal(result.duration);
           setFormat('手机投屏 · MP4');
           setTrackSize(pixels(result.video.width, result.video.height));
           console.info('BiliTV cast resolution ' + result.video.width + 'x' + result.video.height);
           if (pending.current && v.readyState >= 1) {
+            reloadDuration.current = null;
             v.currentTime = pending.current;
             pending.current = null;
           }
