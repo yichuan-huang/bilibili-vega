@@ -871,6 +871,7 @@ export default function Player({
         if (release.adaptive) {
           await release.adaptive.destroy();
           release.adaptive = null;
+          if (!alive) return;
         }
         if (source?.dash && !compatAudio.current) {
           compatAudio.current = true;

@@ -96,14 +96,41 @@ export async function attachAdaptive(
   onVariants?: (state: Variants) => void,
   audioId?: number,
 ) {
-  global.gmedia = media;
   const api = engine(),
     player = new api.Player();
-  register(player);
+  global.gmedia = media;
+  let disposal: Promise<void> | undefined;
+  register({
+    destroy() {
+      disposal ??= Promise.resolve()
+        .then(() => player.destroy())
+        .finally(() => {
+          if (global.gmedia === media) global.gmedia = null;
+        });
+      return disposal;
+    },
+  });
   await player.attach(media);
+  if (disposal) throw Error('Playback canceled');
   player.configure({
     abr: { enabled: !!source.manifest },
-    streaming: { bufferingGoal: 15, bufferBehind: 5, rebufferingGoal: 2, segmentPrefetchLimit: 0 },
+    streaming: {
+      bufferingGoal: 15,
+      bufferBehind: 5,
+      rebufferingGoal: 2,
+      segmentPrefetchLimit: 0,
+      // Let a slow sender finish its segment. Room playback uses its own shorter recovery budget.
+      ...(source.manifest
+        ? {
+            retryParameters: {
+              maxAttempts: 2,
+              connectionTimeout: 20000,
+              stallTimeout: 20000,
+              timeout: 30000,
+            },
+          }
+        : {}),
+    },
     manifest: { retryParameters: { maxAttempts: 2 } },
   });
   player.getNetworkingEngine().registerRequestFilter((type, req) => {
@@ -117,7 +144,7 @@ export async function attachAdaptive(
   });
   let loaded = false;
   player.addEventListener('error', (e) => {
-    if (loaded) onFailure(e.detail?.code);
+    if (loaded && !disposal) onFailure(e.detail?.code);
   });
   let uri = source.live?.url || source.manifest?.url,
     type = source.manifest?.format === 'dash' ? 'application/dash+xml' : 'application/x-mpegurl',
@@ -141,10 +168,12 @@ export async function attachAdaptive(
   }
   if (!uri) throw Error('Missing stream');
   await player.load(uri, start || null, type);
+  if (disposal) throw Error('Playback canceled');
   loaded = true;
   if (source.manifest) {
     let selected = 'auto';
     const report = () => {
+      if (disposal) return;
       const tracks = player.getVariantTracks();
       const active = tracks.find((t) => t.active);
       const choices = variantChoices(tracks);

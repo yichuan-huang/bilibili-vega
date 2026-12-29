@@ -422,3 +422,69 @@ test('entering a public live room link opens the room directly without keyword s
   assert.equal(item.roomId, 1234);
   assert.equal(item.title, '直播');
 });
+
+test('adaptive loading stops after disposal and cast segment timeouts tolerate slow senders', async (t) => {
+  const engine = require('../src/media/engine');
+  const { attachAdaptive } = require('../src/media/adaptive');
+  let stalled,
+    disposals = 0,
+    loads = 0;
+  const configs = [];
+  class Adapter {
+    async attach(media) {
+      if (media.wait)
+        await new Promise((done) => {
+          stalled = done;
+        });
+    }
+    configure(c) {
+      configs.push(c);
+    }
+    getNetworkingEngine() {
+      return { registerRequestFilter() {} };
+    }
+    addEventListener() {}
+    getVariantTracks() {
+      return [];
+    }
+    async load() {
+      loads++;
+    }
+    async destroy() {
+      disposals++;
+    }
+  }
+  t.mock.method(engine, 'loadEngine', () => ({ Player: Adapter }));
+  const source = { manifest: { url: 'https://example.invalid/sample.m3u8', format: 'hls' } };
+  let resource;
+  const start = (media, offer) =>
+    attachAdaptive(
+      media,
+      offer,
+      0,
+      0,
+      (r) => {
+        resource = r;
+      },
+      () => {},
+    );
+  const pending = start({ wait: true }, source);
+  await resource.destroy();
+  await resource.destroy();
+  stalled();
+  await assert.rejects(pending, /canceled/i);
+  assert.equal(disposals, 1);
+  assert.equal(loads, 0);
+  assert.equal(global.gmedia, null);
+  await start({}, source);
+  const retry = configs.at(-1).streaming.retryParameters;
+  assert.ok(retry.stallTimeout > 16000);
+  assert.ok(retry.connectionTimeout > 16000);
+  assert.ok(retry.timeout >= retry.stallTimeout);
+  assert.ok(retry.maxAttempts <= 3);
+  await resource.destroy();
+  await start({}, liveSource(250));
+  assert.ok((configs.at(-1).streaming.retryParameters?.stallTimeout || 10000) <= 10000);
+  await resource.destroy();
+  assert.equal(global.gmedia, null);
+});

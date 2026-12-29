@@ -10,6 +10,12 @@ export interface Engine {
         bufferBehind: number;
         rebufferingGoal: number;
         segmentPrefetchLimit: number;
+        retryParameters?: {
+          maxAttempts: number;
+          connectionTimeout: number;
+          stallTimeout: number;
+          timeout: number;
+        };
       };
       manifest?: { retryParameters: { maxAttempts: number } };
     }): void;
