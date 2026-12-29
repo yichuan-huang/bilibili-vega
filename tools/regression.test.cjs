@@ -56,7 +56,74 @@ test('Home releases native media before returning from the background callback',
   await act(async () => events.emit('change', 'active'));
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
 });
-test('Home preserves updateend on the second track and waits before opening the next player', async (t) => {
+test('Home aborts both outstanding writes before synchronous native release', async (t) => {
+  const { mocks } = require('./tv.cjs');
+  const sdk = mocks['@amazon-devices/react-native-w3cmedia'];
+  const Source = sdk.MediaSource;
+  t.after(() => {
+    sdk.MediaSource = Source;
+  });
+  sdk.MediaSource = class {};
+  const { MediaLifetime, PlaybackVideo, releaseForBackground } = require('../src/media/lifetime');
+  const calls = [];
+  const media = new PlaybackVideo();
+  const track = (id, updating = true) => ({
+    updating,
+    abort() {
+      this.updating = false;
+      calls.push(id);
+    },
+  });
+  const source = new sdk.MediaSource();
+  source.sourceBuffers = {
+    length: 3,
+    0: track('video'),
+    1: track('idle', false),
+    2: track('audio'),
+  };
+  const session = new MediaLifetime(media, () => calls.push('surface'));
+  await session.initialize();
+  media.srcObject = source;
+  t.mock.method(media, 'pause', () => calls.push('pause'));
+  t.mock.method(media, 'load', () => calls.push('detach'));
+  t.mock.method(media, 'deinitializeSync', () => {
+    calls.push('release');
+    media.active = false;
+    return 'success';
+  });
+  session.adapter = { destroy: () => calls.push('adapter') };
+  releaseForBackground();
+  const beforeReturn = [...calls];
+  releaseForBackground();
+  session.release();
+  await new Promise(setImmediate);
+  assert.deepEqual(beforeReturn, ['surface', 'video', 'audio', 'pause', 'detach', 'release']);
+  assert.deepEqual(calls, [...beforeReturn, 'adapter']);
+  assert.equal(media.active, false);
+});
+
+test('a buffer that stays busy after abort keeps its native event route', (t) => {
+  const { mocks } = require('./tv.cjs');
+  const sdk = mocks['@amazon-devices/react-native-w3cmedia'];
+  const Source = sdk.MediaSource;
+  t.after(() => {
+    sdk.MediaSource = Source;
+  });
+  sdk.MediaSource = class {};
+  const { PlaybackVideo } = require('../src/media/lifetime');
+  const media = new PlaybackVideo();
+  const source = new sdk.MediaSource();
+  const buffer = { updating: true, abort: t.mock.fn() };
+  source.sourceBuffers = { length: 1, 0: buffer };
+  media.srcObject = source;
+  assert.equal(media.abortUpdates(), false);
+  assert.equal(buffer.abort.mock.callCount(), 1);
+  buffer.updating = false;
+  assert.equal(media.abortUpdates(), true);
+  assert.equal(buffer.abort.mock.callCount(), 1);
+});
+
+test('Home preserves updateend if the SDK cannot abort a write on the second track', async (t) => {
   appFixture(t);
   const { mocks } = require('./tv.cjs');
   const sdk = mocks['@amazon-devices/react-native-w3cmedia'];
@@ -65,7 +132,12 @@ test('Home preserves updateend on the second track and waits before opening the 
     sdk.MediaSource = Source;
   });
   sdk.MediaSource = class {};
-  const audio = { updating: true };
+  const audio = {
+    updating: true,
+    abort() {
+      throw Error('Still removing a range');
+    },
+  };
   const source = new sdk.MediaSource();
   source.sourceBuffers = { length: 2, 0: { updating: false }, 1: audio };
   const calls = [];
@@ -137,7 +209,7 @@ test('Home bounds a stuck busy adapter and never destroys the next player on lat
   const make = (busy) =>
     new MediaLifetime(
       {
-        hasPendingUpdate: busy,
+        abortUpdates: () => !busy,
         initialize: async () => calls.push('open'),
         pause: () => calls.push('pause'),
         deinitialize: async () => calls.push('async'),
@@ -181,6 +253,7 @@ test('Home can release a previous player while its adapter is still closing', as
   const makeSession = () =>
     new MediaLifetime(
       {
+        abortUpdates: () => true,
         initialize: async () => calls.push('open'),
         pause: () => calls.push('pause'),
         removeAttribute: () => calls.push('remove'),

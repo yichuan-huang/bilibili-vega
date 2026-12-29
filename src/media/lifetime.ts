@@ -15,19 +15,22 @@ export class PlaybackVideo extends VideoPlayer {
     this.source = provider instanceof MediaSource ? provider : undefined;
   }
 
-  get hasPendingUpdate() {
-    if (!this.source) return false;
+  abortUpdates() {
+    if (!this.source) return true;
     try {
       // The SDK implements indexed access with a Proxy. The declaration only
       // exposes length and the two list events.
       const buffers = this.source.sourceBuffers as SourceBufferList & ArrayLike<SourceBuffer>;
       for (let i = 0; i < buffers.length; i++) {
-        if (buffers[i]?.updating) return true;
+        const buffer = buffers[i];
+        if (!buffer?.updating) continue;
+        buffer.abort();
+        if (buffer.updating) return false;
       }
-      return false;
-    } catch {
-      // A closing source may already have dropped its native handle.
       return true;
+    } catch {
+      // Some range removals cannot be aborted. Keep their event route open.
+      return false;
     }
   }
 }
@@ -96,9 +99,9 @@ export class MediaLifetime {
     } catch {
       console.warn('Media surface detach incomplete');
     }
-    // Detaching a busy MediaSource can drop updateend and block native
-    // destruction. Start the ordered release now, before React unmounts.
-    if (this.initialized && this.media.hasPendingUpdate) {
+    // An in-flight append can block native teardown. Cancel writes while
+    // the source is still attached so Home can release it in this callback.
+    if (this.initialized && !this.media.abortUpdates()) {
       this.release();
       return;
     }
