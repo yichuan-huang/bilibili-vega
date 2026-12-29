@@ -1225,3 +1225,16 @@ Repeated the cast interruption procedure for eight MP4/HLS pairs in the same pro
 The clear took 14.04 / 23.02 / 23.02 ms. Adjacent differences in 4K PSS ranged from −8.17 to +21.07 MiB. HLS ranged from −1.42 to +2.30 MiB. Excluded the change because the memory benefit did not repeat and median return took longer. Next check whether a different cache holding catalog images matters after paging.
 
 `0002b1b` corrected both installation guides, which still named build 35. A new test first failed on those names and passed against 64. `npm run test:soak` passed 20/20 including that check. `c99165b` carries forward the removal of the superseded model assignment. Neither change alters an installed package.
+
+### Catalog image cache
+
+A second private AArch64 pilot, 66 from `b8da749`, called [IImageCacheManager.clear](https://developer.amazon.com/docs/vega-native-api/2.0/interfaces.IImageCacheManager.com_amazon_kepler_uitoolkit_view) with the memory option only. Disk cache and expiration settings were untouched. Release flags, strict application checks and the 14-entry AArch64 check passed. SHA-256 `1425da035e78f36d8e49ed9f12354f7b7a28683c36ee92c1b751c6f2d55c7cc6`. Both arms also requested the same second allocator trim in the UI task. Recorded the difference in allocator bytes in use immediately around the clear, before this second trim.
+
+From Popular in a fresh guest, moved to page 6 and back to page 1 four times. Waited 3.25 s after each page transition. At both ends of each circuit pressed Home, sampled for 7.7 seconds and checked the restored page and card. The first and fourth circuits were controls. Then alternated four MP4/HLS pairs in the same process, keeping that assignment. The same process answered all 16 visits. There were no active flags at the last reading or after return. No matching incident in the guest history. The SDK export was empty.
+
+| Workload | Last background PSS, control (4), MiB | With clear (4), MiB | Return to focus, control / clear medians, ms |
+| --- | ---: | ---: | ---: |
+| Catalog | 146.11 / 152.83 / 152.83 | 146.45 / 149.27 / 149.27 | 296.5 / 291 |
+| Cast | 199.75 / 220.25 / 220.25 | 201.44 / 206.64 / 206.64 | 311.5 / 337 |
+
+All eight clear calls completed. The median observed change in allocator bytes in use was zero in both workloads. The largest drop was 12 KiB in the catalog and 1 KiB during casting. All 40 page moves succeeded, taking 667.5 / 808 / 822 ms to observe the first card. PSS after the waits was 146.02 / 152.66 / 153.15 MiB. The eight last catalog background readings rose from 136.78 to 152.83 MiB. The experiment does not isolate retained images from other work. Kept the release free of both private cache integrations. Next repeat the paired VOD procedure and check a longer paging sequence on the release.
