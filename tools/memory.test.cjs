@@ -64,3 +64,37 @@ test('units, visibility and malformed memory records', () => {
   a.samples[1].ms = 0;
   assert.throws(() => summarize(a));
 });
+
+test('simulator observation selects one main container and keeps raw identities out of samples', () => {
+  const { observe } = require('./simulator-observer.cjs');
+  const other = 'InstId: 86542, id: example.other.main, state: FOREGROUND, type: I\npss: 100kb';
+  const line = 'InstId: 12345, id: com.yichuanhuang.bilibilivega.main, state: FOREGROUND, type: I';
+  const raw = [
+    other,
+    line,
+    'App Session: [sessions: ("video-playback", "audio-playback", "media-playback")]',
+    'Memory Policy NORMAL, rss mem: 0kb',
+    'pss: 120000kb, uss: 91000kb, swap pss: 0kb, ion: 0kb, drm: 3kb',
+    'pcpu: 17',
+    other,
+  ].join('\n');
+  const sample = observe(raw);
+  assert.deepEqual(sample.processes, [
+    { role: 'main', pss: 120000, uss: 91000, rss: null, swapPss: 0, drm: 3 },
+  ]);
+  assert.equal(sample.playback, 3);
+  assert.equal(sample.visibility, 'foreground');
+  assert.equal(sample.quality, 'unknown');
+  assert.equal(sample.fps, 'unknown');
+  assert.doesNotMatch(JSON.stringify(sample), /12345|86542|\.main/);
+  assert.throws(() => observe(other), /one main/);
+  assert.throws(() => observe(raw + '\n' + raw), /one main/);
+  assert.throws(() => observe(line), /memory/);
+});
+test('a small host scheduling delay is not a missed five-second observation', () => {
+  const config = sample();
+  config.samples[1].ms += 7;
+  assert.equal(summarize(config).gaps, 0);
+  config.samples.splice(3, 2);
+  assert.equal(summarize(config).gaps, 2);
+});

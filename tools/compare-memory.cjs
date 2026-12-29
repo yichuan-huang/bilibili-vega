@@ -48,7 +48,7 @@ function summarize(run) {
     gaps = 0;
   const rows = run.samples.map((s) => {
     check(Number.isFinite(s.ms) && s.ms > previous && s.ms >= 0, 'Invalid sample time');
-    if (previous >= 0 && s.ms - previous !== 5000) gaps++;
+    if (previous >= 0) gaps += Math.max(0, Math.round((s.ms - previous) / 5000) - 1);
     previous = s.ms;
     check(
       s.visibility === run.env.visibility && s.quality === run.env.quality && s.fps === run.env.fps,
@@ -90,7 +90,7 @@ function summarize(run) {
     revision: run.revision,
     unit: 'KiB',
     samples: rows.length,
-    expected: Math.floor((rows.at(-1).ms - rows[0].ms) / 5000) + 1,
+    expected: Math.round((rows.at(-1).ms - rows[0].ms) / 5000) + 1,
     gaps,
     metrics: {},
   };
