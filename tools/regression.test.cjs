@@ -704,11 +704,21 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   media.load = () => {
     media.srcObject = null;
   };
-  const buffer = new EventTarget();
-  buffer.buffered = { length: 1, start: () => 30, end: () => 38 };
-  buffer.updating = false;
-  buffer.appendBuffer = () => {};
-  buffer.remove = () => {};
+  const removals = [];
+  function makeBuffer(kind) {
+    const track = new EventTarget();
+    track.buffered = { length: 1, start: () => 30, end: () => 38 };
+    track.updating = false;
+    track.appendBuffer = () => {};
+    track.remove = (start, end) => {
+      assert.equal(track.updating, false);
+      removals.push([kind, start, end]);
+      track.updating = true;
+    };
+    return track;
+  }
+  const buffer = makeBuffer('video');
+  const audio = makeBuffer('audio');
   native.MediaSource = class extends EventTarget {
     constructor() {
       super();
@@ -717,8 +727,8 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
     static isTypeSupported() {
       return true;
     }
-    addSourceBuffer() {
-      return buffer;
+    addSourceBuffer(mime) {
+      return mime.startsWith('video') ? buffer : audio;
     }
   };
   const ranges = [],
@@ -796,6 +806,12 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   t.mock.timers.tick(1);
   assert.deepEqual(ranges, [0, 8]);
   reader.onSegment(1, {}, new ArrayBuffer(4), 960);
+  // Only the first two seconds can help after a jump back to four seconds.
+  buffer.buffered = {
+    length: 3,
+    start: (i) => [0, 30, 60][i],
+    end: (i) => [2, 38, 63][i],
+  };
   buffer.updating = true;
   for (const to of [8, 4]) {
     media.currentTime = to;
@@ -803,9 +819,26 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   }
   outstanding.complete();
   await Promise.resolve();
+  assert.deepEqual(removals, [], 'do not remove while an append is in progress');
   buffer.updating = false;
   buffer.dispatchEvent(new Event('updateend'));
   t.mock.timers.tick(500);
+  const discarded = [
+    ['video', 30, 63],
+    ['audio', 30, 38],
+  ];
+  assert.deepEqual(removals, discarded, 'release abandoned future ranges on a backward seek');
+  assert.deepEqual(ranges, [0, 8], 'do not request the new range until removal completes');
+  buffer.buffered = { length: 1, start: () => 0, end: () => 2 };
+  buffer.updating = false;
+  buffer.dispatchEvent(new Event('updateend'));
+  t.mock.timers.tick(200);
+  assert.deepEqual(ranges, [0, 8], 'wait for the audio buffer as well');
+  audio.buffered = { length: 0 };
+  audio.updating = false;
+  audio.dispatchEvent(new Event('updateend'));
+  t.mock.timers.tick(100);
+  assert.deepEqual(failures, []);
   assert.equal(targets.length, 2);
   assert.equal(targets[0], 4);
   assert.ok(
@@ -835,6 +868,7 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
     ],
     'release the first fragment after a backward seek',
   );
+  audio.buffered = buffer.buffered = { length: 1, start: () => 30, end: () => 34 };
   media.currentTime = 55;
   media.dispatchEvent(new Event('seeking'));
   media.currentTime = 35;
@@ -842,12 +876,33 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   await Promise.resolve();
   t.mock.timers.tick(20);
   assert.deepEqual(failures, []);
-  buffer.buffered = { length: 1, start: () => 32, end: () => 47 };
+  audio.buffered = buffer.buffered = { length: 1, start: () => 32, end: () => 47 };
   const cap = ranges.length;
   outstanding.complete();
   await Promise.resolve();
   t.mock.timers.tick(500);
   assert.equal(ranges.length, cap, 'pause range reads with twelve seconds buffered');
+  const seeks = targets.length;
+  media.currentTime = 34;
+  media.dispatchEvent(new Event('seeking'));
+  t.mock.timers.tick(500);
+  assert.equal(targets.length, seeks, 'keep the current cursor on an in-buffer seek');
+  assert.deepEqual(removals, discarded, 'preserve the containing range on a buffered seek');
+  media.currentTime = 4;
+  media.dispatchEvent(new Event('seeking'));
+  t.mock.timers.tick(200);
+  assert.equal(audio.updating && buffer.updating, true);
+  // Vega can still expose the old ranges until both remove operations finish.
+  media.currentTime = 35;
+  media.dispatchEvent(new Event('seeking'));
+  for (const track of [audio, buffer]) {
+    track.buffered = { length: 0 };
+    track.updating = false;
+    track.dispatchEvent(new Event('updateend'));
+  }
+  t.mock.timers.tick(200);
+  assert.equal(targets.length, seeks + 1, 'do not resume inside a range being discarded');
+  assert.equal(targets.at(-1), 35);
   const count = ranges.length;
   release.destroy();
   release.destroy();

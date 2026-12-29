@@ -116,6 +116,7 @@ export function attachProgressive(
     dead = false,
     pendingSeek: number | undefined,
     seekGeneration = 0,
+    prunedGeneration = 0,
     request: ReturnType<typeof range> | undefined,
     timer: ReturnType<typeof setTimeout> | undefined,
     metadata = false,
@@ -260,8 +261,8 @@ export function attachProgressive(
     if (dead || !metadata) return;
     const target = media.currentTime;
     if (!Number.isFinite(target)) return;
-    if (Array.from(tracks.values()).every((track) => ahead(track, target) > 0)) {
-      pendingSeek = undefined;
+    // Ranges can stay visible until an asynchronous remove completes.
+    if (pendingSeek === undefined && isBuffered(target)) {
       for (const track of tracks.values()) push(track);
       return;
     }
@@ -272,12 +273,30 @@ export function attachProgressive(
     request?.cancel();
     schedule(0);
   }
+  function isBuffered(position: number) {
+    return Array.from(tracks.values()).every((track) => ahead(track, position) > 0);
+  }
   function ahead(track: Track, position: number) {
     const b = track.buffer.buffered;
     for (let i = 0; i < b.length; i++) {
       if (b.start(i) <= position + 0.1 && b.end(i) >= position) return b.end(i) - position;
     }
     return 0;
+  }
+  // After a backward discontinuity the reader will start at an earlier keyframe.
+  // A later disjoint range belongs to the old cursor. Keeping it can make a
+  // subsequent seek look buffered while the reader is many seconds behind it.
+  function discardFuture(track: Track, target: number) {
+    const ranges = track.buffer.buffered;
+    for (let i = 0; i < ranges.length; i++) {
+      const start = ranges.start(i);
+      if (start <= target + 0.1) continue;
+      const end = ranges.end(ranges.length - 1);
+      if (end <= start) break;
+      track.buffer.remove(start, end);
+      return true;
+    }
+    return false;
   }
   async function pump() {
     if (dead || pumping || eof) return;
@@ -287,6 +306,20 @@ export function attachProgressive(
         return;
       }
       try {
+        if (isBuffered(pendingSeek)) {
+          pendingSeek = undefined;
+          for (const track of tracks.values()) push(track);
+          return schedule(0);
+        }
+        if (prunedGeneration !== seekGeneration) {
+          prunedGeneration = seekGeneration;
+          let removed = false;
+          for (const track of tracks.values()) {
+            if (discardFuture(track, pendingSeek)) removed = true;
+          }
+          // updateend will resume the seek. Keep the polling fallback for Vega.
+          if (removed) return schedule(100);
+        }
         // MP4Box retains partial fragments across seek(). Mixing old and new timestamps in
         // one append can stall both native source buffers even when the new range arrived.
         for (const [id, track] of tracks) {
