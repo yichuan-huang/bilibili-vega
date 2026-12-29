@@ -47,7 +47,8 @@ export interface Engine {
   polyfill: { installAll(): void };
   net: { NetworkingEngine: { RequestType: { SEGMENT: number; MANIFEST: number } } };
 }
-export type Release = { destroy(): void | Promise<void> };
+// With no argument the caller can reuse the media element for a fallback.
+export type Release = { destroy(mode?: 'deinitialize'): void | Promise<void> };
 export type Variants = {
   frameRate?: number;
   bandwidth?: number;

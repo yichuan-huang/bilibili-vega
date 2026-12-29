@@ -245,6 +245,44 @@ test('Home bounds a stuck busy adapter and never destroys the next player on lat
   );
 });
 
+test('an exiting player lets native teardown detach the source before the next player starts', async () => {
+  const { MediaLifetime } = require('../src/media/lifetime');
+  const calls = [];
+  let finish;
+  const waiting = new Promise((resolve) => (finish = resolve));
+  const current = new MediaLifetime(
+    {
+      initialize() {},
+      pause: () => calls.push('pause'),
+      deinitialize() {
+        calls.push('release');
+        return waiting;
+      },
+    },
+    () => {},
+  );
+  const next = new MediaLifetime(
+    {
+      initialize: () => calls.push('open'),
+      pause() {},
+      deinitialize() {},
+    },
+    () => {},
+  );
+  assert.ok(await current.initialize());
+  current.adapter = { destroy: (mode) => calls.push(mode) };
+  current.release();
+  current.release();
+  const opening = next.initialize();
+  await new Promise((resolve) => setImmediate(resolve));
+  const before = calls.slice();
+  finish();
+  assert.ok(await opening);
+  next.release();
+  assert.deepEqual(before, ['pause', 'deinitialize', 'release']);
+  assert.deepEqual(calls, [...before, 'open']);
+});
+
 test('Home can release a previous player while its adapter is still closing', async () => {
   const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
   const calls = [];
@@ -946,7 +984,7 @@ test('only closely spaced MP4 seeks temporarily reduce high-rate read-ahead', ()
   assert.equal(policy.seconds(24200), 10, 'restore the full window during steady playback');
 });
 
-test('a progressive cast seeks to the newest target during an in-flight range, even behind the buffer', async (t) => {
+async function exerciseProgressiveCast(t, mode) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { mocks } = require('./tv.cjs');
   const native = mocks['@amazon-devices/react-native-w3cmedia'];
@@ -1235,9 +1273,9 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   assert.ok(ranges.length > inFlight);
   const count = ranges.length;
   audio.updating = buffer.updating = true;
-  const close = release.destroy();
+  const close = release.destroy(mode);
   assert.equal(release.destroy(), close);
-  assert.deepEqual(revoked, [], 'a pending write must finish before detaching the native source');
+  assert.deepEqual(revoked, [], 'the last writes finish before native release');
   audio.updating = false;
   audio.dispatchEvent(new Event('updateend'));
   await Promise.resolve();
@@ -1246,12 +1284,20 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   buffer.dispatchEvent(new Event('updateend'));
   await close;
   assert.deepEqual(revoked, [blob]);
-  assert.equal(media.srcObject, null);
+  if (mode === 'deinitialize')
+    assert.ok(media.srcObject, 'skip the synchronous reload when the player is being destroyed');
+  else assert.equal(media.srcObject, null, 'detach before reusing the player');
   await Promise.resolve();
   t.mock.timers.tick(5000);
   assert.equal(ranges.length, count);
   assert.deepEqual(failures, []);
-});
+}
+
+test('a progressive cast seeks to the newest target during an in-flight range, even behind the buffer', (t) =>
+  exerciseProgressiveCast(t));
+
+test('an exiting MP4 cast drains both track writes without resetting a retiring decoder', (t) =>
+  exerciseProgressiveCast(t, 'deinitialize'));
 
 test('a missing MP4 updateend skips synchronous detach and leaves no listener or URL', async (t) => {
   const { getEventListeners } = require('node:events');

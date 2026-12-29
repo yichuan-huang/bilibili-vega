@@ -137,7 +137,11 @@ export async function probeMp4Size(url: string, signal: AbortSignal) {
 }
 // Stop feeding both tracks before waiting. Clearing the source during a
 // native append can block the calling thread, especially on 4K streams.
-export async function closeMp4Source(media: VideoPlayer, url: string, buffers: SourceBuffer[]) {
+export async function closeMp4Source(
+  media: VideoPlayer | null,
+  url: string,
+  buffers: SourceBuffer[],
+) {
   const listeners = new Map<SourceBuffer, () => void>();
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -163,8 +167,12 @@ export async function closeMp4Source(media: VideoPlayer, url: string, buffers: S
         return;
       }
     }
-    media.removeAttribute('src');
-    media.load();
+    // load() can block input for the duration of the native shutdown. Only
+    // reset a player that will be reused. Otherwise deinitialize() detaches it.
+    if (media) {
+      media.removeAttribute('src');
+      media.load();
+    }
   } catch {
     console.warn('MP4 source detach incomplete');
   } finally {
@@ -209,7 +217,7 @@ export function attachProgressive(
     destroy();
     onFailure('MP4');
   }
-  function destroy() {
+  function destroy(mode?: 'deinitialize') {
     if (dead) return closing;
     dead = true;
     if (!metadata) reject(Error('Playback canceled'));
@@ -228,7 +236,7 @@ export function attachProgressive(
     media.removeEventListener('seeking', onSeek);
     if (objectUrl) {
       if (ms.readyState === 'closed') URL.revokeObjectURL(objectUrl);
-      else closing = closeMp4Source(media, objectUrl, buffers);
+      else closing = closeMp4Source(mode === 'deinitialize' ? null : media, objectUrl, buffers);
       objectUrl = undefined;
     }
     return closing;

@@ -144,7 +144,13 @@ export class MediaLifetime {
 
   private async finish(adapter: Release | null) {
     try {
-      if (adapter) await cleanup('adapter', () => adapter.destroy(), this.suspending ? 750 : 4000);
+      if (adapter) {
+        await cleanup(
+          'adapter',
+          () => adapter.destroy('deinitialize'),
+          this.suspending ? 750 : 4000,
+        );
+      }
       // Home can take ownership while an adapter is closing. Never destroy twice.
       if (owner === this) {
         owner = undefined;
