@@ -52,7 +52,13 @@ function Poster({
   focus: () => void;
   menu: () => void;
 }) {
-  const longPress = useRef(false);
+  const press = useRef<'tap' | 'held' | 'handled'>('tap');
+  function release() {
+    if (press.current !== 'held') return;
+    // Keep focus on the card while OK is held. Vega sends key-up to the current focus.
+    press.current = 'handled';
+    menu();
+  }
   const [active, set] = useState(false),
     img = (item.image || '').replace(/^\/\//, 'https://');
   return (
@@ -63,16 +69,20 @@ function Poster({
         set(true);
         focus();
       }}
-      onBlur={() => set(false)}
-      onPressIn={() => {
-        longPress.current = false;
+      onBlur={() => {
+        press.current = 'handled';
+        set(false);
       }}
+      onPressIn={() => {
+        press.current = 'tap';
+      }}
+      onPressOut={release}
       onPress={() => {
-        if (!longPress.current) open();
+        if (press.current === 'tap') open();
+        else release();
       }}
       onLongPress={() => {
-        longPress.current = true;
-        menu();
+        if (press.current === 'tap') press.current = 'held';
       }}
       style={{
         width,

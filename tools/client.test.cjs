@@ -290,10 +290,27 @@ test('long press opens the card menu without activating playback', async () => {
   await act(async () => {
     card.props.onPressIn();
     card.props.onLongPress();
+    assert.equal(menus, 0, 'the menu must not receive focus while OK is still held');
+    card.props.onPressOut();
     card.props.onPress();
   });
   assert.equal(plays, 0);
   assert.equal(menus, 1);
+  await act(async () => {
+    card.props.onPressIn();
+    card.props.onLongPress();
+    card.props.onPress();
+    card.props.onPressOut();
+  });
+  assert.equal(plays, 0);
+  assert.equal(menus, 2);
+  await act(async () => {
+    card.props.onPressIn();
+    card.props.onPressOut();
+    card.props.onPress();
+  });
+  assert.equal(plays, 1);
+  assert.equal(menus, 2);
   await unmount(tree);
 });
 
