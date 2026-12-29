@@ -111,6 +111,16 @@ cast_fixture check-seeks 5
 
 One to ten cycles are supported. A cycle contains the seven groups above, including both three-command bursts. The sender starts `large.mp4`, waits five seconds and times each group from the last Seek acknowledgment. It prints the group number, final target, positions at three and five seconds and whether the clock advanced. It expects the first reading at or beyond the target, a later reading within seven seconds of the target and a PLAYING state. A group takes about seven seconds plus command latency. The check stops on the first failure. At the end it sends Stop and checks for an empty transport with both times zero after five seconds.
 
+To exercise gaps between buffered ranges, run this command on a fresh guest with the same fixture mapping.
+
+```sh
+cast_fixture check-seeks gaps
+```
+
+The 25 targets begin at 26.5, 22.5, 35.5 and 32 seconds. The fourth jump can land in a short range with no path to the next fragment. Another sequence tests a jump when only one of the tracks covers the target. The first four targets repeat at the end. The receiver rounds down to whole seconds in its status, so a seek to 22.5 s can initially report 22 s. The second reading must show progress.
+
+For a longer test, `cast_fixture check-seeks varied` uses a fixed seed to issue 140 jumps in quarter-second increments. Each run takes about 17 minutes. Repeat from an empty profile to compare memory after seeking to different parts of the file.
+
 Use a separate observer for memory and session flags. For a visual cross-check compare pictures near 5 and 6.35 seconds after the fifth group in each cycle. Keep the pictures private. If the command fails, check receiver state and process continuity before retrying. A clock reading alone cannot confirm motion or sound.
 
 ### Paced 4K reads

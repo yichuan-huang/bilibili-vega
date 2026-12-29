@@ -45,10 +45,30 @@ async function run(steps, send, output) {
   }
 }
 
+function seekGroups(plan) {
+  if (plan === 'varied') {
+    let seed = 8498911;
+    return Array.from({ length: 140 }, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return [1 + Math.floor((180 * seed) / 2 ** 32) / 4];
+    });
+  }
+  // A jump to 32 can land in a short buffered range before a gap near 33 s.
+  // The middle sequence also exercises independent audio and video eviction.
+  const gaps = [
+    26.5, 22.5, 35.5, 32, 12.5, 16.5, 4.5, 7.5, 20.5, 40.5, 6.75, 21.5, 23, 28.25, 22, 28.25, 32.75,
+    11.75, 42.5, 1.25, 16.5, 26.5, 22.5, 35.5, 32,
+  ];
+  if (plan === 'gaps') return gaps.map((s) => [s]);
+  if (!Number.isInteger(plan) || plan < 1 || plan > 10) throw Error('Expected 1 to 10 cycles');
+  const cycle = [[38], [4], [45, 22, 6], [39, 12, 46], [8], [28], [6]];
+  return Array.from({ length: plan }, () => cycle).flat();
+}
+
 // A single cycle can miss a stall on a later discontinuity. Keep the decoder
 // alive and measure from the last acknowledgment in each group.
-async function checkSeeks(count, send, output, wait = delay, now = () => performance.now()) {
-  if (!Number.isInteger(count) || count < 1 || count > 10) throw Error('Expected 1 to 10 cycles');
+async function checkSeeks(plan, send, output, wait = delay, now = () => performance.now()) {
+  const groups = seekGroups(plan);
   const read = () => report(send('GetTransportInfo'), send('GetPositionInfo'));
   if (read().state !== 'NO_MEDIA_PRESENT') throw Error('Expected idle receiver');
   const seconds = (time) => {
@@ -56,13 +76,11 @@ async function checkSeeks(count, send, output, wait = delay, now = () => perform
     if (!match) throw Error('Unexpected fixture time');
     return Number(match[1]);
   };
-  const groups = [[38], [4], [45, 22, 6], [39, 12, 46], [8], [28], [6]];
   try {
     await run(commands(['play', '/large.mp4']), send, output);
     await wait(5000);
     if (read().state !== 'PLAYING') throw Error('Fixture failed to start');
-    for (let i = 0; i < count * groups.length; i++) {
-      const jumps = groups[i % groups.length];
+    for (const [i, jumps] of groups.entries()) {
       for (const value of jumps) send('Seek', value);
       const target = jumps.at(-1);
       const start = now();
@@ -73,7 +91,10 @@ async function checkSeeks(count, send, output, wait = delay, now = () => perform
       const sample = read();
       const last = seconds(sample.position);
       const advanced =
-        sample.state === 'PLAYING' && first >= target && last > first && last <= target + 7;
+        sample.state === 'PLAYING' &&
+        first >= Math.floor(target) &&
+        last > first &&
+        last <= target + 7;
       output({ group: i + 1, target, first, last, advanced });
       if (!advanced) throw Error('No seek progress');
       await until(7000);
@@ -106,7 +127,7 @@ function send(action, value) {
     args += `<CurrentURI>http://$a:43879${value}</CurrentURI><CurrentURIMetaData/>`;
   if (action === 'Play') args += '<Speed>1</Speed>';
   if (action === 'Seek')
-    args += `<Unit>REL_TIME</Unit><Target>00:00:${String(value).padStart(2, '0')}</Target>`;
+    args += `<Unit>REL_TIME</Unit><Target>00:00:${value < 10 ? '0' : ''}${value}</Target>`;
   const body = `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action} xmlns:u="${ns}">${args}</u:${action}></s:Body></s:Envelope>`;
   const response = guest(
     String.raw`a=$(awk '/\|--|\+--/ {ip=$NF} /host LOCAL/ && ip ~ /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/ {print ip;exit}' /proc/net/fib_trie); test -n "$a" || exit 1; ` +
@@ -120,8 +141,8 @@ function send(action, value) {
 async function main() {
   const args = process.argv.slice(2);
   const repeated = args[0] === 'check-seeks';
-  if (repeated && (args.length !== 2 || !/^([1-9]|10)$/.test(args[1])))
-    throw Error('Expected a cycle count');
+  if (repeated && (args.length !== 2 || !/^([1-9]|10|gaps|varied)$/.test(args[1])))
+    throw Error('Expected a cycle count, gaps or varied');
   const steps = repeated ? null : commands(args);
   const app = 'com.yichuanhuang.bilibilivega.main';
   const status = guest('vlcm list --app-id ' + app);
@@ -131,13 +152,15 @@ async function main() {
     .find((fields) => fields[0] === app);
   if (row?.[4] !== 'VISIBLE') throw Error('Expected a visible guest app');
   const output = (r) => console.log(JSON.stringify(r));
-  if (repeated) await checkSeeks(Number(args[1]), send, output);
+  if (repeated) await checkSeeks(/^\d+$/.test(args[1]) ? Number(args[1]) : args[1], send, output);
   else await run(steps, send, output);
 }
 
 if (require.main === module) {
-  main().catch(() => {
-    console.error('Check the command, simulator, foreground app, receiver and test port.');
+  main().catch((error) => {
+    if (error.message === 'No seek progress')
+      console.error('The sender clock failed to advance. Check the last reported group.');
+    else console.error('Check the command, simulator, foreground app, receiver and test port.');
     process.exitCode = 1;
   });
 }

@@ -234,7 +234,7 @@ test('the 4K seek check validates the final target, refuses active media and sto
         '</CurrentTransportState>'
       );
     if (action === 'GetPositionInfo') {
-      const seconds = position + (frozenDelta ?? Math.floor((elapsed - started) / 1000));
+      const seconds = Math.floor(position + (frozenDelta ?? (elapsed - started) / 1000));
       return (
         '<RelTime>0:00:' +
         (playing ? String(seconds).padStart(2, '0') : '00') +
@@ -267,6 +267,20 @@ test('the 4K seek check validates the final target, refuses active media and sto
   assert.equal(reports.length, 14);
   assert.deepEqual(reports[2], { group: 3, target: 6, first: 9, last: 11, advanced: true });
   assert.equal(elapsed, 5000 + 14 * 7000 + 5000);
+  seeks.length = 0;
+  reports.length = 0;
+  await check('gaps');
+  assert.equal(seeks.length, 25);
+  assert.deepEqual(seeks.slice(0, 5), [26.5, 22.5, 35.5, 32, 12.5]);
+  assert.deepEqual(seeks.slice(-4), seeks.slice(0, 4));
+  assert.equal(reports[3].last, 37);
+  assert.equal(reports[3].advanced, true);
+  seeks.length = 0;
+  await check('varied');
+  assert.equal(seeks.length, 140);
+  assert.deepEqual(seeks.slice(0, 6), [1.25, 23.75, 22.75, 22, 36.5, 34]);
+  assert.deepEqual(seeks.slice(-3), [37, 39.25, 1]);
+  await assert.rejects(check('other'));
   for (frozenDelta of [0, 1]) {
     await assert.rejects(check(1), /progress/);
     assert.equal(reports.at(-1).advanced, false);
