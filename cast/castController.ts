@@ -136,19 +136,34 @@ export class CastController {
   private owner?: string;
   private progressTimer?: ReturnType<typeof setTimeout>;
   private nextProgress?: { position: number; duration: number };
-  reset() {
+  private clearProgress() {
     clearTimeout(this.progressTimer);
     this.progressTimer = undefined;
     this.nextProgress = undefined;
-    this.status.activeContent = null;
-    this.status.playState = 'idle';
     this.status.progress = 0;
     this.status.duration = 0;
-    this.status.sessionId = null;
+    this.status.lastError = null;
+  }
+  private clearDlna() {
+    this.dlnaUri = '';
+    this.dlnaPeer = undefined;
+    this.dlnaTitle = '';
+    this.dlnaFormat = undefined;
+    this.lastDlnaUrl = '';
+    this.lastDlnaEmitAt = 0;
+  }
+  private stopPlayback() {
+    this.clearProgress();
+    this.clearDlna();
+    this.status.activeContent = null;
+    this.status.playState = 'stop';
     this.activeKey = undefined;
     this.owner = undefined;
-    this.dlnaUri = '';
-    this.lastDlnaUrl = '';
+  }
+  reset() {
+    this.stopPlayback();
+    this.status.sessionId = null;
+    this.status.playState = 'idle';
   }
   volume?: number;
   trace: (msg: string) => void = () => {};
@@ -214,7 +229,7 @@ export class CastController {
       intent = { type: 'resume' };
     } else if (action === 'Stop') {
       intent = { type: 'stop' };
-      this.status.playState = 'stop';
+      this.stopPlayback();
     } else if (action === 'Seek') {
       intent = {
         type: 'seek',
@@ -224,13 +239,12 @@ export class CastController {
       intent = { type: 'switchDanmaku', open: !!payload.open };
     }
 
-    if (intent?.type === 'play') {
+    if (intent?.type === 'play' || intent?.type === 'playDirectUrl') {
+      this.clearDlna();
+      this.clearProgress();
       this.owner = sessionId;
-      this.status.progress = 0;
-      this.status.duration = 0;
       this.status.playState = 'loading';
     }
-    if (intent?.type === 'stop') this.owner = undefined;
     if (intent) this.emitIntent(intent);
     return intent;
   }
@@ -247,6 +261,7 @@ export class CastController {
     )
       return '';
     if (action === 'SetAVTransportURI') {
+      if (this.owner !== 'dlna:' + args.peer) this.clearDlna();
       this.owner = 'dlna:' + args.peer;
       this.dlnaUri = args.uri || '';
       this.dlnaFormat = args.format;
@@ -272,9 +287,7 @@ export class CastController {
       return soapOk(action);
     }
     if (action === 'Stop') {
-      this.status.playState = 'stop';
-      this.dlnaUri = '';
-      this.owner = undefined;
+      this.stopPlayback();
       this.emitIntent({ type: 'stop' });
       return soapOk(action);
     }
@@ -335,7 +348,12 @@ export class CastController {
     if (!this.dlnaUri) return;
     var now = Date.now();
     // Dedup the SetURI+Play pair (both trigger) without eating real replays.
-    if (this.lastDlnaUrl === this.dlnaUri && now - (this.lastDlnaEmitAt || 0) < 5000) return;
+    if (
+      this.lastDlnaUrl === this.dlnaUri &&
+      now - this.lastDlnaEmitAt < 5000 &&
+      ['playing', 'loading', 'paused'].includes(this.status.playState)
+    )
+      return;
     this.lastDlnaUrl = this.dlnaUri;
     this.lastDlnaEmitAt = now;
     const intent: Intent = parsePlayUrlPayload({ url: this.dlnaUri }) || {
@@ -345,14 +363,14 @@ export class CastController {
       format: this.dlnaFormat,
       title: this.dlnaTitle || '',
     };
-    this.status.progress = 0;
-    this.status.duration = 0;
+    this.clearProgress();
     this.status.activeContent = intent;
     this.status.playState = 'loading';
     this.emitIntent(intent);
   }
 
   reportState(payload: { playState: State; error?: string }) {
+    if (payload.playState === 'stop') this.stopPlayback();
     this.status.playState = payload.playState || this.status.playState;
     this.status.lastError = payload.error || null;
 

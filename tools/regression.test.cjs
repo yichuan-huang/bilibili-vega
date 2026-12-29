@@ -259,3 +259,58 @@ test('a live startup that never reaches a frame rotates within 13 seconds', asyn
   assert.deepEqual(requests[1].hosts, ['primary.invalid']);
   assert.equal(storage.get('bilitv.quality.live'), '0');
 });
+
+test('DLNA coalesces SetURI plus Play but immediately accepts the same URI after Stop', (t) => {
+  const { CastController } = require('../cast/castController');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 12345 });
+  const sink = new CastController(),
+    actions = [];
+  sink.onIntent((e) => actions.push(e.type));
+  const arg = {
+    peer: '192.168.1.5',
+    uri: 'http://192.168.1.5:9999/synthetic.mp4',
+    title: 'Demo',
+    format: 'mp4',
+  };
+  const send = (name) => sink.handleDlnaAction(name, arg);
+  send('SetAVTransportURI');
+  send('Play');
+  send('SetAVTransportURI');
+  sink.activeKey = 2;
+  sink.reportState({ playState: 'playing' });
+  sink.reportProgress({ duration: 56, position: 9 });
+  assert.equal(sink.handleDlnaAction('Stop', { peer: '192.168.1.6' }), '');
+  assert.match(send('GetPositionInfo'), /<RelTime>0:00:09/);
+  send('Stop');
+  assert.equal(sink.activeKey, undefined);
+  assert.equal(sink.status.activeContent, null);
+  assert.match(send('GetTransportInfo'), /NO_MEDIA_PRESENT/);
+  assert.match(send('GetPositionInfo'), /<RelTime>0:00:00/);
+  assert.match(send('GetPositionInfo'), /<TrackDuration>0:00:00/);
+  send('SetAVTransportURI');
+  send('Play');
+  assert.deepEqual(actions, ['playDirectUrl', 'stop', 'playDirectUrl']);
+  sink.reportState({ playState: 'stop' });
+  send('SetAVTransportURI');
+  assert.equal(actions.length, 4);
+  sink.reset();
+  assert.equal(sink.dlnaPeer, undefined);
+  assert.equal(sink.dlnaTitle, '');
+});
+test('local playback never updates the transport state of a cast sender', async (t) => {
+  appFixture(t);
+  const { cast } = require('../cast/receiver');
+  cast.reset();
+  const tree = await mount(Player, {
+    item: { id: 'BV1234567890', title: 'Local' },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(() => unmount(tree));
+  const media = players.at(-1);
+  await act(async () => media.pause());
+  assert.equal(cast.status.playState, 'idle');
+  await act(async () => media.dispatchEvent(new Event('ended')));
+  assert.equal(cast.status.playState, 'idle');
+});

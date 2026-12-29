@@ -414,6 +414,9 @@ export default function Player({
   useEffect(() => {
     if (broken) return;
     const cancel = new AbortController();
+    function reportCast(playState: 'error' | 'paused' | 'playing' | 'end') {
+      if (item.castKey && cast.activeKey === item.castKey) cast.reportState({ playState });
+    }
     let lastSaved = -1,
       lastReport = 0,
       reporting = false;
@@ -504,7 +507,7 @@ export default function Player({
             retryLive();
             return;
           }
-          cast.reportState({ playState: 'error' });
+          reportCast('error');
           fail('电视在 35 秒内没有开始播放。请重试或重新投屏。');
         }
       },
@@ -540,7 +543,7 @@ export default function Player({
         return;
       }
       if (restorePhone()) return;
-      cast.reportState({ playState: 'error' });
+      reportCast('error');
       fail('播放器无法继续（' + (code || '媒体错误') + '）');
     };
     const v = new VideoPlayer();
@@ -600,7 +603,7 @@ export default function Player({
         console.info('BiliTV2 native playing');
       },
       pause: () => {
-        cast.reportState({ playState: 'paused' });
+        reportCast('paused');
         console.info('BiliTV2 native paused');
         isPaused.current = true;
         setPaused(true);
@@ -637,7 +640,7 @@ export default function Player({
           !v.paused &&
           cast.status.playState !== 'playing'
         )
-          cast.reportState({ playState: 'playing' });
+          reportCast('playing');
         if (Math.floor(t) !== Math.floor(lastTime.current)) measure();
         if (t >= 2 && serial === 0) {
           const quality = v.getVideoPlaybackQuality?.();
@@ -693,7 +696,7 @@ export default function Player({
           loadPart(part.current + 1).catch(() => fail('下一段播放失败'));
         else {
           completed = true;
-          cast.reportState({ playState: 'end' });
+          reportCast('end');
           saveProgress(detail.current, lastTime.current, v.duration, true, scope).catch(() =>
             console.info('BiliTV2 resume write failed'),
           );
@@ -918,7 +921,7 @@ export default function Player({
       if (alive) {
         if (restorePhone()) return;
         console.info('BiliTV2 playback request failed');
-        cast.reportState({ playState: 'error' });
+        reportCast('error');
         fail(
           item.directUrl
             ? '投屏载入失败 · ' +
