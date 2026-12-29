@@ -94,6 +94,7 @@ export async function attachAdaptive(
   onFailure: (code?: number | string) => void,
   preferAAC = false,
   onVariants?: (state: Variants) => void,
+  audioId?: number,
 ) {
   global.gmedia = media;
   const api = engine(),
@@ -127,9 +128,11 @@ export async function attachAdaptive(
     const reps = representations(source.dash);
     options = Array.from(new Set(reps.video.map((v) => v.id)));
     video = reps.video.find((v) => qn && v.id <= qn) || reps.video[0];
-    audio = preferAAC
-      ? reps.audio.find((a) => /^mp4a/i.test(a.codecs)) || reps.audio[0]
-      : reps.audio[0];
+    audio =
+      reps.audio.find((a) => audioId !== undefined && a.id === audioId) ??
+      (preferAAC
+        ? reps.audio.find((a) => /^mp4a/i.test(a.codecs)) || reps.audio[0]
+        : reps.audio[0]);
     if (!video || (!audio && source.dash.audio?.length)) throw Error('本机无兼容的音视频格式');
     uri =
       'data:application/dash+xml;base64,' +

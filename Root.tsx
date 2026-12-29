@@ -184,6 +184,7 @@ function App() {
           wasPaused.current = paused;
         }}
         scope={scope}
+        section={section}
         close={close}
         play={play}
         s={s}

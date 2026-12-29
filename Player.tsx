@@ -1,3 +1,6 @@
+import { SpeedHold, jump } from './src/media/remote';
+import { Comments } from './PlaybackPanel';
+import { useKeplerAppStateManager } from 'react-native';
 import { LiveRecovery } from './src/media/liveRecovery';
 import { LiveEnded } from './api';
 import type { Item, Source, Part } from './src/types';
@@ -78,15 +81,26 @@ export default function Player({
   play,
   scope = 'guest',
   onCheckpoint,
+  section,
 }: {
   item: Item;
   close: () => void;
   s: number;
   play: (v: Item) => void;
   scope?: string;
+  section?: (v: import('./src/types').ViewKey) => void;
   onCheckpoint?: (time: number | undefined, paused: boolean) => void;
 }) {
   const t = useMessage();
+  const hold = useRef(new SpeedHold()).current;
+  const manager = useKeplerAppStateManager();
+  useEffect(() => {
+    const sub = manager.addEventListener('blur', () => hold.stop());
+    return () => {
+      hold.stop();
+      sub.remove();
+    };
+  }, [manager, hold]);
   const [menu, setMenu] = useState(''),
     [quality, setQuality] = useState(0),
     [available, setAvailable] = useState<Choice[]>([]),
@@ -95,6 +109,7 @@ export default function Player({
     [preview, setPreview] = useState<number | null>(null);
   const compatAudio = useRef(false),
     lastSource = useRef<Source | null>(null);
+  const audioChoice = useRef<number | undefined>(undefined);
   const context = useRef({ preview, menu, total: 0, time: 0, quality }),
     resumeAt = useRef(item.startAt),
     detail = useRef(item),
@@ -252,7 +267,7 @@ export default function Player({
   }
   function seek(delta: number, absolute = false) {
     const v = ref.current;
-    if (!v || !ready.current || !parts.current.length) return;
+    if (!v || !ready.current || !parts.current.length || item.roomId) return;
     const elapsed =
       parts.current.slice(0, part.current).reduce((a, p) => a + p.seconds, 0) +
       (v.currentTime || 0);
@@ -294,7 +309,14 @@ export default function Player({
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (context.current.menu) {
-        setMenu('');
+        const current = context.current.menu;
+        setMenu(
+          ['main', 'bottom'].includes(current)
+            ? ''
+            : ['chapters', 'episodes', 'comments', 'creator'].includes(current)
+              ? 'bottom'
+              : 'main',
+        );
         show();
         return true;
       }
@@ -323,15 +345,33 @@ export default function Player({
     };
   }, []);
   useTVEventHandler((e) => {
-    if (!e || e.eventKeyAction === 1 || press.current.broken || menu) return;
-    if (['left', 'right', 'rewind', 'fastForward'].includes(e.eventType) && total > 0) {
-      const delta = ['left', 'rewind'].includes(e.eventType) ? -10 : 10;
-      setPreview((p) => Math.max(0, Math.min(total - 1, (p ?? time) + delta)));
+    if (!e) return;
+    if (e.eventKeyAction === 1) {
+      if (e.eventType === 'select' || e.eventType === 'enter') hold.stop();
+      return;
+    }
+    if (press.current.broken || menu) return;
+    if (
+      [
+        'left',
+        'right',
+        'rewind',
+        'fastForward',
+        'forward',
+        'skip_backward',
+        'skip_forward',
+      ].includes(e.eventType) &&
+      total > 0
+    ) {
+      const delta = ['left', 'rewind', 'skip_backward'].includes(e.eventType) ? -10 : 10;
+      if (prefs.quickSeek) seek(delta);
+      else setPreview((p) => jump(p ?? time, delta, total));
       show();
     }
-    if (e.eventType === 'playPause') press.current.toggle();
+    if (e.eventType === 'playPause' || e.eventType === 'playpause') press.current.toggle();
     if (['up', 'down'].includes(e.eventType)) {
-      setMenu('main');
+      hold.stop();
+      setMenu(e.eventType === 'down' ? 'bottom' : 'main');
       setVisible(true);
       clearTimeout(hide.current);
     }
@@ -676,6 +716,7 @@ export default function Player({
                 setTrackSize(state.size);
               }
             },
+            audioChoice.current,
           );
           if (!alive) return;
           parts.current = [{ seconds: source.dash?.duration || 0 }];
@@ -690,6 +731,7 @@ export default function Player({
                   label: namedQuality(q, source?.support) || String(q),
                 })),
           );
+          if ('audio' in result) audioChoice.current = result.audio?.id;
           if (track) {
             setTrackSize(pixels(track.width, track.height));
             setGrade(namedQuality(track.id, source.support));
@@ -791,6 +833,7 @@ export default function Player({
     });
     return () => {
       alive = false;
+      hold.stop();
       cancel.abort();
       clearTimeout(reconnect);
       clearInterval(monitor);
@@ -869,7 +912,16 @@ export default function Player({
         <Pressable
           focusable
           hasTVPreferredFocus
-          onPress={commitPreview}
+          onPressIn={() => hold.pressIn()}
+          onLongPress={() => {
+            if (preview === null && ref.current && ready.current && !item.roomId)
+              hold.start(ref.current);
+          }}
+          onPressOut={() => hold.stop()}
+          onBlur={() => hold.stop()}
+          onPress={() => {
+            if (hold.tap()) commitPreview();
+          }}
           style={{ flex: 1 }}
           accessibilityLabel={t('播放或暂停')}
         />
@@ -946,9 +998,17 @@ export default function Player({
           style={{
             position: 'absolute',
             bottom: 0,
-            left: 0,
+            left: ['bottom', 'comments', 'creator', 'episodes', 'chapters'].includes(menu)
+              ? 0
+              : undefined,
             right: 0,
-            maxHeight: '73%',
+            top: ['bottom', 'comments', 'creator', 'episodes', 'chapters'].includes(menu)
+              ? undefined
+              : 0,
+            width: ['bottom', 'comments', 'creator', 'episodes', 'chapters'].includes(menu)
+              ? '100%'
+              : '42%',
+            maxHeight: '88%',
             padding: 34 * s,
             backgroundColor: 'rgba(18,20,31,0.96)',
           }}
@@ -985,7 +1045,64 @@ export default function Player({
           )}
           <ScrollView>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 * s }}>
-              {menu === 'main' ? (
+              {menu === 'bottom' ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                  {details.episodes?.length ? (
+                    <Button preferred scale={s} onPress={() => setMenu('episodes')}>
+                      episodes
+                    </Button>
+                  ) : null}
+                  {extra.chapters.length ? (
+                    <Button scale={s} onPress={() => setMenu('chapters')}>
+                      chapters
+                    </Button>
+                  ) : null}
+                  {details.mid ? (
+                    <Button scale={s} onPress={() => setMenu('creator')}>
+                      creator
+                    </Button>
+                  ) : null}
+                  {details.aid ? (
+                    <Button scale={s} onPress={() => setMenu('comments')}>
+                      comments
+                    </Button>
+                  ) : null}
+                  <Button
+                    preferred={!details.episodes?.length}
+                    scale={s}
+                    onPress={() => setMenu('')}
+                  >
+                    backVideo
+                  </Button>
+                </View>
+              ) : menu === 'comments' ? (
+                <Comments item={details} s={s} close={() => setMenu('bottom')} />
+              ) : menu === 'creator' ? (
+                <View>
+                  <Button
+                    preferred
+                    scale={s}
+                    onPress={() =>
+                      section?.({ kind: 'up', id: details.mid, title: details.author || 'UP' })
+                    }
+                  >
+                    {details.author || 'UP'}
+                  </Button>
+                  <Button preferred scale={s} onPress={() => setMenu('bottom')}>
+                    back
+                  </Button>
+                </View>
+              ) : menu === 'statistics' ? (
+                <View>
+                  <Text style={txt}>
+                    {t('rate')} {t('unknown')} · {t('bitrate')} {t('unknown')} · {t('frames')}{' '}
+                    {ref.current?.getVideoPlaybackQuality?.()?.droppedVideoFrames ?? t('unknown')}
+                  </Text>
+                  <Button preferred scale={s} onPress={() => setMenu('main')}>
+                    back
+                  </Button>
+                </View>
+              ) : menu === 'main' ? (
                 menuItems([
                   [
                     paused ? '继续播放' : '暂停',
@@ -996,6 +1113,7 @@ export default function Player({
                   ],
                   ['画质', openQuality],
                   ['倍速', () => setMenu('speed')],
+                  ['statistics', () => setMenu('statistics')],
                   ...(lastSource.current?.dash
                     ? ([['音轨', () => setMenu('audio')]] as [string, () => void][])
                     : []),
@@ -1159,28 +1277,48 @@ export default function Player({
                   </Button>
                 </>
               ) : menu === 'audio' ? (
-                (
-                  [
-                    ['自动最高可用', false],
-                    ['AAC', true],
-                  ] satisfies [string, boolean][]
-                ).map(([name, aac], i) => (
-                  <Button
-                    key={name}
-                    preferred={!i}
-                    scale={s}
-                    onPress={() =>
-                      change('aac', aac)
-                        .then(() => {
-                          compatAudio.current = aac;
+                <View>
+                  {lastSource.current?.dash &&
+                    representations(lastSource.current.dash).audio.map((a) => (
+                      <Button
+                        key={a.id}
+                        scale={s}
+                        onPress={() => {
+                          audioChoice.current = a.id;
                           refreshAt(quality);
-                        })
-                        .catch((e) => fail(errorText(e)))
-                    }
-                  >
-                    {name}
-                  </Button>
-                ))
+                        }}
+                      >
+                        {(audioChoice.current === a.id ? '✓ ' : '') +
+                          (a.lang || a.codecs) +
+                          ' · ' +
+                          Math.round(a.bandwidth / 1000) +
+                          ' kbps'}
+                      </Button>
+                    ))}
+                  {(
+                    [
+                      ['自动最高可用', false],
+                      ['AAC', true],
+                    ] satisfies [string, boolean][]
+                  ).map(([name, aac], i) => (
+                    <Button
+                      key={name}
+                      preferred={!i}
+                      scale={s}
+                      onPress={() =>
+                        change('aac', aac)
+                          .then(() => {
+                            audioChoice.current = undefined;
+                            compatAudio.current = aac;
+                            refreshAt(quality);
+                          })
+                          .catch((e) => fail(errorText(e)))
+                      }
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </View>
               ) : menu === 'chat' ? (
                 <View>
                   <Text style={txt}>{chat.state}</Text>

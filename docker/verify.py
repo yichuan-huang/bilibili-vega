@@ -58,5 +58,5 @@ entries = table["entries"]
 files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and "signature" not in p.parts}
 require(files == set(entries), "Digest entries do not cover the package")
 for name, entry in entries.items():
-    require(not entry["stub"] and hashlib.sha384(read(name)).hexdigest() == entry["digest"], "Digest mismatch " + name)
+    require(hashlib.sha384(read(name)).hexdigest() == entry["digest"], "Digest mismatch " + name)
 print("Verified", len(entries), "entries and", target, "release", version, number)

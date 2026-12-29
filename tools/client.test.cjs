@@ -290,3 +290,45 @@ test('long press opens the card menu without activating playback', async () => {
   assert.equal(menus, 1);
   await unmount(tree);
 });
+
+test('remote preview and repeated long presses preserve the original speed', () => {
+  const { SpeedHold, jump } = require('../src/media/remote');
+  const hold = new SpeedHold();
+  for (const rate of [1.25, 2]) {
+    const media = { playbackRate: rate };
+    hold.pressIn();
+    hold.start(media);
+    hold.start(media);
+    assert.equal(media.playbackRate, 2);
+    hold.stop();
+    assert.equal(media.playbackRate, rate);
+    assert.equal(hold.tap(), false);
+    hold.pressIn();
+    assert.equal(hold.tap(), true);
+  }
+  assert.equal(jump(3, -10, 50), 0);
+  assert.equal(jump(45, 10, 50), 49);
+});
+test('preview cancels without seeking, OK commits exactly once and blur restores rate', async () => {
+  const tree = await mount(Player, {
+    item: { directUrl: 'https://example.invalid/a.mp4', format: 'mp4', title: 'Clip' },
+    s: 1,
+    close() {},
+    play() {},
+  });
+  const v = players.at(-1);
+  await act(async () => v.dispatchEvent(new Event('loadedmetadata')));
+  await act(async () => events.emit('remote', { eventType: 'right', eventKeyAction: 0 }));
+  await act(async () => events.emit('hardwareBackPress'));
+  assert.equal(v.currentTime, 0);
+  await act(async () => events.emit('remote', { eventType: 'right', eventKeyAction: 0 }));
+  const button = tree.root.findAllByType('Pressable').find((p) => p.props.onLongPress);
+  await act(async () => button.props.onPress());
+  assert.equal(v.currentTime, 10);
+  v.playbackRate = 1.25;
+  await act(async () => button.props.onLongPress());
+  assert.equal(v.playbackRate, 2);
+  await act(async () => events.emit('blur'));
+  assert.equal(v.playbackRate, 1.25);
+  await unmount(tree);
+});
