@@ -580,8 +580,14 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
       this.onabort();
     }
   };
+  const segments = [];
   const reader = {
-    setSegmentOptions() {},
+    setSegmentOptions(id, track, options) {
+      segments.push([id, options.nbSamples]);
+    },
+    unsetSegmentOptions(id) {
+      segments.push([id, 0]);
+    },
     initializeSegmentation() {
       return [];
     },
@@ -627,6 +633,15 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   buffer.dispatchEvent(new Event('updateend'));
   t.mock.timers.tick(500);
   assert.deepEqual(targets, [4]);
+  assert.deepEqual(
+    segments,
+    [
+      [1, 48],
+      [1, 0],
+      [1, 48],
+    ],
+    'discard unfinished fragments before a discontinuity',
+  );
   assert.equal(ranges.at(-1), 400);
   media.currentTime = 55;
   media.dispatchEvent(new Event('seeking'));

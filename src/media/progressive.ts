@@ -1,7 +1,13 @@
 import type { VideoPlayer, SourceBuffer } from '@amazon-devices/react-native-w3cmedia';
 import type { Release } from './engine';
 type Size = { width: number; height: number };
-type Track = { buffer: SourceBuffer; queue: ArrayBuffer[]; bytes: number; dispose: () => void };
+type Track = {
+  buffer: SourceBuffer;
+  queue: ArrayBuffer[];
+  bytes: number;
+  samples: number;
+  dispose: () => void;
+};
 // Vega's native URL player can stall before issuing a cleartext LAN request.
 // Read the sender's file by ranges and feed its existing tracks to native MSE.
 import { MediaSource } from '@amazon-devices/react-native-w3cmedia';
@@ -180,7 +186,13 @@ export function attachProgressive(
         const mime = (t.video ? 'video' : 'audio') + '/mp4; codecs="' + t.codec + '"';
         if (!MediaSource.isTypeSupported(mime)) throw Error('本机不支持手机视频的编码');
         const buffer = ms.addSourceBuffer(mime),
-          track: Track = { buffer, queue: [], bytes: 0, dispose: () => {} };
+          track: Track = {
+            buffer,
+            queue: [],
+            bytes: 0,
+            samples: t.video ? 48 : 95,
+            dispose: () => {},
+          };
         tracks.set(t.id, track);
         const update = () => {
           if (dead) return;
@@ -194,7 +206,7 @@ export function attachProgressive(
           buffer.removeEventListener('updateend', update);
           buffer.removeEventListener('error', failed);
         };
-        file.setSegmentOptions(t.id, track, { nbSamples: t.video ? 48 : 95, rapAlignement: false });
+        file.setSegmentOptions(t.id, track, { nbSamples: track.samples, rapAlignement: false });
       }
       console.info(
         'BiliTV cast tracks video ' + info.videoTracks.length + ' audio ' + info.audioTracks.length,
@@ -258,6 +270,12 @@ export function attachProgressive(
         return;
       }
       try {
+        // MP4Box retains partial fragments across seek(). Mixing old and new timestamps in
+        // one append can stall both native source buffers even when the new range arrived.
+        for (const [id, track] of tracks) {
+          file.unsetSegmentOptions(id);
+          file.setSegmentOptions(id, track, { nbSamples: track.samples, rapAlignement: false });
+        }
         next = file.seek(pendingSeek, true).offset;
         if (!Number.isSafeInteger(next) || next < 0) throw Error('Invalid MP4 seek offset');
         pendingSeek = undefined;

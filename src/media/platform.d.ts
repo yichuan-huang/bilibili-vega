@@ -19,6 +19,7 @@ declare module 'mp4box' {
       track: unknown,
       options: { nbSamples: number; rapAlignement: boolean },
     ): void;
+    unsetSegmentOptions(id: number): void;
     initializeSegmentation(): { id: number; buffer: ArrayBuffer }[];
     appendBuffer(buffer: ArrayBuffer & { fileStart: number }): number;
     seek(time: number, rap: boolean): { offset: number };
