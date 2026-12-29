@@ -17,8 +17,39 @@ import { createFile } from 'mp4box';
 const CHUNK = 256 * 1024,
   MAX_WHOLE = 8 * 1024 * 1024;
 const FORWARD_SECONDS = 10;
+const PREFETCH_BYTES = 10 * 1024 * 1024;
 const TRIM_AFTER_SECONDS = 12;
 const KEEP_BEHIND_SECONDS = 5;
+
+// Retain the full network reserve during normal playback. Two jumps inside
+// one buffer window suggest that further prefetches may be discarded.
+export class Mp4ReadAhead {
+  private last?: number;
+  private repeated = false;
+  private readonly reduced: number;
+
+  constructor(bytes: number, duration: number) {
+    // Average bitrate is an estimate. Fragment boundaries and the minimum
+    // duration can put the actual buffered byte count over the target.
+    this.reduced =
+      Number.isSafeInteger(bytes) && bytes > 0 && Number.isFinite(duration) && duration > 0
+        ? Math.min(FORWARD_SECONDS, Math.max(6, Math.floor((PREFETCH_BYTES * duration) / bytes)))
+        : FORWARD_SECONDS;
+  }
+
+  private recent(now: number) {
+    return this.last !== undefined && now >= this.last && now - this.last < FORWARD_SECONDS * 1000;
+  }
+
+  seek(now: number) {
+    this.repeated = this.recent(now);
+    this.last = now;
+  }
+
+  seconds(now: number) {
+    return this.repeated && this.recent(now) ? this.reduced : FORWARD_SECONDS;
+  }
+}
 function range(url: string, start: number, rangeOnly = false) {
   const xhr = new XMLHttpRequest();
   const promise = new Promise<{ content: ArrayBuffer; size: number }>((resolve, reject) => {
@@ -112,6 +143,7 @@ export function attachProgressive(
   let next = 0,
     objectUrl: string | undefined,
     size = Infinity,
+    prefetch: Mp4ReadAhead | undefined,
     eof = false,
     dead = false,
     pendingSeek: number | undefined,
@@ -225,6 +257,7 @@ export function attachProgressive(
         'BiliTV cast tracks video ' + info.videoTracks.length + ' audio ' + info.audioTracks.length,
       );
       ms.duration = info.duration / info.timescale;
+      prefetch = new Mp4ReadAhead(size, info.duration / info.timescale);
       for (const init of file.initializeSegmentation()) {
         const track = tracks.get(init.id);
         if (!track) throw Error('Missing track');
@@ -261,6 +294,7 @@ export function attachProgressive(
     if (dead || !metadata) return;
     const target = media.currentTime;
     if (!Number.isFinite(target)) return;
+    prefetch?.seek(Date.now());
     // Ranges can stay visible until an asynchronous remove completes.
     if (pendingSeek === undefined && isBuffered(target)) {
       for (const track of tracks.values()) push(track);
@@ -347,6 +381,7 @@ export function attachProgressive(
         return;
       }
     }
+    const forward = prefetch?.seconds(Date.now()) ?? FORWARD_SECONDS;
     for (const t of tracks.values()) {
       const b = t.buffer.buffered;
       if (!t.buffer.updating && b.length && media.currentTime - b.start(0) > TRIM_AFTER_SECONDS) {
@@ -354,7 +389,7 @@ export function attachProgressive(
         schedule(250);
         return;
       }
-      if (t.queue.length > 1 || ahead(t, media.currentTime) > FORWARD_SECONDS) {
+      if (t.queue.length > 1 || ahead(t, media.currentTime) > forward) {
         schedule(300);
         return;
       }

@@ -671,6 +671,35 @@ test('live controls never present the on-demand scrubber or a zero duration', as
   assert.doesNotMatch(texts, /\/ 0:00|预览进度/);
 });
 
+test('only closely spaced MP4 seeks temporarily reduce high-rate read-ahead', () => {
+  const { Mp4ReadAhead } = require('../src/media/progressive');
+  const mib = 1024 * 1024;
+  function repeated(bytes, duration) {
+    const policy = new Mp4ReadAhead(bytes, duration);
+    assert.equal(policy.seconds(0), 10);
+    policy.seek(0);
+    assert.equal(policy.seconds(2000), 10, 'leave a single seek alone');
+    policy.seek(5000);
+    return policy.seconds(8000);
+  }
+  assert.equal(repeated(36 * mib, 56), 10);
+  assert.equal(repeated(70 * mib, 56), 8);
+  assert.equal(repeated(94 * mib, 56), 6);
+  assert.equal(repeated(210 * mib, 56), 6);
+  for (const bad of [NaN, Infinity, 0, -1]) {
+    assert.equal(repeated(bad, 56), 10);
+    assert.equal(repeated(94 * mib, bad), 10);
+  }
+  const policy = new Mp4ReadAhead(94 * mib, 56);
+  policy.seek(1000);
+  policy.seek(13000);
+  assert.equal(policy.seconds(13000), 10);
+  policy.seek(14200);
+  assert.equal(policy.seconds(15000), 6);
+  assert.equal(policy.seconds(14000), 10, 'a clock reset favors extra buffering');
+  assert.equal(policy.seconds(24200), 10, 'restore the full window during steady playback');
+});
+
 test('a progressive cast seeks to the newest target during an in-flight range, even behind the buffer', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { mocks } = require('./tv.cjs');
