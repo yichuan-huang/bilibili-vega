@@ -140,6 +140,22 @@ test('paced 4K ranges pause once at 48 percent and isolate repeated trials', () 
   assert.equal(plan('/p31/flash.mp4', 'GET', 0).status, 404);
 });
 
+test('the audio timing clip has its own URL and never consumes a segment fault', () => {
+  const { createPlan } = require('./simulator-media.cjs');
+  const { commands } = require('./simulator-cast.cjs');
+  const plan = createPlan();
+  for (const method of ['HEAD', 'GET']) {
+    assert.deepEqual(plan('/timing.mp4', method, 0), { file: 'timing.mp4', delay: 0 });
+  }
+  assert.deepEqual(commands(['play', '/timing.mp4', 'pause']), [
+    ['SetAVTransportURI', '/timing.mp4'],
+    ['Play'],
+    ['Pause'],
+  ]);
+  assert.throws(() => commands(['play', '/once1/timing.mp4']));
+  assert.equal(plan('/once1/chunk4.m4s', 'GET', 0).status, 503);
+});
+
 test('fixture reads only the requested byte range and rejects malformed offsets', () => {
   const { byteRange } = require('./simulator-media.cjs');
   assert.deepEqual(byteRange(undefined, 25), { status: 200, start: 0, end: 24 });

@@ -57,7 +57,7 @@ The following optional host tools use Node, FFmpeg with libx264 and drawtext, an
 node tools/simulator-media.cjs
 ```
 
-It creates three 56-second H.264/AAC clips, plus a two-second fMP4 HLS playlist from the 1080p60 clip. The source frame number is printed on the picture. A flash and a tone coincide every two seconds. The command prints the host port after generation. Stop with Ctrl+C to delete the temporary media.
+It creates three 56-second H.264/AAC clips, a separate audio timing control and a two-second fMP4 HLS playlist from the 1080p60 clip. The source frame number is printed on the picture. A flash and a tone coincide every two seconds. The command prints the host port after generation. Stop with Ctrl+C to delete the temporary media.
 
 Set `VDA` to the SDK's adapter executable, `VEGA_EMULATOR` to the dedicated emulator entry and `MEDIA_PORT` to the printed port. The sender accepts only emulator targets, synthetic media paths and bounded seek and wait times. It sends commands from the guest to the foreground app and prints only state, position and duration. Run the following from the project root in a second shell. The cleanup trap removes only the mapping created by this run. If the port is in use, leave the existing mapping in place.
 
@@ -113,10 +113,32 @@ cast_fixture play /p81/large.mp4 wait 51 status stop wait 5 status
 
 For the full check, read status and playback flags in a second terminal once per second. Record clock stalls and delayed startup separately. Sample pairs of pictures at seconds 5–6, 32–33 and 47–48. Where window-scoped audio capture is available, measure tone spacing from seconds 18 through 38. A typical gap on the source is two seconds. Stop after 51 seconds, check the idle state after five seconds and compare versions with the same warm-up.
 
+For a combined interruption, use a fresh fault suffix. Start the same source, jump at four and eight seconds, then sample through second 41. The command below approximates the timing because each sender request also takes time.
+
+```sh
+cast_fixture play /p82/large.mp4 wait 4 seek 2 wait 4 seek 12 wait 33 status stop wait 5 status
+```
+
+Check tone intervals from seconds 10 to 36. Record stalls and time to recovery even when the final status is PLAYING. Compare a control with ten seconds of prefetch under the same network conditions. A jump can discard data downloaded before the interruption.
+
 ### Low-frequency video comparison
 
 Use a fresh guest for each build and run. Wait on the first Popular card with the receiver active. Sample the main app at 0, 5, …, 55 seconds. Then play `small.mp4`, `flash.mp4`, `large.mp4` and `tv.m3u8` in that order. Start one every 56 seconds. Inspect the transport, media flags, process continuity, PSS, USS and guest pressure 5, 10, …, 45 seconds after each start. Send Stop at 47 seconds and check again 1.3 and 4 seconds after its acknowledgment. Finish with twelve more idle samples at five-second intervals.
 
 For each file, compare two pictures about 1.4 seconds apart near the five- and forty-second checks. Use only the simulator window for a nine-second audio observation after the ten-second check. Count buffers above the silence threshold locally and discard their contents. Keep pictures and sound out of the test record. Record whether the clock moved at each check and whether the Stop response stayed empty. Compare at least two runs per build and report small samples as such.
 
+For the order control use another fresh profile with the same timing. Play `tv.m3u8` three times, then alternate `large.mp4` and `tv.m3u8` twice. Compare the first three HLS sessions separately from HLS after a 4K source. Measure another idle minute after the last Stop. Native buffer reuse can change the measurement after a switch.
+
 Rapid repeated simulator screenshots can increase guest shared memory by hundreds of MiB. In that case, stop intensive captures and check the available memory and full pressure counter. A simultaneous fall in application PSS may reflect system reclamation. Repeat the comparison without the pressure spike before drawing a performance conclusion.
+
+### Audio timing control
+
+The generated `timing.mp4` keeps the 60 fps video bitstream from `flash.mp4` and adds a quiet 220 Hz tone between the two-second markers. Keep the original files for the memory comparison. To listen for continued sound after Pause, use the same test-only sender and port mapping. This shorter manual sequence uses whole seconds.
+
+```sh
+cast_fixture play /timing.mp4 wait 6 pause wait 2 status resume wait 6 status stop wait 2 status
+```
+
+For quantitative measurements, check that both video stream hashes agree and both tracks start at zero. Use a simulator-window-only audio meter. Keep the system volume unchanged. Record onset and final sample timestamps on the monotonic clock, discard audio buffers and use presentation times instead of callback arrival times. Account for any scaling in the captured signal.
+
+Start the clip, pause 6.4 s after the Play acknowledgment, wait two seconds and resume. Repeat for four pauses. End the fifth interval with Stop. Check the paused frame number, advancing frame numbers while playing and the final transport state. For each interval, estimate the video origin from the median screenshot request midpoint minus the visible frame number divided by 60. Compare it with the nearest two-second markers. Report capture latency, audio timing relative to the sender acknowledgments and playback recovery. Neither the app's exact native pause time nor a physical panel or speaker response is available here.

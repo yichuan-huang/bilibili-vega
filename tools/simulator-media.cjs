@@ -10,6 +10,7 @@ function createPlan() {
   const starts = new Map();
   return (url, method, now) => {
     if (method !== 'GET' && method !== 'HEAD') return { status: 405 };
+    if (url === '/timing.mp4') return { file: 'timing.mp4', delay: 0 };
     const paced = /^\/p([038])\d{1,2}\/large\.mp4$/.exec(url);
     if (paced) {
       const file = 'large.mp4';
@@ -161,6 +162,31 @@ function generate(directory) {
     '-hls_segment_filename',
     'chunk%d.m4s',
     'tv.m3u8',
+  );
+  // Preserve the exact numbered pictures. A quiet tone between the louder
+  // markers makes it possible to measure the sound tail on any Pause.
+  ffmpeg(
+    '-i',
+    'flash.mp4',
+    '-f',
+    'lavfi',
+    '-i',
+    "aevalsrc='if(lt(mod(t,2),0.13),0.03*sin(2*PI*880*t),0.003*sin(2*PI*220*t))':s=48000:d=56",
+    '-map',
+    '0:v:0',
+    '-map',
+    '1:a:0',
+    '-c:v',
+    'copy',
+    '-c:a',
+    'aac',
+    '-ac',
+    '2',
+    '-b:a',
+    '128k',
+    '-movflags',
+    '+faststart',
+    'timing.mp4',
   );
 }
 

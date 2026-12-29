@@ -12,7 +12,7 @@ function commands(args) {
     if (command === 'play') {
       const src = args[++i];
       const { file } = plan(src, 'HEAD', 0);
-      if (!['small.mp4', 'flash.mp4', 'large.mp4', 'tv.m3u8'].includes(file))
+      if (!['small.mp4', 'flash.mp4', 'large.mp4', 'timing.mp4', 'tv.m3u8'].includes(file))
         throw Error('Expected a fixture');
       steps.push(['SetAVTransportURI', src], ['Play']);
     } else if (command === 'seek' || command === 'wait') {
