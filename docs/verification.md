@@ -981,3 +981,62 @@ After the respective 36 exits above, alternated three pairs of 4K30 MP4 and 1080
 | 53 | 242.58 | 202.45 | 209.93 / 247.10 | 181.20 | 308.5 |
 
 All 18 visits kept the process. The first observation with zero flags took at most 1.53 s. All returns had zero position and duration, no media and first-card focus. Median PSS on 52 was lower by 4.81 MiB than on 50. The 4K readings within 53 varied by 30.21 MiB. Every last background reading exceeded the published 150 MB budget. A single mixed session per build cannot establish a repeatable reduction. Excluded the graphics module and its generated files. Use clean guests and controlled playback order for the main comparison.
+
+### Exit time on the JavaScript thread
+
+Instrumented private AArch64 copies of build 53 with numeric event times. VPT, strict type checks with the pinned vendor findings and all 14 package entries passed. Tested the same 720p fixture and Back procedure for two rounds each. No diagnostic markers ship in the app.
+
+| Pilot | Measurement | SHA-256 |
+| --- | --- | --- |
+| 54 | Layout, card and release timestamps | `b1a2439563913a346e7e8f241f02649dbecd57ca10eb04b4812ca98e9d7a6726` |
+| 56 | Timing around pause, source reset and native completion | `119d326283a0ca0c101c9c81acad9f5acb51241c0ed63a74a8f55c08c98fb324` |
+| 57 | Delegate final MP4 source release to asynchronous native shutdown | `0994e69adb4890940edd392d998465fadba07a417f2403e3252ece30ba9e14dc` |
+
+On pilot 54, invoking the player release took 105–163 ms across twelve cast exits and less than one clock tick on four public VOD exits. All sixteen final positions were correct. Pilot 56 isolated the stall to the synchronous MP4 source reset. Pause took at most 1 ms.
+
+| Median / high ms, 12 exits each | 56 | 57 |
+| --- | ---: | ---: |
+| JavaScript call to release | 134.5 / 205 | 1 / 5 |
+| App Back handler to first animation callback after layout | 143.5 / 222 | 10.5 / 15 |
+| App Back handler to end of native release | 145 / 225 | 144 / 205 |
+| Host dispatch to first observed card in Appium | 529 / 571 | 528.5 / 546 |
+
+The JS thread became available earlier while native release continued for about the same total time. The animation callback measures JS scheduling. Neither that callback nor the first readable tree measures pixels reaching the display. Both pilots passed all twelve focus checks with no playback flags at two seconds.
+
+On 57, alternated 4K and 720p pairs. Sent Home immediately after the Back command or the sender Stop response. All eight visits kept the process and cleared all three flags. Every return showed the first card, empty transport, zero times and zero flags. Median launch to card was 311 ms. Maximum last background PSS was 252.70 MiB. The lifecycle history and SDK export had no matching incident.
+
+Two regression tests failed before `409e16c`. The checked-in change distinguishes retiring a player from freeing its adapter for reuse. Both paths drain the two tracks, cancel pending work and revoke the URL. Direct Home still requests synchronous release. The ordinary fallback path still resets the media element. The next native player waits for asynchronous release on exit. The host strict gate and 13 + 70 + 19 tests passed with no skips. Repeat rapid Stop, Home, long casts and decoder renewal in the release.
+
+### Returning free memory after Home
+
+Instrumented private AArch64 builds from `5e5f176` using the same extra native module for both arms. Recorded allocator totals and aggregate fields from the app's own memory mappings. No raw mappings, identifiers or content in the results. Some in-process timestamps were missing from the log around suspension. Use the external system observations below for matched comparisons. SDK 2.0.15159, strict project gate and 14-entry VPT checks passed for each.
+
+| Pilot | Additional behavior | SHA-256 |
+| --- | --- | --- |
+| 55 | Observations only | `642c8b45bbb6177c5c2f17217d502faac461db01e4f4e3e6cf68bececbd4e01c` |
+| 58 | Request `malloc_trim(0)` after native release on Home | `961a2fe73c92a7a47a3eacabc2f344f25ec0aa7fe70832e611793cb3fdf78e4f` |
+| 59 | Alternate the request and a control in one process | `a921a6b800f18995ea4ff962774258fe213d301c786829761f4994f11f449218` |
+
+With 55, five complete sets of in-app samples showed 77.56–164.60 MiB of free arena space immediately after the synchronous release. This includes blocks that have no resident pages or cannot be returned as whole pages. The earlier [pilot 18](#memory-reclamation-experiment) on short VOD visits had shown little benefit. Tested a higher rate workload from an empty guest before measuring short episodes again.
+
+| Scenario, last background PSS median / high, MiB | 55 | 58 |
+| --- | ---: | ---: |
+| Three 4K30 MP4 and three 1080p60 HLS visits | 190.08 / 224.84 | 164.03 / 188.40 |
+| Five subsequent episode visits | 180.9 / 185.1 | 184.9 / 187.7 |
+
+For MP4 alone the median changed from 207.56 to 166.77 MiB. For HLS it changed from 183.77 to 161.29 MiB. All twelve casts advanced before Home and returned to a clean transport. All ten VOD visits prompted. Confirming eight times resumed on the correct episode with motion. Both cancellations worked. All 22 visits retained the process and cleared media flags. No matching SDK or guest lifecycle incident. The last background PSS for episodes increased by 4.0 MiB at the median. Keep these figures separate from the high bitrate casts.
+
+In pilot 59, used the first and fourth pairs of Home visits as controls. The two middle pairs called the allocator after native release. Compared the sum of per-mapping PSS immediately before and after each call. The process was unchanged, and the same snapshot procedure ran for every control. Each number below is a decrease in MiB. These instantaneous in-process deltas have a different time reference from the last external reading.
+
+| Scenario | With hint | Without hint | Time in call |
+| --- | --- | --- | --- |
+| 4K MP4 | 32.70, 29.89 | 0.00, 0.00 | 1 ms each |
+| 1080p60 HLS | 13.34, 14.23 | 0.00, 0.00 | 1 ms each |
+| Subsequent VOD | 2.60, 2.07 | 0.00, 0.00, 0.00 | 0–1 ms |
+
+All eight cast and five VOD visits kept the process and cleared media flags. All four VOD confirmations showed motion. The last visit canceled to the previous card. The larger changes in the generated media cases support the hint for this workload. They do not establish compliance with the background budget.
+
+On the same process, returned to the grid after two sets of four plays. Requested the hint 4.7 seconds after the library mounted. All eight external samples showed zero flags and the expected card after each exit. In-app PSS fell by 31.51 and 36.73 MiB for 4K, 31.98 and 31.35 for HLS, 11.49 and 8.69 for the public episode, and 9.78 and 6.32 for 720p. The call took 1–3 ms. External PSS near 4.7 and 5.7 s corroborated each change, with the later value unchanged near 8.5 s. The final part of the last pair overlapped the beginning of the ARMv7 Docker build. No matching lifecycle or SDK incident on this guest.
+
+- `8570f46` adds a minimal allocator hint after background release and on memory warnings. The generated bindings come from the checked-in TypeScript contract. The package must register both TurboModules. An initial negative check against the real build 53 archive found an unrelated library without the module list. `46949a8` scopes the lookup to the application library. Repeating the check rejected that old archive with `Missing BiliMemory`.
+- `7f7367e` schedules one hint after five seconds away from the player. The offline test verifies no call at initial launch, no call during rapid replay, one call after exit and cancellation on Home or unmount. All three Home and warning tests and the delayed exit test first failed on the earlier implementation. The host strict gate and 13 + 72 + 19 tests passed with zero skips. Next compare packaged and streamed copies of the same media, then test the release packages without instrumentation.
