@@ -2,6 +2,10 @@
 
 Read the current Git status and this log before resuming work. Each checkpoint is a local commit. Run the same tests before changing the next module. Record failures and skipped checks separately from passes.
 
+## Current results
+
+The end of this log contains the latest simulator evidence. Earlier sections preserve the original behavior, failed trials and their next steps in chronological order. Use the [simulator guide](simulator.md) to repeat the checks. Physical Fire TV testing is deferred. The project keeps TypeScript and C++ pending device measurements.
+
 ## A · JavaScript 0.8.7
 
 - 2026-12-28, Apple Silicon macOS. Empty workspace, upstream `425a121da69a6955fbab64af98539f4f77e86770`, MIT. Original lock SHA-256 `37d515c6c7b279eede4b2cac1c28a58ddde4a6c1fb8db0ab7b24ccf68ff5187e`. Original identity `com.iori.bilibilitv`. The unmodified commit is the reference for A.
@@ -157,3 +161,501 @@ Measured flash and tone onsets using a window-scoped ScreenCaptureKit probe. The
 - Confirmed the AArch64 digest again using `shasum -a 256 -c` in `dist/`. Removed the test-only VDA reverse rule, temporary Appium session, automation flag, loopback servers, screenshots and generated test media. Verified the virtual device was stopped. The existing installation and hardware were untouched. No product code or package changes during this pass.
 - First address cold relaunch after Home. Persist a minimal account-scoped resume intent and verify it on a new process while keeping confirmation for VOD. Investigate native media memory during background release separately. Then test a live upgrade that verifies availability before replacing a playing stream, and back off when the requested tier remains unavailable. Reproduce the key release at the newly focused card menu and the immediate same-file cast replay with platform-level tests. Recheck category and search response handling.
 - Physical Fire TV deferred at the user's request. Full-device memory, actual panel fps and A/V sync, physical remote latency, private account flows, real service writes, paid tiers, dual-track subtitles and high-bitrate live recovery remain unverified. Retain TypeScript and C++ pending device evidence. No Rust experiment.
+
+## Playback fixes and control runs · 2026-12-29
+
+Started at `0c2718a`. `8e0a0d9` records the original simulator findings above. Used dedicated guest Vega Virtual Devices on the same Apple Silicon host with SDK 2.0.15159. No hardware connections, replacement installs, real sign-in or social writes.
+
+| Revision | Change | Regression exercised |
+| --- | --- | --- |
+| `5b86f8c` | Save one scoped viewing intent before teardown | Process recreation, active and paused live, VOD confirmation, deep link priority and exclusion of cast URLs |
+| `92f0573` | Resolve a preferred live tier before replacing media | Declined, failed, delayed and successful probes, offline cleanup and bounded startup |
+| `352ed61` | Delay card menu focus until OK release | Both callback orders and immediate next tap |
+| `ca9064a` | Clear DLNA ownership, deduplication and position at Stop | Same-file replay, owner isolation and non-cast playback |
+| `238a41b` | Page the public area directory and use typed search | Groups, children, room listings, direct links, grouped results and service restrictions |
+| `fe2bcae` | Bound slow cast segment requests and cancel stale adaptive loads | Disposed attach, single destruction and independent live timeout |
+| `d378dcc` | Separate declared rates and sampled decoder drops | Invalid data, counter resets and elapsed-only live controls |
+| `950e953`, `334cf17` | Version 1.0.1 build 10 and simulator observer | Host sample privacy, missing values and clock jitter |
+
+Each fix was exercised with failing tests before implementation. Ran `npm run typecheck`, `npm test`, `npm run test:client`, `npm run test:soak` and `sh docker/check.sh`. The check container passed 13 + 36 + 8 tests, no skips. No new project type errors. The 44 known dependency diagnostics remain. The observer recorded three anonymous samples over ten seconds from the running build 9. [Simulator guide](simulator.md) covers the procedure.
+
+Built an intermediate AArch64 Release from a fresh `git archive 334cf17` using `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh`. VPT and 14 package entries passed. SHA-256 `9c30dadcb76ce41c37845281622c69d610d68695d812f4d78fec20ae9ad8b99e`. The SDK compatibility table still omits the RN-83 suffix for AsyncStorage and W3C Media. This intermediate package is for simulator comparison only.
+
+The public area directory returned twelve groups. The earlier web room list returned service code `-352`. The app's public area and room directory paths returned six groups, six children and six rooms on the respective first pages. The updated keyword paths returned six CS2 rooms and one series for a known title in independent guest checks. Some earlier guest requests returned HTTP 412. These observations do not establish continuing service availability. Error handling does not retry restricted requests automatically.
+
+### Paired guest procedure
+
+The two build 9 controls used different fresh data directories. Each opened the same public 5:05 episode once as a guest via its episode link, with 852 × 480 DASH and overlays off. Returned to its Continue Watching card, started a five-second main-container sampler, warmed for 71 seconds, then sent OK and Back 20 times at twelve-second intervals. Verified the focus and session flags 1.2 and 4 seconds after Back. No screen captures or identifiers are retained in the repository.
+
+An opening counts when all three playback flags appear and the central picture differs from the catalog, followed by another picture change about two seconds later. The timer starts before dispatch, waits 1.35 seconds before the first check, then polls with screenshots and roughly 280 ms between unsuccessful checks. This includes startup, IPC, the capture delay and polling granularity. It is an upper observation of picture availability, with potential stale-frame bias. Use matched procedures for comparison. The five-second sample peaks can miss brief allocations.
+
+For each run, use the last twelve warm readings, the 240-second open/exit window starting with the first OK, then the first 300 idle seconds. The residual is the last idle minute's median minus the warm minute's median. The run-level key and memory counts below refer to separate samplers. The same app process persisted through both phases within each control. Swap PSS, ION and DRM were zero. RSS was unavailable. PSS includes shared pages in proportion to their use. A full device measurement requires separate hardware evidence.
+
+Build 9 also reproduced both failed fast replays per run and stale Stop position in the synthetic cast checks. Additional offline tests found two issues after the initial fixes. `5b82148` retains the latest outstanding local MP4 seek across buffer updates and cancels superseded ranges. `d877198` prevents a cached card from forcing a stale start time. The original fixture saved 70 seconds and reopened at 12. This change can advance the content position in later cycles even with the same episode and remote sequence.
+
+### Discontinuities and live startup
+
+Ran additional AArch64 builds using the same clean archive procedure. All passed VPT checks for 14 entries and the host SHA-256 check. These are intermediate builds. Build 13 was validated as a package only. The next simulator pass includes the change to native media reads.
+
+| Build | Source | SHA-256 |
+| --- | --- | --- |
+| 11 | `e5ca60d` | `f7b7904678de0d762858fc6ed93b1b4c3fe76664af2f6bc42f4ef76a919d764d` |
+| 12 | `02554b1` | `afa3a487fef2944341d5eb051049f6256b842d7bb6442a4b063966fb19d8922e` |
+| 13 | `c07b583` | `dc74dd746d823f1b33bd57908fe8bb08690f3b21b2265bb240ab7ee2563d6df1` |
+
+- Build 9 returned to 0:06 after leaving the public episode at 0:50. Build 11 returned to 1:00 after leaving at 0:58. On five active and one paused Home trials, the system stopped the app in five cases and retained it in one. All six returned to confirmation without active playback. The clock after confirming and observing two frames was three to four seconds beyond the last check before Home. Held OK opened the card menu on release without starting playback in all four cases.
+- On a 56-second 1080p60 local H.264/AAC source, issued these seven groups of target seconds by DLNA after four seconds of playback. The groups were 38, 4, (45, 22, 6), (39, 12, 46), 8, 28 and 6. Build 11 acknowledged every group and reported PLAYING. No group advanced by one second within eight seconds. All seven picture pairs were identical. The app still reported one session flag.
+- Inspected decode timestamps in a local MP4Box replay. After jumping to 38 s, the first video fragment contained timestamps from 20.80 through 36.78 s. With the incomplete fragment discarded, it contained 36.00 through 36.78 s. Build 12 (`1846dbc`) resumed motion in 7/7 groups at 1080p60 and 7/7 groups at 2160p30. Time from final command acknowledgment to the first clock at least one second ahead was 2.768 s median and 2.790 s maximum at 1080p60, then 3.566 and 3.737 s at 2160p30. Each check includes SOAP round trips and polling. Sampled PSS peaks at the final picture checks were 217.3 and 293.2 MiB.
+- In an offline 2160p30 replay of the eleven targets four times, MP4Box retained partially consumed byte ranges. Resetting the sample release cursor on a backwards jump and starting interleaved tracks at the same random access point reduced the range buffers at observation 40 from 30.5 to 6.8 MiB (`8bc3565`). This measures parser buffers in isolation. It excludes native decoders and JS heap capacity.
+- Five consecutive recommended rooms on build 12 gave pictures within 2.04–3.43 s. Back restored each card. All three flags cleared by 1.26 s. A sixth room offered two original-quality routes and stayed dark until the retry budget expired after roughly two minutes. `0b49b2d` shares a 35-second deadline across initial attempts, tries the other HLS format when available and stops on an explicit service restriction. A manual retry starts a new window.
+
+### Live interruptions and the measurement workload
+
+During two build 12 visits to a room delivering tier 250, the app stopped responding. In one visit the clock advanced while many pictures repeated. Seven runs of nearly unchanged central pictures spanned over a second each in a 35-second burst. Only 155 of 680 quarter-second polls saw all three flags in the longer observation. The guest ended the process after roughly 147 seconds of that observation. In another visit the link to the UI stalled, the measured PSS fell from about 169 to 95 MiB, and the app disappeared. A separate 70-second check had all three flags in 280 of 280 samples.
+
+Both SDK incident records identified a JSReactThread AppNotResponding event. Neither classified it as a memory kill. The first partial stack included native media calls. The second included UI work. Guest full memory pressure over ten seconds was 0 and 39.46 percent respectively. The records cannot distinguish an application hang, an SDK problem and effects of the observation workload. No raw reports are included.
+
+A third visit on the same guest continued for about ten minutes. A one-second sampler observed the following consecutive periods, all with three playback flags.
+
+| Build 12 observation | Samples | Median PSS | P95 PSS | Peak PSS | Median USS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Player only | 214 | 173.6 | 178.4 | 178.8 | 151.4 |
+| Quality menu, no captures | 216 | 180.0 | 182.2 | 182.8 | 157.8 |
+| Menu and 37 pairs of captures | 191 | 185.5 | 186.3 | 186.5 | 163.5 |
+
+All memory values here and below are MiB. The clock went from 441 to 621 seconds. Central pixels changed in 35 of 37 pairs. While collecting those 74 full-HD captures, guest shared memory increased from 721 to 1,307 MiB and available memory decreased from 2,244 to 1,638 MiB. Ten more library captures added another 79 MiB of shared memory with app PSS unchanged at 184.6 MiB. Ending the UI session and terminating the app left over a GiB of shared memory in the guest. No full memory pressure time accrued in that third visit. Treat frequent captures as a separate source of system load. Use fresh instances and space out picture checks on longer runs.
+
+`fd4b6d8` counts short waits in a rolling window even when the playhead jumps. `698e0fe` increases the HLS live edge margin during recovery. `bb46f30` reads the latest media event for the live menu clock and avoids rendering a hidden clock or querying native media during render. Build 14 from `86e6e68` passed the AArch64 archive procedure and 14 VPT entry checks. SHA-256 `ecd97f1de8a2358e6c1a9e24766ac55441e9005d7fb26717e002601d648d9d73`.
+
+On a fresh build 14 guest, chose original quality (10000) in the same room. The service still returned 250. After several short stalls the player changed from the first to the second line. Flags dropped to zero around 16.8 seconds and returned to three around 18.1 seconds. All 907 subsequent quarter-second samples had at least one flag and 815 had all three. The last observed clock was 229 seconds at 245 seconds elapsed. No further reset or change to the preferred tier occurred. This does not verify an actual upgrade to 10000. Across the entire observation, 48 of 50 picture pairs changed by at least 0.03 mean grayscale units. In a separate 35-second burst 4 of 78 pairs changed by less than 0.03, compared with 66 of 89 in the affected build 12 burst. Content and network varied. This observation supports successful recovery in this instance and still shows short interruptions. Restoring Auto showed a single selection, which survived a manual line change.
+
+### Background media resource ownership
+
+On build 14, five Home transitions in the same room all gave the expected return UI. One began with no active flags during recovery. Both that transition and a 60-second absence during active playback reused the same app process. The longer absence cleared the three flags by 0.64 seconds. PSS settled at 132.8 MiB and all flags returned 1.25 seconds after launch. The shorter absence during recovery retained 173.0 MiB after 5.6 seconds. Two paused trials prompted before playing and allowed either OK or Back. An active trial with a new process restored the three flags in 1.80 seconds.
+
+All three cold returns had a corresponding SDK report with `ReclaimMediaResource` and `onBackground:media-playback`. The system stopped those processes at the transition. Generic low-memory log messages did not identify the cause. Vega can suspend the JavaScript thread while an async cleanup is waiting. [Amazon's ACR guide](https://developer.amazon.com/docs/vega/2.0/acr-summary-report)
+
+In the old cleanup, the native release followed an awaited initialization and an awaited adapter teardown. A regression test confirmed the player was still active when the background callback returned. `f5f4bcd` uses the installed W3C Media SDK's synchronous release with a one-second timeout before saving the return record. The latest time, pause state and completion flag come from events. Normal exit still uses asynchronous release. Added coverage for pending native initialization, interrupted source changes, duplicate background events and returning to the confirmation prompt.
+
+For repeated playback, `a03130b` defers unused subtitle and chapter requests. `c88f9b9` keeps a single bounded directory of public episode fields for quick repeats. A read-only check on the test episode returned 54 entries in a 69,717-byte season response. The cache excludes user progress and playable addresses. It accepts up to 128 entries with bounded strings, checks account scope and age on use and clears on Home and memory warning. Tests cover the saved subtitle and mask paths, first control use, expiration, cancellation, size limits, user change and listener cleanup.
+
+Build 15, AArch64 `e8a1c69`, passed VPT and the 14-entry check. SHA-256 `6dd1286c2fcc3e4e9c0fbc4c7a4a437430bb5e8424afcc3680ae4ef777e94a04`. The guest had no matching SDK incident files after the following trials. The lifecycle history had no application entries. The probe that counts reason headers, `tools/simulator-incidents.cjs`, also reproduced the two build 12 and three build 14 events locally.
+
+- Preview cancellation kept the first episode playing. A committed forward seek reached 0:50 and reopening the same card reached 0:52. Eight Home transitions prompted for VOD, with two cancellations and six confirmations. On each confirmation the next observed time advanced by two to five seconds. The process survived until explicitly terminated for one cold return. All seven other returns used the original process. The first pause-to-Home trial still took 1.83 seconds before the probe observed no flags.
+- The prior tier-250 room was offline. Both direct entry and manual retry showed the offline message with no media flags. Back restored the selected card. In another room, all four active returns were automatic and both paused returns prompted. Warm active returns showed three flags after 2.37 to 2.69 seconds. The deliberately cold one took 4.07 seconds. The last background PSS before the deliberate termination was 178.0 MiB.
+- Across these 14 transitions, the release path reported ten incomplete synchronous releases. Seven had the explicit timed-out status in the more detailed counter. The two later live cleanup warnings were separate. These counts exposed a remaining issue that a successful return and an empty incident export would have missed.
+- Inspected the installed Vega W3C Media implementation of `load`, `removeAttribute` and `deinitializeSync`. `51879ec` clears the surface, pauses and detaches the media source before releasing the native handle. The SDK also registers new MediaSource objects in a global map. Only its blob URL setter consumes the entry. `d4bba04` uses this path for local MP4, detaches buffers and revokes the URL on teardown. An offline test models the registry and checks cancellation and duplicate release.
+
+### Detach and startup checks
+
+Build 16, AArch64 `3f7850a`, passed VPT and 14 entry checks. SHA-256 `0221a967a0353dca2dd2e05918387e0752d0261a43101af23b0c496602417dcf`. Used the same eight-visit episode sequence and six live Home transitions on a fresh guest. No matching lifecycle incidents or native release warnings were observed. Two of the 14 returns followed explicit background termination of the test process. The others kept the process. Every VOD return waited for confirmation. Five confirmed returns had measurable pre-Home clocks and advanced by three to five seconds. A sixth had no pre-Home clock reading. Two picture pairs were unchanged during this check. Warm active live returns showed three flags after 2.42, 2.41 and 2.39 seconds with motion. The cold active return took 7.10 seconds. Both paused returns prompted. Sampled time to clear all flags across the sequence was still as high as 1.86 seconds.
+
+A public title matching the slow-room observation offered only TS HLS at original quality (10000) on two lines. Both playlist reads from the host timed out at 8.8 seconds. Dispatch to the first observed retry button took 35.62 seconds initially and 35.61 seconds on manual retry, including input and UI polling. No active media flags remained. Back restored the first card. These visits left six asynchronous cleanup warnings. `8fbbc16` sets live playlist attempts to a four-second connection timeout and a five-second overall timeout per attempt, with up to two attempts. `dca855a` distinguishes an adapter timeout from a rejected cleanup or a native release problem without recording error contents.
+
+After the explicit cold returns, played the 56-second synthetic 1080p60 local MP4 12 times on each build using the same source. Each cycle sent SetAVTransportURI and Play, checked status from 2.85 seconds after dispatch, sent Stop and waited 1.3 seconds before reading status again. Each cycle lasted about 5.4 seconds including control traffic. Each build returned PLAYING with a positive position and three flags 12/12, then NO_MEDIA_PRESENT with zero time, duration and flags 12/12. Initial PSS differed by 10.3 MiB.
+
+| Build | Before casting | Play median | Play peak | After Stop median | Five seconds after the sequence |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 15 | 146.5 | 175.8 | 184.5 | 174.1 | 178.0 |
+| 16 | 136.2 | 175.7 | 179.9 | 166.3 | 166.2 |
+
+The final increase relative to the initial reading was 31.5 versus 30.0 MiB. This short run does not establish a material PSS saving by itself. Both builds released transport state. The registry test verifies the source ownership change independently.
+
+### Memory reclamation experiment
+
+After the build 14 paired run, sent an SDK memory warning with `vlcm trim-app --pid <test-pid> --resource memory --level warn --action trim` on the idle library in the simulator. PSS dropped from 191.4 to 183.8 MiB by the first observation at 0.4 seconds and remained near that value for 15 seconds. This tests the combined system response. It does not identify how much a particular application allocator could release.
+
+Tested a C++ call to `malloc_trim(0)` on Home in a private copy of build 16. Both experimental packages were AArch64. Pilot 17 (`8842dea67f14cffbfaafe84707459ccd2d2d2ae7430923ee55bc7ce4dd3d6d95`) installed but aborted on launch because the extra TurboModule was missing from the application library list. The pilot's package check had checked Cast only. Added the missing registration and a check for both names in the pilot. Pilot 18 (`9c69c7f8ca392760078839dcf202d19fe64400dc6f11ca5d4d1102e9b4009ed9`) launched and completed the eight VOD transitions, including the deliberately cold return and two cancellations.
+
+For the six confirmed returns in order, the last PSS before relaunch was 154.7, 158.8, 162.2, 165.7, 169.5 and 171.1 MiB for build 16, versus 153.4, 158.6, 163.1, 165.3, 169.2 and 172.5 MiB for pilot 18. Paired differences ranged from −1.3 to +1.4 MiB, with a median of −0.25 MiB. The logged calls that reported releasing pages took zero to one millisecond at the script clock's resolution. The simulator showed no consistent improvement. Excluded the pilot and its generated code from the release. No forced JavaScript collection.
+
+Five non-canceled live returns in pilot 18 had final background PSS of 149.0, 153.8, 158.7, 162.4 and 167.3 MiB, compared with 160.9, 161.5, 160.9, 165.8 and 169.1 MiB on build 16. The two runs used changing recommended content. The initial difference shrank across restarts. Background use still exceeded 160 MiB on later visits. A filtered log also recorded one incomplete cleanup in the VOD trials. Only part of the expected native call sequence appeared in that log. Treat its counts as lower bounds. Neither the guest history nor the SDK export contained a matching incident for pilot 18 at the end of the six live and eight VOD transitions.
+
+## Interim regression · 1.0.1 build 19
+
+Source `c523bc323cc9d8ac03f281e2ebecb4c2cabebc20`. Used a fresh `git archive` on the same Apple Silicon host with Docker, SDK 2.0.15159, React Native 0.83 and Amazon Shaka 4.16.13-r1.2. Ran the ARMv7 and AArch64 builds in order with the commands below. Both passed the strict application check, VPT, ABI, Hermes, package identity, 14 content checks, notices and the SDK digest table. Verified both copied files again on the host with `shasum -a 256 -c`. Unchanged third-party diagnostics and compatibility warnings remain. The TV package was built only.
+
+```sh
+docker compose run --build --rm -T build sh docker/build.sh
+docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh
+```
+
+| Local file in dist/ | SHA-256 |
+| --- | --- |
+| `bilibili-vega-1.0.1-19-armv7.vpkg` | `5c98e6f3eb8118e40d054e58d2856a66d7daa6c2979a128b65dcf87217760f0d` |
+| `bilibili-vega-1.0.1-19-aarch64.vpkg` | `cae847b5d051497946764c99e9628e682b93b6bb7f963a5c7c4de77191fbb770` |
+
+The host and Docker checks with the new host-side cast harness passed `npm run typecheck`, formatting and 13 unit, 51 client and 13 stress and observer tests with zero skips. `tools/simulator-media.cjs` reproduced the same 33 files as the private comparison fixtures with identical SHA-256 values on this macOS host using FFmpeg 8.0. Range requests, HEAD, a 404, a 416, the first 503, a successful retry and the held segment were also checked over loopback. The 16-second hold took 16.01 seconds. The new sender read the empty transport with zero position and duration from the active guest. [Repeat these tests](simulator.md#reproduce-the-cast-checks).
+
+### Same-episode controls
+
+The table uses the paired procedure above. Each separate instance has 12 warm, 48 open/exit and 60 idle samples. PSS and USS are MiB for the main container. Play columns cover all 48 observations during the four-minute cycle, including time outside the player. End is the last idle minute. Timing is milliseconds from OK to observed picture. A static scene, command latency and polling all affect this observation.
+
+| Build and run | PSS warm | Play median | P95 | Peak | End | End − warm | Play USS median | Picture median | P95 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 A | 151.01 | 180.87 | 190.90 | 191.52 | 190.76 | +39.75 | 155.01 | 2675 | 2723 | 2746 |
+| 9 B | 150.43 | 181.93 | 191.16 | 191.66 | 191.64 | +41.20 | 155.95 | 2624.5 | 2993 | 3265 |
+| 14 trial | 150.30 | 178.59 | 189.32 | 191.83 | 191.41 | +41.11 | 152.67 | 2674.5 | 2984 | 3068 |
+| 19 trial | 150.95 | 180.70 | 191.66 | 191.91 | 191.90 | +40.95 | 153.92 | 2300.5 | 2691 | 3303 |
+
+The two controls and both interim runs confirmed motion on 20/20 opens, the original card on 20/20 returns and no remaining flags in any of the 40 post-exit checks per run. The comparator found no missing intervals. Build 19's median picture confirmation improved in this run. Its last-minute increase of 40.95 MiB was within control variation. The final idle minute was flat. This alone cannot rule out a leak over longer sessions.
+
+### Playback after interruption and natural completion
+
+On the first build 19 instance, followed the paired episode run with the same synthetic sources. The 1080p60 clip paused at 0:33 and moved past a seek to 0:38. The 4K30 clip played from 0:05 through 0:45 with picture changes and 18 audio markers in a 36-second sample. The 720p30 and 1080p60 quick replays both reached 0:02, with three session flags. Each explicit Stop cleared position, duration and flags.
+
+- The first GET for the fifth HLS segment returned HTTP 503. The retry arrived 1.27 seconds later. Playback reached 0:19 at 19 seconds. With segment six withheld for a single 16-second window it reached 0:28 at 36 seconds. With every attempt for that segment delayed by 16 seconds, playback reached 0:31 at 38 seconds. Both old controls had stopped at 0:09. Stopping at 13 seconds during a 24-second delay kept position and duration zero through the final check at 32 seconds.
+- Window-scoped audio and guest frame numbers suggested median audio lags of 336, 330 and 351 ms on initial MP4, after a seek and on HLS. These use 12, 3 and 14 markers. The two old controls had 348/349/339 and 347/332/351 ms. The host screen video feed was unavailable, so frame timing used the midpoint of guest screenshot requests. Median capture latencies were 160–163 ms. This is an unresolved end-to-end offset with timing uncertainty. No global playback offset is applied.
+- With rapid screenshots, available guest memory fell from 2,363 to 216 MiB. Shared memory peaked at 2,292 MiB. Full memory pressure rose by 4.27 seconds. The harness paused intensive sampling, then reduced capture frequency after available memory recovered above 2 GiB. The app instance survived. The history and SDK export contained no matching incident. The apparent 4K peak of 230.3 MiB versus 256.3 and 266.1 MiB on earlier controls is confounded by guest reclamation. Recheck in fresh guests with the same sparse observations on both versions.
+
+A separate test caught a remaining problem. Seek to 0:52 of a 0:56 HLS, 720p30 MP4 or 1080p60 MP4 source and let it finish. In all three trials the transport was still PLAYING and all three session flags remained at the last check 25.5 seconds after the seek. The end message was visible on the TV. OK on the HLS clip restarted it. Sending Play for the 720p30 clip left it at 0:56.
+
+Offline tests reproduced an active decoder at completion, a final event overwriting the terminal state, loss of Play when issued immediately after Seek, and loss of the selected speed on decoder replacement. `afaea53` releases the completed session and retains replay controls. `ff0bf95` applies the menu rate once per source. Coverage includes local and sender replay, a paused seek, immediate seek and play, completion across Home, repeat, next and held OK.
+
+## Release regression · 1.0.1 build 20
+
+Built source `aeab4b0df82a7554b97758e7b8d7badf635776f1` from a clean archive on the same host using the two Docker commands above. Both releases passed the strict application gate, VPT, ABI, identity, Hermes and 14 package entry checks. Rechecked the local files with `shasum -a 256 -c` in `dist/`. Used only the AArch64 release on new guest instances. Left the existing simulator installation and physical hardware untouched.
+
+| Local file in dist/ | SHA-256 |
+| --- | --- |
+| `bilibili-vega-1.0.1-20-armv7.vpkg` | `818b0000778307ea2f3b45a9056ec927bd3f003dc3d8e9a66fb45186003d5ba4` |
+| `bilibili-vega-1.0.1-20-aarch64.vpkg` | `09f32597a97c9eefa27942ce257d6efa9f4b35857021b32232367bf65af8a7cc` |
+
+### Seeking, finishing and replay
+
+Used the [seek and completion procedure](simulator.md#seek-and-completion-checks) after the four-file sparse comparison in the first guest for each version. Timed runs probed the clock after the last acknowledgment in a group. These are application and sender observations, including polling time. The old build continued to report PLAYING at the final target with unchanged pictures, even in guests without any increase in the full pressure counter during the preceding comparison.
+
+| Source | Build 9 advanced with motion | Build 20 advanced with motion | Build 20 median to target + 1 s | Slowest | Build 20 PSS high sample |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1080p60 MP4 | 0/7 | 7/7 | 2,771 ms | 2,783 ms | 224.6 MiB |
+| 2160p30 MP4 | 0/7 | 7/7 | 3,574 ms | 3,714 ms | 310.1 MiB |
+
+After a seek to 0:52 on the 56-second clips, all four natural finishes reported STOPPED with no remaining playback flags. The first samples showing both conditions were 4.58, 5.61, 5.53 and 4.57 seconds after the seek. The sender kept the completed position and duration for replay. Pressing OK on HLS and sending Play on 720p both reached 0:04 and 0:07. The post-end 1080p60 seek waited at 0:12, then Play advanced to 0:17 and 0:20. On HLS, Seek to 0:12 immediately followed by Play advanced to 0:16 and 0:19. Explicit Stop restored zero position and duration on all four. Build 19 had kept all three flags active at the last observation after natural completion.
+
+The host-side harness at `be1e89f` ran both command blocks in [the simulator guide](simulator.md#reproduce-the-cast-checks) on build 20. Checked all 37 reported transport states, positions and durations. Both immediate 720p plays reached 0:02. The HLS runs with the first 503, one 16-second outage and repeated 16-second delays reached 0:19, 0:29 and 0:30 respectively. Stop during a pending 24-second response still reported empty at the last check. This covers local transport through the app receiver. It does not test discovery from a separate phone.
+
+The simulator's standalone audio pipeline did not yield an independent tone reference. One sink could not open and another ran without any detected tones. Excluded these from the A/V analysis. The combined media path remains the available comparison.
+
+### Extended 4K seeks
+
+The short jump test missed a native crash. On a fresh build 20 instance, played the same 2160p30 MP4, waited five seconds, then sent the same seven groups in a loop. Waited seven seconds from the last acknowledgment of each group. Recorded main PSS, USS, process continuity and playback flags once per second, plus the clock at three and five seconds. Compared a picture pair in group five of each cycle. Summed requested byte ranges at the loopback server, including requests that might subsequently be canceled. This is an upper bound on delivered bytes.
+
+The first two groups advanced. The process exited during the 45, 22, 6 burst, about half a second after its first command. The receiver then refused the remaining requests, including Stop. The SDK report identified a native SIGSEGV and the crashing thread's first 15 frames were in the Vega W3C Media library. The last main PSS sample before the burst was below 250 MiB. No lifecycle kill reason was recorded. This locates the failure in time without identifying its precise native cause. `1a53957` adds a dedicated counter and a synthetic header test. No incident contents or stack addresses are published.
+
+Two offline tests exposed separate risks. A backward discontinuity could leave distant future ranges in both source buffers, so a later seek could hit an old range with the file reader still far behind. The sender could also produce three native current-time assignments before the previous seek completed. Canceling the network read happened too late to suppress these assignments.
+
+Built isolated AArch64 probes from the archived build 20 sources with the changes below. Each passed the type gate, VPT and 14 entry checks in the same Docker SDK image. Probe 21 discards disjoint future ranges on a backward MP4 seek, waits for both tracks to finish removal and rechecks the newest target. Probe 22 also combines positions from the same sender burst before setting native time. Local remote input stays immediate when the decoder is ready. A busy decoder gets a bounded wait. Releasing it cancels the pending assignment.
+
+| Probe | AArch64 SHA-256 |
+| --- | --- |
+| 21 | `cc1b748c1ee9908ad9bc873b4f1a37328801b7832ce16adb37aece30999f3e53` |
+| 22 | `0812e27070486fab023ad6185085123c762a19d24b3d035c9bdba9cd0e93f8aa` |
+
+Repeated build 20 in a clean guest. This time it survived the first burst. Group 8 stayed at 0:38 with one flag and no new range requests. Groups 15 and 16 stalled at 0:38 and 0:04 in the same way, ending the run after two consecutive failures. Stop still worked. The history and SDK reports contained no app incident. For the following comparison, a pass requires three flags and a PLAYING clock one to seven seconds beyond the final requested time at the five-second check. Each group has six one-second readings. Measurements start after the last seek acknowledgment in each group.
+
+| First 16 groups | Advanced | PSS median | P95 | Peak | USS median | Range requests, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20, repeat | 13/16 | 282.4 | 305.5 | 315.7 | 258.5 | 483.6 |
+| 21, `415ac3d` | 16/16 | 255.6 | 274.6 | 282.0 | 227.3 | 510.7 |
+| 22, `8564aa4` | 16/16 | 255.0 | 276.2 | 278.9 | 228.6 | 453.0 |
+
+| All 35 groups | Advanced | PSS median | P95 | Peak | USS median | First → last cycle median | After Stop | Range requests, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 21 | 35/35 | 275.4 | 303.1 | 307.0 | 247.2 | 238.9 → 298.8 | 227.3 | 1,084.0 |
+| 22 | 35/35 | 279.0 | 307.8 | 311.1 | 252.6 | 241.2 → 301.1 | 251.4 | 881.3 |
+
+The five picture pairs changed on both probes. In each group the clock had advanced by one second at the three-second check and three seconds at the five-second check. No increase in the guest full memory pressure counter and no matching incident in either run. The requested ranges shrank by 18.7% with the 350 ms sender delay. The runs still showed rising PSS. Exit memory was higher on 22, and the failing build 20 did less playback work. A successful attempt cannot exclude another native crash.
+
+### High-rate MP4 prefetch trial
+
+Probe 23 used `8564aa4` plus a file-size and duration estimate for MP4 read-ahead. The high-rate fixture's target fell from ten to six seconds. The lower-rate 720p and 1080p60 inputs kept ten seconds. The AArch64 package passed the same archive, type, VPT and entry checks. SHA-256 `3576b2ad8125d5dbb4aa975679e37b245b836c43cc9171502133bcb00f9d95cc`.
+
+The 35-group jump test passed 35/35 with motion at all five picture checks. Over 210 samples, main PSS median, P95 and peak were 263.9, 283.1 and 286.8 MiB. USS median was 235.8 MiB. Cycle medians still rose from 232.0 to 281.2 MiB. After Stop the last sample was 224.3 MiB with no playback flags. The server received 662.0 MiB of range requests. There was no full pressure increase or app incident. These are independent guest boots. Recheck the apparent reduction against the buffering cost.
+
+Followed each extended trial with the [paced 4K test](simulator.md#paced-4k-reads). Used identical bytes with about 84 ms of server-side waiting per 256 KiB plus ordinary I/O time. Each source played for 51 seconds, followed by Stop and five seconds at the catalog. Checked one-second transport and memory samples, three picture pairs and a twenty-second window of audio markers. The longest response wait was about 8.1 seconds. The same simulator window and synthetic audio were used throughout. An interval between successive tones measures interruptions, not absolute A/V synchronization.
+
+| Probe | Additional wait | Samples | PSS median | P95 | Peak | PSS after Stop | Last clock at 51 s | Max tone gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 22 | 0 s | 51 | 283.2 | 285.9 | 293.6 | 231.8 | 49 s | 2.002 s |
+| 22 | 3 s | 51 | 265.6 | 273.0 | 274.7 | 239.4 | 49 s | 2.001 s |
+| 22 | 8 s | 51 | 269.3 | 270.8 | 271.0 | 239.0 | 49 s | 2.001 s |
+| 23 | 0 s | 51 | 250.6 | 252.9 | 252.9 | 218.4 | 49 s | 2.000 s |
+| 23 | 3 s | 51 | 258.7 | 259.4 | 259.4 | 206.2 | 49 s | 2.002 s |
+| 23 | 8 s | 51 | 254.9 | 255.7 | 255.7 | 211.0 | 45 s | 5.351 s |
+
+With the long wait on probe 23 the 25-second position repeated for three more samples, with two flags at observations 28–30. The same test on 22 had continuous progress. The shorter window saved memory during seeks at a measurable cost to ordinary streaming. Rejected the always-short setting. Neither guest reported a matching lifecycle incident. For these tests the three sessions follow each other in the same process after 35 seeks. The previous scene influences the absolute PSS.
+
+Probe 24 preserved the ten-second target at startup, during steady playback and on isolated jumps. A second seek within one window temporarily enables the rate-based estimate. The reader checks elapsed time on each pump and restores its full goal after ten seconds without another jump. The offline test covers an invalid duration, unavailable file size, a clock reset, recovery of the larger target and multiple data rates. AArch64 SHA-256 `39683777dd1dbc703851600f2c188e756d045c81e6408d8576ed9f5246d4541d`. VPT and entry checks passed.
+
+All 35 checks showed progress on probe 24, with five changed picture pairs and no matching incident. The 210 PSS readings had a median of 247.9 MiB, P95 of 257.1 and peak of 257.3. USS median was 222.5 MiB. The last two cycle medians were 253.6 and 252.7 MiB. After Stop the last reading was 220.4 MiB. The server received 671.0 MiB of requests. The same procedure on 22 reached a higher peak of 311.1 MiB. Do not ascribe the entire difference to prefetch. The timing of native reclamation and JavaScript collection also varies.
+
+`887593d` adds the paced server to the reproducible tools. The host reproduced the same 33 fixture files byte for byte. A HEAD request and an invalid range left the outage pending. Read back 262,144 bytes from the generated 4K file in each valid range and compared them with the source. Normal, 3-second, repeat and 8-second responses took 0.095, 3.091, 0.090 and 8.090 seconds over host loopback.
+
+The three steady tests on 24 ended at 49 seconds. Each produced all ten tones, all three picture checks changed and no positive transport clock reading repeated.
+
+| Probe | Additional wait | Samples | PSS median | P95 | Peak | PSS after Stop | Last clock at 51 s | Max tone gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 0 s | 51 | 234.8 | 238.9 | 239.1 | 207.6 | 49 s | 2.000 s |
+| 24 | 3 s | 51 | 236.9 | 241.0 | 242.4 | 205.8 | 49 s | 2.000 s |
+| 24 | 8 s | 51 | 232.5 | 239.6 | 239.6 | 215.1 | 49 s | 2.001 s |
+
+One extra test combined the two workloads. Start the paced 4K clip with the 8 s wait on the first read at or past 48% of the file. Seek to 2 s at wall time 4 s and to 12 s at 8 s. Monitor through 41 s. On 24 the clock stayed at 25 s for four consecutive samples. Playback flags dipped on observations 26–28. The longest gap in the 26 s tone window starting at 10 s was 4.944 s. Clock at the last observation was 38 s. The source did recover and Stop cleared the flags.
+
+On a fresh guest with probe 22 and its full ten-second goal the same test ended at 38 s with the same three reduced flag samples and a longest tone gap of 4.849 s. The first delayed response was requested around 20 s into both runs. There was no interval over 0.23 s between successive server completions before the outage. Both sessions had been reading almost continuously. The test shows an interruption on both builds when a seek and network loss coincide. It does not show a gain from requesting a larger window in that situation. Kept the conditional policy in `6071e42` after the host type check and 13 + 60 + 14 tests passed without skips.
+
+## Release regression · 1.0.1 build 25
+
+**Package source** `1f740795cbf8243ade23e6963567d370cd45ae1d`. Built from a clean `git archive` on Apple Silicon using SDK 2.0.15159, RN Vega 0.83 and Amazon Shaka 4.16.13-r1.2. Used `docker compose run --build --rm -T build sh docker/build.sh` for ARMv7, followed by `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh` for AArch64. VPT, native ABI, manifest identity, Hermes, notices, SDK digests and all 14 package entries passed on each target. Checked SHA-256 again after copying each file to `dist/`. Same SDK compatibility table warnings as above.
+
+| Local file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-25-aarch64.vpkg` | 2,027,043 | `26ab497a42010c5e4c74e2d5354265b92676e0ffa168431bd7dc44857cbf10e0` |
+| `bilibili-vega-1.0.1-25-armv7.vpkg` | 1,986,844 | `1bb4b27fb6ce26b7b4d529cb21e7c219131f517c078cb7520748731c732d5927` |
+
+The host and `sh docker/check.sh` passed strict application checks, 13 unit tests, 60 client tests and 14 stress and harness tests, zero skips. The container also checked formatting. The pinned declaration files still produce the 44 expected diagnostics. Only AArch64 Release packages went to new, empty simulator profiles. No TV was connected or used. The pre-fix runtime comparison here uses release 1.0.0 build 9. The original JavaScript and migrated TypeScript baselines are recorded separately at the start of this log.
+
+### Seek, completion and replay
+
+Used the [same seven seek groups](simulator.md#seek-and-completion-checks) on each MP4 immediately after the first four-clip comparison. The target was the last requested second in each group. All 14 build 25 observations advanced, played moving pictures and reached target + 3 s at the final status check. On build 9, all 14 stayed at the target with no change in the picture pairs.
+
+| Source | Build 25 advanced | Time to observe target + 1 s, median | Maximum | Highest PSS sample |
+| --- | ---: | ---: | ---: | ---: |
+| 1080p60 MP4 | 7/7 | 2,853 ms | 2,880 ms | 209.4 MiB |
+| 2160p30 MP4 | 7/7 | 3,740 ms | 3,942 ms | 276.0 MiB |
+
+Compared with the shorter build 20 run, the medians rose by 82 and 166 ms. The new sender path waits for the last command in a burst. These intervals include polling and a second of advancing video. They are distinct from a remote key response measurement.
+
+After seeking to 52 s on a 56 s file, all four finishes reached STOPPED, cleared the three playback flags and kept the completed position until replay. The first observation with both conditions came at 4.60, 5.59, 6.61 and 4.56 s. For 1080p60 all flags were already clear at 5.60 s, one poll before the sender reported STOPPED. The replay results were as follows.
+
+| Replay action | First and second playing positions |
+| --- | --- |
+| HLS, press OK | 4 s and 7 s |
+| 720p30 MP4, send Play | 4 s and 7 s |
+| 1080p60 MP4, seek to 12 s, verify paused there, then Play | 17 s and 20 s |
+| HLS, seek to 12 s immediately followed by Play | 16 s and 20 s |
+
+All four explicit Stops returned zero position, zero duration and no active flags. No matching guest history or exported incident appeared on this instance at that point.
+
+### Reproduction on the public harness
+
+At host-tools revision `e6eb6a1`, all 33 original fixtures matched the previous SHA-256 values. The additional audio control matched the independently generated timing copy, SHA-256 `f835a4788f46ac3a82374586336f727031b3526dcf06b0e885cea60dc3fadfc4`. The host test first failed because the server returned 404 for the new clip. The sender and loopback server now allow its exact path. Host type, unit, client and stress checks passed, 13 + 60 + 15 with no skips. The extra test runs on the host. The player and package sources are unchanged.
+
+Ran the [documented sender and replay sequences](simulator.md#reproduce-the-cast-checks) on the first build 25 guest. Verified 37/37 expected states, durations and positions. Each immediate replay reached 2 s. HLS reached 19 s after one HTTP 503, 29 s after one 16 s block and 30 s with a 16 s delay on every attempt. On both old controls that last case stalled at 9 s. Stop during a pending 24 s response still reported an empty transport with zero position and duration 19 seconds later. The separate timing command paused at 6 s, resumed through 12 s and cleared both fields after Stop.
+
+All three paced 4K commands reported PLAYING at 49 s. The combined seek and delay command reported 39 s. Each Stop returned an empty transport with both times zero. The sender waits for command acknowledgments, so its combined run lasts a little longer than the separate wall-clock test. No matching history or exported incident appeared at the end of these commands.
+
+### Matched playback memory
+
+Ran the [low-frequency comparison](simulator.md#low-frequency-video-comparison) twice per build in separate guest profiles. One minute on Popular, then four identical 56 s slots, then another idle minute. Each clip played for 47 s. The nine timed readings span seconds 5 to 45. The two controls and the two new runs used the same 56 s H.264/AAC files, no comments and no signed-in account. The source rates below describe the files. The guest display and the test did not verify physical refresh rate.
+
+Main container, MiB. Each cell gives the pooled **median / nearest-rank P95 / maximum** across two runs. For 18 samples the nearest-rank P95 is the maximum. The last column compares each idle or playing median to that build's own warm median. N is per build.
+
+| Scene | N | PSS 9 | PSS 25 | USS median 9 → 25 | PSS over warm 9 → 25 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Popular | 24 | 101.5 / 101.7 / 101.7 | 101.1 / 101.5 / 101.5 | 77.6 → 77.3 | 0 → 0 |
+| 720p30 MP4 | 18 | 165.3 / 169.6 / 169.6 | 164.7 / 167.1 / 167.1 | 137.3 → 136.3 | 63.8 → 63.7 |
+| 1080p60 MP4 | 18 | 182.1 / 186.5 / 186.5 | 174.0 / 176.6 / 176.6 | 153.5 → 145.6 | 80.6 → 72.9 |
+| 2160p30 MP4 | 18 | 248.6 / 255.6 / 255.6 | 229.9 / 239.2 / 239.2 | 220.1 → 201.5 | 147.2 → 128.8 |
+| 1080p60 HLS | 18 | 198.7 / 203.2 / 203.2 | 197.3 / 202.2 / 202.2 | 170.2 → 169.0 | 97.2 → 96.2 |
+| After Stop | 24 | 194.5 / 200.0 / 200.0 | 191.8 / 192.8 / 192.8 | 166.0 → 163.4 | 93.1 → 90.7 |
+
+- The 1080p60 MP4 medians were 180.5 and 185.8 on 9 against 176.0 and 173.5 on 25. For 4K the two pairs were 248.2 and 249.1 against 230.3 and 229.4. Both new medians for each of these MP4 files fell below the two controls. Each profile contributes only one play of each file. The changes include several fixes since 9, so the difference cannot be attributed to a single one.
+- After Stop the old idle medians were 189.1 and 200.0 against 192.7 and 190.8. This variation exceeds the pooled improvement. The 720p30 and HLS differences were also small. An earlier single run on 20 had reached 208.5 during HLS and 210.9 after exit. The order control below tests the effect of playing HLS after other sources.
+- On each build all 72 playback samples showed three session flags, with the clock advancing between checks. All 16 picture pairs changed and all eight audio windows contained sound. Clocks advanced 39–41 s across the 40 s between checks. The flags were clear and transport empty in all 16 post-Stop checks per build. Position and duration were zero in 0/16 on 9 and 16/16 on 25.
+- All four runs kept their initial process. The largest within-stage sampling interval was 5.01 s. Guest available memory stayed above 2,230 MiB. Full pressure did not increase during any of the four comparisons. Reported swap and graphics readings were zero. RSS was unavailable. These observations exclude other processes, unsampled peaks and hardware decoder allocations.
+
+### Audio timing on Pause
+
+In the second profile for each build, ran the [audio control](simulator.md#audio-timing-control) after the sparse comparison. The copied H.264 streams had identical SHA-256 values, both tracks started at zero and all 28 decoded AAC marker onsets were within 1 ms of the nominal two-second pattern. The measurement used window-scoped audio sample presentation times, no microphone, and matching against the frame number printed in the source. The two host thresholds for the captured signal were 0.00012 for the final sound and 0.009 for the louder marker. The original audio and screenshots were discarded. Four pauses came 6.4 s after Play acknowledgment with two seconds of waiting before resume. The fifth interval ended with Stop.
+
+| Observation, ms | N per build | Build 9 median (range) | Build 25 median (range) |
+| --- | ---: | ---: | ---: |
+| Apparent audio lag | 14 | 351 (339–357) | 351 (333–365) |
+| Last sound relative to Pause acknowledgment | 4 | +254 (245–274) | +272 (264–281) |
+| First sound relative to resume acknowledgment | 4 | +227 (223–240) | +232 (224–233) |
+| Estimated final frame relative to Pause acknowledgment | 4 | +29 (11–47) | +46 (40–54) |
+| Screenshot request latency | 15 | 162 (146–189) | 161 (143–252) |
+
+The last audible data after Stop arrived at +263 and +250 ms. The median lag between audio timestamps and the capture callback itself was 54 ms on both runs. Each paused check had a readable frame number. The sender reported PAUSED_PLAYBACK at 6, 13, 19 and 26 seconds on build 9 and 6, 13, 20 and 26 seconds on build 25. The frame estimates share one time origin per interval, so the markers are correlated. The acknowledgment is measured on the host, outside the native player. The emulator path still has an apparent offset. This control cannot isolate the decoder, emulator, host composition or capture. Do not apply a fixed offset to the TV package on this evidence.
+
+### Interrupted order control and audio isolation
+
+The first attempt to start the HLS-first comparison on 25 failed a release check. In the first playback, all nine samples had three flags. The 4–43 s clock observations, both picture pairs and a nine-second window of audio showed activity. PSS median was 166.0 MiB, peak 171.8. At the 1.3 s post-Stop sample, the transport said NO_MEDIA_PRESENT with both times zero but one session flag remained. The strict comparison stopped there. A later check showed zero flags. The missing 4 s reading and the type of that one flag cannot be recovered. Full memory pressure did not rise.
+
+In this instance, subsequent HLS plays reported player error 3. Retrying from the TV did not restore stable playback. Switching to 1080p60 MP4 advanced to 8 s before stopping. Restarting only the app did not repair HLS. The SDK export and lifecycle history had no matching incident. The following additional checks were separate from the memory comparison.
+
+- Compared the same H.264 picture stream with and without the AAC track. The video SHA-256 matched across the files. With no audio track, build 25 reached 38 s with moving pictures. With audio, it stopped at 9 s. Filtered error categories included `novaaudiosink`, `InvalidArgumentError`, `GST_MESSAGE_ERROR` code 10 and the native media error. The standalone Nova sink did not start an independent tone pipeline and supplies no calibration.
+- Following the format and app comparisons in [Amazon's playback triage guide](https://developer.amazon.com/docs/vega/2.0/triage-guidelines), built a temporary AArch64 copy of TypeScript baseline B with the original identity. Used `git archive c58ff0a`, replacing only `docker/verify.py` with the corrected checker from `1f74079`. Ran the same AArch64 command. Version 0.8.7 build 7 passed VPT and all 14 checks, SHA-256 `09331b64f7ac7036617a198a56ad2524e442bc0c3e6403ad88128da6f360fead`. Only installed in the affected, temporary simulator after checking the original identity was absent and stopping the new app.
+- Baseline B also stopped at 8 s with the audio track. It retained a flag until Stop. The window-scoped meter found zero non-silent buffers in 27 s. The same picture stream without audio reached 31 s at the 32 s check. The audio sink failure therefore reproduced across two identities and app processes on this guest. Its trigger is unresolved. Do not count this guest as a successful comparison, classify all error 3 events as audio problems or disable audio in production.
+
+On a new build 25 guest, the same HLS clip then passed three times, followed by two 4K and HLS pairs. Repeated the audio isolation test after twelve more HLS Stops. The AAC and silent clips both advanced through 31 s at the 32 s check. All five picture pairs on each changed. The AAC copy had 105 non-silent buffers across a 27 s observation. The silent copy had zero. No matching application incident in this guest's lifecycle history or SDK export.
+
+For the twelve additional HLS cycles, used playback durations of 47, 5, 6, 11, 9 and 5 s twice. All reached PLAYING with three flags. Probed the individual flags approximately every 160 ms after each Stop, including checks at 1.3 and 4 s. Four cycles had no flag on the first poll. Eight still had only `media-playback` briefly. The first clear reading came at a median of 1.022 s and a maximum of 1.048 s. All 24 checks at 1.3 and 4 s were clear, and the final transport in each cycle was empty with zero times. This does not identify the single leftover flag in the interrupted attempt.
+
+### HLS first and after 4K
+
+Used the [order control](simulator.md#low-frequency-video-comparison) in two complete, independent guests per build. The interrupted guest above is excluded. Idle and playing observations use the same five-second cadence. The table shows main PSS in MiB as median / P95 / maximum. USS and the change from the initial idle median are in build 9 / build 25 order. The final two columns show individual run medians within each build.
+
+| Stage | N per build | PSS 9 | PSS 25 | USS median | PSS over warm | Runs on 9 | Runs on 25 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Popular | 24 | 98.4/100.5/100.5 | 99.7/101.4/101.4 | 77.3/77.6 | 0.0/0.0 | 96.5/100.3 | 98.4/101.1 |
+| HLS 1 | 18 | 167.0/176.3/176.3 | 168.4/174.3/174.3 | 141.2/141.0 | 68.6/68.6 | 164.0/174.1 | 165.7/169.4 |
+| HLS 2 | 18 | 173.0/176.9/176.9 | 173.1/179.3/179.3 | 146.3/146.8 | 74.6/73.4 | 170.9/175.5 | 170.2/178.4 |
+| HLS 3 | 18 | 175.8/184.1/184.1 | 181.1/186.9/186.9 | 149.8/155.6 | 77.4/81.4 | 171.6/182.3 | 180.4/186.9 |
+| 4K 1 | 18 | 256.9/263.8/263.8 | 246.8/250.0/250.0 | 229.9/220.9 | 158.5/147.0 | 255.1/256.9 | 245.3/249.7 |
+| HLS 4 | 18 | 195.4/202.1/202.1 | 204.8/212.3/212.3 | 168.8/177.7 | 97.1/105.0 | 190.3/196.9 | 206.2/204.2 |
+| 4K 2 | 18 | 268.0/271.8/271.8 | 250.2/257.2/257.2 | 242.6/224.4 | 169.6/150.4 | 269.2/265.8 | 249.7/252.7 |
+| HLS 5 | 18 | 205.3/221.4/221.4 | 211.8/217.0/217.0 | 179.2/185.0 | 106.9/112.1 | 189.9/220.0 | 209.8/213.5 |
+| Idle | 24 | 199.0/216.1/216.1 | 215.4/216.6/216.6 | 172.9/188.5 | 100.6/115.6 | 182.0/216.0 | 215.0/215.4 |
+
+The first two HLS sessions had similar medians across the releases. Both 4K sessions used less memory on 25. The first HLS immediately after 4K used more on 25 in both pairs. The last HLS and idle results varied substantially on 9. The idle PSS median pooled across both new runs was 16.4 MiB higher. Neither the lower single-sequence residual nor the higher alternating result establishes a general exit saving.
+
+The four complete runs produced 404 observations with unchanged foreground processes. All 28 plays showed motion, audible data and advancing clocks. All 56 post-Stop checks had zero flags. Both transport times cleared in 28/28 on 25 versus 0/28 on 9. Minimum reported guest availability was 2,056 MiB. No increase in full pressure.
+
+### Direct simulator window observations
+
+After the second complete order control on each build, measured the same three clips for about 30 seconds apiece with ScreenCaptureKit. The older fixed detector missed all flashes when the simulator window was 1160 × 568. Excluded that pass. Located the monochrome region using a coarse grid of brightness counts on the generated video. The corrected 12-point test checks the interior at 37, 40, 43 and 46 percent across and 33, 37 and 41 percent down. The old guest had an extra calibration pass before these observations. Used presentation timestamps for both media types. Compared each flash with a nearby tone, with a maximum allowed separation of 0.9 s.
+
+| Input | Screen buffers 9 / 25 | Span in s 9 / 25 | Visible changes/s 9 / 25 | Matched markers per build | Median audio lag in ms 9 / 25 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1080p60 MP4 | 1,321 / 1,310 | 29.79 / 30.39 | 36.93 / 36.55 | 15 | 404 / 404 |
+| 1080p60 HLS | 1,491 / 1,238 | 29.91 / 30.94 | 40.69 / 35.00 | 15 | 401 / 410 |
+| 2160p30 MP4 | 1,341 / 1,239 | 29.76 / 30.87 | 29.10 / 27.96 | 15 | 343 / 367 |
+
+One extra flash without a matching tone at the edge of each new HLS and 4K sample was excluded. The two 1080p60 inputs have the same video stream. Counts of changing regions depend on capture cadence as well as the emulator compositor. The HLS observation on 25 had fewer screen buffers. These rates cannot be used as decoder fps. The timing method and control clip differ from the earlier Pause test that used guest screenshot midpoints. Keep the lag estimates separate.
+
+### Longer alternating session
+
+Kept the same build 25 guest after the second order comparison and direct window checks. At this stage the app had already played ten sources. Sampled a new local idle reference, then six more pairs of 4K30 MP4 and 1080p60 HLS with the same 56 s slots and a final idle minute. The comparison below starts from a used player, so its baseline differs from a fresh Popular session.
+
+| Stage | N | PSS median / P95 / high, MiB | USS median | PSS over local idle |
+| --- | ---: | ---: | ---: | ---: |
+| Before | 12 | 226.2 / 226.2 / 226.2 | 197.9 | 0 |
+| 4K30 | 54 | 274.2 / 286.6 / 287.5 | 245.9 | +48.0 |
+| HLS | 54 | 225.3 / 230.2 / 230.8 | 197.0 | −0.8 |
+| After | 12 | 230.6 / 230.6 / 230.6 | 202.3 | +4.4 |
+
+All 12 plays passed the picture, sound, progress and process checks. All 24 Stop observations were clear. Main PSS medians by pair were 268.6, 264.8, 273.7, 278.8, 286.5 and 281.0 MiB for 4K and 209.5, 224.2, 227.6, 223.4, 227.2 and 228.8 for HLS. The last two 4K medians were above the first two, and stop memory varied. The last idle minute was stable, but remained well above first launch. Guest available memory never went below 1,581 MiB. Full pressure was unchanged. No matching lifecycle or crash incident was found. Continue checking longer sessions and native memory separately on the target.
+
+### Playback menu and drop counters
+
+Used two more fresh profiles, each with the sequence 1080p60 MP4, 1080p60 HLS, 4K30 MP4, HLS, 1080p60 MP4, 4K30 MP4. Read playback statistics near 8 s and 37–39 s, with about 23 s of window capture between those readings. The final statistics close on 25 initially failed the harness's immediate full-screen assertion. The next tree already showed full-screen playback at 40 s. Excluded the incomplete clip and repeated it with a bounded check for focus to return. The repeat passed.
+
+For each build all 12 recorded samples on the six complete plays showed zero drops. The old display read an instantaneous SDK counter. The new one keeps observed drops through resets, so neither value proves that every input frame reached the display. Every clip advanced and had non-silent audio buffers.
+
+| Input | Visible changes/s on 9 | Visible changes/s on 25 | Matched markers 9 / 25 | Median audio lag in ms 9 / 25 |
+| --- | ---: | ---: | ---: | ---: |
+| 1080p60 MP4 | 36.51, 35.99 | 43.56, 46.25 | 22 / 23 | 407 / 397 |
+| 1080p60 HLS | 34.58, 35.15 | 46.18, 43.97 | 24 / 24 | 402 / 399.5 |
+| 2160p30 MP4 | 27.21, 29.89 | 29.94, 29.43 | 23 / 23 | 353 / 357 |
+
+Window sample rates ranged from 39.5 to 42.7 buffers/s on 9 and 40.9 to 55.9 on 25. The direction of the HLS difference changed from the earlier observation. The measurement shows continuing motion and an unresolved audio offset. Actual decoded and displayed frame rates remain unverified.
+
+### Repeated jumps and network loss
+
+Repeated the [extended seek sequence](#extended-4k-seeks) on the packaged build. Each group ends in one target. It can contain several commands. Server totals include overlapping and canceled requests. They are useful for comparing read-ahead policies on the same file, but do not represent delivered bytes.
+
+After 35 groups on build 25, repeated the paced 4K runs in the same process. As in the [earlier prefetch trials](#high-rate-mp4-prefetch-trial), the pauses apply to a single range response. Times below use the sender's integer-second clock. PSS is in MiB.
+
+| Extra delay | Samples | Median | P95 | Peak | After Stop | Clock at 51 s | Longest tone interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 s | 51 | 277.6 | 279.5 | 281.8 | 232.0 | 49 s | 2.001 s |
+| 3 s | 51 | 272.9 | 280.3 | 280.3 | 241.9 | 49 s | 2.001 s |
+| 8 s | 51 | 273.1 | 275.5 | 275.5 | 247.8 | 49 s | 2.001 s |
+
+All nine picture comparisons changed. All three runs produced ten tones each in the sampled 20 seconds. All 147 observations from second 3 onward had the three playback flags. Each Stop cleared them and reset both sender times. These tests allow the player to build its normal reserve before the interruption.
+
+The repeated seek runs used two new guest profiles. The 35-group guest ran before the three paced checks above. The second continued to 70 groups. The first half of the second run is shown separately for a like-for-like comparison with the ten-second prefetch trial.
+
+| Run | Groups advanced | Picture pairs changed | PSS median / P95 / peak (MiB) | USS median (MiB) | Requested (MiB) | PSS after Stop (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Probe 22 | 35/35 | 5/5 | 279.0 / 307.8 / 311.1 | 252.6 | 881.3 | 251.4 |
+| Build 25 A | 35/35 | 5/5 | 274.3 / 298.4 / 301.2 | 245.6 | 671.3 | 238.6 |
+| Build 25 B, first half | 35/35 | 5/5 | 279.5 / 302.9 / 307.4 | 251.1 | 671.8 | — |
+| Build 25 B, complete | 70/70 | 10/10 | 303.9 / 317.5 / 320.4 | 275.5 | 1,284.9 | 236.2 |
+
+In A the playhead was one second past every target at three seconds. In B the first reading was at the target in five groups and one second beyond it in 65. At five seconds all 105 readings were two or three seconds beyond the final target. All three media flags were present at every three- and five-second check. Both Stops cleared the flags, position and duration. There was no increase in guest full pressure and no matching SDK or lifecycle incident.
+
+In B the ten successive seven-group PSS medians were 238.4, 265.0, 279.5, 290.1, 301.5, 305.9, 311.5, 313.0, 313.6 and 314.9 MiB. Guest availability stayed above 2,080 MiB. The conditional policy reduced requested ranges by about 24% over 35 groups. Its peak memory benefit varied. The longer run slowed its growth but ended high. The readings do not establish a lasting memory bound.
+
+For the combined test, returned to the paced file, sought to 2 s and 12 s and delayed one response by eight seconds as above. A followed the three steady tests. B followed 70 groups. Each response waited the normal rate-dependent time in addition to the outage. Times below are measured from the first server request. Gaps use presentation timestamps for the two-second audio markers.
+
+| Run | Delayed request started | Median interval between prior completions | Polls below three flags after 12 s | Longest tone interval | Clock at 41 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Probe 22, full reserve | 20.0 s | 101 ms | 3 | 4.849 s | 38 s |
+| Probe 24 | 20.4 s | 103 ms | 3 | 4.944 s | 38 s |
+| Build 25 A | 22.7 s | 118 ms | 6 | 7.304 s | 34 s |
+| Build 25 B | 21.1 s | 106 ms | 4 | 5.733 s | 37 s |
+
+Both release runs recovered without input and both picture pairs changed in each. The longest gaps between server completions before the interruption were 298 and 245 ms. Host and guest throughput varied. The full reserve trial also stalled. A seek followed closely by loss can still interrupt playback on this high-rate input. Marker spacing includes the ordinary two seconds and should not be read as an exact rebuffer duration.
+
+The [repeatable sender check](simulator.md#repeated-4k-seeks) in `10cabef` tests both observed positions, including a frozen clock one second beyond the target. Ran `cast_fixture check-seeks 1` on the second emulator after its interruption run. All seven comparisons passed, including both bursts. The final Stop reset the transport. No matching crash was reported. The separate 35- and 70-group measurements above also include memory, three session flags and picture checks.
+
+### Return focus after guest playback
+
+The first build 25 [same-episode comparison](#paired-guest-procedure) stopped after the ninth Back. The nine opens showed motion, the app was still in the foreground and both media checks after each Back had zero flags. The ninth tree query returned no focused element or recognized labels within the five-second polling budget. The next inspection found the correct episode card. Up and Down worked and there was no matching lifecycle or SDK incident. The available observations cannot distinguish a temporary UI delay from a gap in the automation data. Excluded this partial run from paired measurements.
+
+Kept this process for a separate 11 returns with additional tree queries and input. For each Back, observed the original card, pressed Up to the navigation row and Down to the same card. All 11 opens had moving pictures. All 99 tree responses had children. Focus returned 572–603 ms after Back dispatch, median 594 ms. All 22 further keys moved the highlight correctly, median 48 ms and maximum 65 ms. The three media flags were all clear by the last check each time, median 1.487 s and maximum 1.507 s from dispatch. This interval includes the time to send the Back command. No matching crash or lifecycle incident was found.
+
+Reran the unmodified 20-cycle timing and sampling procedure in another empty profile. Added query timing diagnostics only if a tree query took over 250 ms or returned no focus. The thresholds for success were unchanged. This run showed motion, focus on the first episode and the same process in 20/20 cycles. Both checks at 1.2 and four seconds from Back acknowledgment showed zero flags on all 20 returns. `tools/compare-memory.cjs` found 120 matched intervals with no gaps.
+
+| Build, fresh repeat | Warm PSS | Cycle median | P95 | Peak | Last idle minute | Increase over warm | Cycle USS median | Picture median | P95 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25, first complete | 151.92 | 180.88 | 190.08 | 192.23 | 185.82 | +33.89 | 154.89 | 2,339.5 | 2,650 | 2,702 |
+
+Memory is in MiB. Picture timings are in ms. The [two original controls](#same-episode-controls) pooled 40 opens, with a median picture confirmation time of 2,669 ms and P95 of 2,969 ms. Their 96 cycle PSS observations had a median of 181.22 MiB and peak of 191.66 MiB. The initial complete repeat improved the median time and final idle figure. The cycle median barely changed and the highest reading rose slightly. Keep service and scene variation in mind.
+
+### Playback after the complete episode run
+
+Used the intensive cast sequence in the same process after the five idle minutes. This workload includes many more guest image requests than the low-frequency order checks. Among 36 five-second PSS readings, the median was 207.1 MiB, P95 264.1 and maximum 264.2. Guest shared memory peaked at 1,624.6 MiB. Minimum guest availability was 1,181.9 MiB and full pressure stayed constant.
+
+The 1080p60 file paused at 33 s and continued through the seek to 38 s. The MP4 timing windows showed 352 ms median apparent lag before the seek and 336 ms after it. For HLS it was 352 ms. The 4K sample showed motion and sound. The reduced sampling procedure omitted a 4K offset estimate. The 720p and 1080p files each played immediately on both starts. One HTTP 503, one 16 s availability outage and 16 s delay per attempt ended with advancing clocks of 18 s, 29 s and 31 s after 19 s, 36 s and 38 s, respectively. After Stop during a 24 s delay the transport stayed empty through 32 s. No app incident was recorded.
+
+## Additional cast fixes after build 25
+
+### Disconnected video and audio ranges
+
+The fixed seven-group loop passed, but a separate sequence found a stall. On the host, ran the production MP4 reader and pinned MP4Box 0.5.4 over the local 4K file. Used synchronous byte reads, virtual time, and a test source buffer with ranges estimated from the first and last decode timestamps of each append. Checked the media bytes against the original samples. This isolates the demux and read scheduling. It does not emulate Vega decoding.
+
+Used 140 targets, seven per cycle. Start with seed 8498911, update it with `(Math.imul(seed, 1664525) + 1013904223) >>> 0`, then seek to `1 + Math.floor(180 * seed / 2 ** 32) / 4` seconds. Advance four seconds in half-second steps between jumps, with an additional three seconds on the wall clock. On build 25, five initial target checks lacked one track. Four still lacked coverage after the four seconds. The harness advances virtual time even through a missing range, so this count describes buffer coverage, not a recovery rate.
+
+Two conditions caused problems. A target in an earlier range could appear buffered even though the file cursor could only extend a later, disconnected range. In another case audio covered about 20–40 s but video started near 24 s. A jump to 22 s removed the video tail, kept audio, then scheduled zero new byte requests because audio alone met the prefetch goal.
+
+Repeated the [25-target sequence](simulator.md#repeated-4k-seeks) in a fresh build 25 emulator. The first three jumps worked. At the fourth target, all five observations from 2 through 6.15 seconds showed a single session flag and position 32 s. Pictures did not change. A subsequent request for 12.5 s also stayed at 32 s. Stop cleared playback. The repository sender check independently failed on the same fourth group and also cleaned up. No matching crash or pressure increase was recorded.
+
+`a084e31` checks that both tracks contain the target in their last continuous range. For any other jump it waits for both buffers, removes the tails including any range across the target, then refills both tracks. The new host assertion first failed on the retained audio. With the change, 13 unit, 60 client and 16 stress and harness tests passed. In the same 140-target host check, every target and every check four seconds later had both tracks. `d93cefd` adds the fractional and seeded jump sequences to the sender.
+
+Probe 26 was a private AArch64 Release with the sources at `a084e31` and build number 26. VPT verified 14 entries. SHA-256 `64108a2b27453b2f6e2c7f3ad60cec64e03785391d5e30cb8e011add40108235`. The fourth jump now advanced from 32 through 36 s, with 21.25 MiB in requested ranges. The 15th jump to 22 s also advanced. At group 25, returning to 32 s again stalled. No new reads followed the native seek. Only the previous cursor read another 1.75 MiB before the request took effect. PSS median, P95 and peak across the 125 samples were 275.0, 305.6 and 305.8 MiB. It returned to 230.4 MiB five seconds after Stop. In the public command the failure recurred on group four. No matching incident or pressure increase. This change corrected the two offline cases but did not fully resolve the release failure.
+
+### The 67 ms gap before an evicted frame
+
+Probe 27 was an AArch64 diagnostic build from the same application source as 26 with temporary numeric traces for assignments, playback events and source buffer ranges. VPT verified 14 entries. SHA-256 `934b7727f3425a7add7611dda7453c146361c3e65c38c0f76b3b0b355b5b25d3`. The trace code stayed outside the project and release packages.
+
+Repeated 26.5 → 22.5 → 35.5 → 32 s. At 32.000 s the native video range was 32.067–48.100 s and the audio range was 30.507–46.613 s. The old seek check allowed a 100 ms gap before the first buffered frame, so the player skipped the read. The native element remained in seeking at 1.8 s, with ready state 1. Five subsequent transport readings were all 32 s, with no visible motion. A new target of 12.5 s remained pending until Stop.
+
+In a second session the only change in the four targets was 32.100 s instead of 32.000 s. The returned buffer endpoints were identical. This time the decoder completed the seek, reported playing after about 46 ms and reached 33.732 s at 1.8 s. All five playback samples showed three flags. The following seek to 12.5 s also worked. The file's random access point at decode time 32 s has a composition timestamp of 32.0667 s in MP4Box. Asking the demuxer for 32.000 s selects the preceding random access point at about 30.067 s.
+
+`2a42c39` requires the actual position to lie within the last continuous range of each track. The allowance for estimating read-ahead at file start remains separate. Added both boundaries to the regression test. The earlier code failed the 67 ms case. The strict check, 13 unit, 60 client and 16 stress and harness tests passed after the change.
+
+Probe 28 used the source at `2a42c39` with build number 28. The AArch64 Release passed VPT and the 14-entry check. SHA-256 `601d1405886e7a45fd4a23d2cc5e11dddc0a6f6db2173582f1750950e080b9af`. In a fresh guest all 25 jumps restored the three flags and advanced. All 25 picture pairs changed. At both jumps to 32 s, polls showed 32, 33, 34, 35 and 36 s. Requested 20.75 and 14 MiB respectively, including earlier offsets. Stop cleared both times and all flags. No matching incident or full pressure increase. PSS median, P95 and peak across 125 polls were 260.30, 283.87 and 285.44 MiB. USS was 236.13, 259.71 and 261.27 MiB. After five seconds PSS was 236.5 and USS 212.4 MiB. Startup overlapped the end of a host trial. Use the separate fresh comparisons for memory.
+
+### Retained MP4 input on varied jumps
+
+Refined the host buffer model to span the minimum and maximum composition time of each fragment including the last sample duration. Merge neighboring ranges up to 40 ms apart. Check both tracks at the exact target and again four seconds later. The 140-target test then missed 6 and 2 checks respectively on 25, 3 and 0 on 26, and 0 and 0 on 28. These counts differ from the earlier decode-time approximation. The actual simulator exposed the 67 ms case independently.
+
+In MP4Box 0.5.4, using the same source bytes twice can push the usage counter beyond the buffer length. Normal cleanup requires equality. With a fully indexed, non-fragmented MP4 and a known file size, a jump that needs a new read cursor is a safe point to mark the old input through EOF as used and call the library cleanup before calculating the next byte. Leave small working sets, unknown sizes, unindexed or fragmented streams and in-buffer seeks alone.
+
+Compared thresholds using the same file and the composition-time host model. Counted input retained just before reindexing, in MiB. The threshold triggers at a discontinuity, so the observed maximum can exceed it. Requested ranges include repeated input. They do not measure resident memory or network throughput.
+
+| Trigger, MiB | Largest retained input | Total requested | Uncovered targets / four seconds later |
+| --- | ---: | ---: | ---: |
+| None | 41.89 | 1,689.97 | 0 / 0 |
+| 10 | 18.19 | 2,180.83 | 0 / 0 |
+| 12 | 16.25 | 2,175.53 | 0 / 0 |
+| 16 | 18.50 | 2,109.53 | 0 / 0 |
+| 20 | 21.59 | 2,070.00 | 0 / 0 |
+| 24 | 25.74 | 2,024.35 | 0 / 0 |
+
+At 16 MiB the test checked 98,858 output samples against the source bytes. On the varied 1080p60 MP4 the peak fell from 16.88 to 16.13 MiB and requests rose from 750.01 to 852.50 MiB. The 720p run stayed at 7.50 and 216.77 MiB, and 70 fixed 4K jumps stayed at 9.25 and 1,137.35 MiB. In each case both tracks covered all checked positions. The unit test uses the pinned parser, including overcounted ranges and a new read after cleanup.
+
+Probe 29 added this 16 MiB trial to the source at `2a42c39`. Host type checks passed with the same 44 dependency diagnostics. Passed 13 unit, 61 client and 16 stress and harness tests. The AArch64 Release passed VPT and the 14-entry check. SHA-256 `eb24122b56dcc9c3cc46b15c5210929c8b3a43003044d7a8ac12ea1aeca783d6`. Next compare the 140-target inputs in fresh guest profiles.
