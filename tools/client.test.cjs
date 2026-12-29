@@ -1,0 +1,80 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {act, mount, unmount, players, sockets, events, storage} = require('./tv.cjs');
+const React = require('react');
+const api = require('../api');
+const prefs = require('../preferences');
+const Login = require('../Login').default;
+const Library = require('../Library').default;
+const Player = require('../Player').default;
+const {useLiveChat} = require('../liveChat');
+const {representations} = require('../src/media/adaptive');
+const {controls} = require('../cast/receiver');
+
+test('guest, QR expiry, verified login and logout use the native session', async t=>{
+  let logged = false;
+  global.fetch = async url=>({ok:true,json:async()=>({code:0,data:url.includes('generate')?
+    {url:'https://example.invalid',qrcode_key:'sample'}:url.includes('poll')?{code:86038}:
+    {isLogin:logged,mid:9,uname:'Mock'}})});
+  assert.equal(await api.restoreSession(),false);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const tree = await mount(Login,{s:1,close(){},onAuth(){}});
+  await act(async()=>t.mock.timers.tick(2500));
+  assert.match(JSON.stringify(tree.toJSON()),/QR code expired/);
+  await unmount(tree);
+  logged=true;
+  assert.equal(await api.confirmSession(),true);
+  assert.equal(api.account().mid,9);
+  logged=false;
+  await api.logout();
+  assert.equal(api.account(),null);
+});
+test('saved positions are isolated by account and part',async()=>{
+  const item={id:'BV1234567890',cid:21,title:'Sample'};
+  await Promise.all([prefs.saveProgress(item,23,90,false,'9'),prefs.saveProgress({...item,cid:22},40,90,false,'9')]);
+  assert.deepEqual((await prefs.readSetting('recent.9',[])).map(v=>v.startAt),[40,23]);
+  assert.deepEqual(await prefs.readSetting('recent.guest',[]),[]);
+});
+test('return to the focused card on the same page', async()=>{
+  const rows=[{title:'A',id:'a'},{title:'B',id:'b'}];
+  let view={kind:'popular',page:2,title:'Popular',focus:0};
+  const props={s:1,view,cols:3,scope:'guest',cache:{current:{key:JSON.stringify(['popular',null,null,2,3,'guest']),result:{rows,more:false}}},setView:v=>{view=v;},play(){}};
+  const tree=await mount(Library,props);
+  await act(async()=>tree.root.findAllByType('Pressable').filter(p=>p.props.onLongPress)[1].props.onPress());
+  await unmount(tree);
+  assert.equal(view.page,2);
+  const back=await mount(Library,{...props,view});
+  assert.equal(back.root.findAllByType('Pressable').filter(p=>p.props.onLongPress)[1].props.hasTVPreferredFocus,true);
+  await unmount(back);
+});
+test('DASH prioritizes compatible tracks and preserves the high quality choice',()=>{
+  const rep={baseUrl:'https://example.invalid',codecs:'avc1',width:1920,height:1080};
+  const result=representations({video:[{...rep,id:80},{...rep,id:116},{...rep,id:127,width:7680}],audio:[{...rep,bandwidth:20},{...rep,bandwidth:30}]});
+  assert.deepEqual(result.video.map(x=>x.id),[116,80]);
+  assert.equal(result.audio[0].bandwidth,30);
+});
+test('a cast player releases media, commands and back handlers on exit',async()=>{
+  const tree=await mount(Player,{item:{directUrl:'https://example.invalid/a.mp4',format:'mp4',castKey:1,title:'Cast'},s:1,close(){},play(){}});
+  const video=players.at(-1);
+  assert.equal(video.active,true);
+  assert.equal(video.paused,false);
+  await act(async()=>controls.emit('command',{type:'pause'}));
+  assert.equal(video.paused,true);
+  await unmount(tree);
+  assert.equal(video.active,false);
+  assert.equal(controls.listenerCount('command'),0);
+  assert.equal(events.listenerCount('hardwareBackPress'),0);
+});
+test('leaving a live room cancels a pending reconnect', async t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  api.data=async()=>({room_id:7});
+  api.signed=async()=>({host_list:[{host:'chat.bilibili.com',wss_port:443}],token:'mock'});
+  const tree=await mount(()=>{useLiveChat(7,true);return null;});
+  const socket=sockets.at(-1);
+  await act(async()=>socket.onerror());
+  assert.equal(socket.readyState,3);
+  const count=sockets.length;
+  await unmount(tree);
+  await act(async()=>t.mock.timers.tick(30000));
+  assert.equal(sockets.length,count);
+});

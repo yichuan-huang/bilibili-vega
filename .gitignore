@@ -13,3 +13,6 @@ assets/raw/Dependency-notices.txt
 *.keystore
 .watchman-cookie*
 .DS_Store
+
+dist/
+.measure-memory

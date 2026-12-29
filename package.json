@@ -6,7 +6,8 @@
     "build": "react-native build-vega --build-type Release --target armv7",
     "test": "node --test cast/*.test.js src/media/*.test.js src/i18n/*.test.js",
     "prepare-player": "node tools/prepare-player.cjs",
-    "prebuild": "node tools/package-notices.cjs"
+    "prebuild": "node tools/package-notices.cjs",
+    "test:client": "node --require ./tools/register.cjs --test tools/client.test.cjs"
   },
   "dependencies": {
     "@amazon-devices/react-native-async-storage__async-storage": "2.1.9000000000-rn-83",
@@ -29,11 +30,15 @@
     "@amazon-devices/kepler-module-resolver-preset": "^0.1.15",
     "@amazon-devices/keplerscript-commonmodules": "^1.0.0",
     "@babel/core": "^7.25.0",
+    "@babel/plugin-transform-modules-commonjs": "7.28.6",
+    "@babel/plugin-transform-react-jsx": "7.28.6",
+    "@babel/preset-typescript": "7.28.5",
     "@babel/runtime": "^7.25.0",
     "@react-native-community/cli": "20.0.2",
     "@react-native/babel-preset": "0.83.0",
     "@react-native/metro-config": "0.83.0",
-    "babel-plugin-module-resolver": "^5.0.2"
+    "babel-plugin-module-resolver": "^5.0.2",
+    "react-test-renderer": "19.2.0"
   },
   "kepler": {
     "projectType": "application",

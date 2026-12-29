@@ -1,0 +1,11 @@
+# Verification
+
+Read the current Git status and this log before resuming work. Each checkpoint is a local commit. Run the same tests before changing the next module. Record failures and skipped checks separately from passes.
+
+## A · JavaScript 0.8.7
+
+- 2026-12-28, Apple Silicon macOS. Empty workspace, upstream `425a121da69a6955fbab64af98539f4f77e86770`, MIT. Original lock SHA-256 `37d515c6c7b279eede4b2cac1c28a58ddde4a6c1fb8db0ab7b24ccf68ff5187e`. Original identity `com.iori.bilibilitv`. The unmodified commit is the reference for A.
+- Node 24.24.0. Before installing dependencies the cast suite could not load xmldom. After `npm ci --no-audit --no-fund`, `npm test` passed 13/13 (cast 2, language 2, comments 4, quality 5). Zero skips.
+- Original `npm run build -- --build-number 5 --build-version 0.8.7` generated notices, then stopped in Metro on the missing Amazon TextDecoder polyfill. The installed Vega compatibility tables omit the RN-83 suffix for W3C Media and AsyncStorage. No package from this attempt.
+- Added only test dependencies and build preparation. `npm run test:client` passed 6/6 on the host. `sh docker/check.sh` passed the same 13 + 6 on Node 22. Synthetic QR expiry and login, separate account and part progress, return focus, DASH choice, cast release and canceled live retry. React 19 reports a test renderer deprecation warning.
+- Amazon Shaka 4.16.13-r1.2 archive verified against the upstream digest. SDK build in progress. Next run the same checks after each strict TypeScript batch. Device and package evidence pending.

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+git diff --check
+git diff --cached --check
+docker compose config --quiet
+docker compose run --rm -T check sh -ec '
+  npm ci --ignore-scripts --no-audit --no-fund
+  npm run typecheck --if-present
+  npm run format:check --if-present
+  npm test
+  npm run test:client
+'
