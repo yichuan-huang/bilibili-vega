@@ -1238,3 +1238,24 @@ From Popular in a fresh guest, moved to page 6 and back to page 1 four times. Wa
 | Cast | 199.75 / 220.25 / 220.25 | 201.44 / 206.64 / 206.64 | 311.5 / 337 |
 
 All eight clear calls completed. The median observed change in allocator bytes in use was zero in both workloads. The largest drop was 12 KiB in the catalog and 1 KiB during casting. All 40 page moves succeeded, taking 667.5 / 808 / 822 ms to observe the first card. PSS after the waits was 146.02 / 152.66 / 153.15 MiB. The eight last catalog background readings rose from 136.78 to 152.83 MiB. The experiment does not isolate retained images from other work. Kept the release free of both private cache integrations. Next repeat the paired VOD procedure and check a longer paging sequence on the release.
+
+### Cast controls, delayed segments and audio on build 64
+
+After the first paired VOD run, repeated the [cast procedure](simulator.md#reproduce-the-cast-checks) using local ranges and 56-second H.264/AAC sources. On build 64 the 1080p60 clock held at 31 s while paused, advanced from 38 to 53 s after seeking and had visible movement. The 4K30 clock advanced from 5 to 46 s. The 720p clip started, and 1080p60 HLS advanced from 3 to 37 s before ending. Direct Stop cleared all flags and transport. Re-sending each MP4 immediately after Stop started playback on both 720p and 1080p60. Both repeats on each of the two original guests had failed to start. The separate 60-switch test uses a longer sequence.
+
+| HLS test | Two build 9 controls | Build 64 |
+| --- | --- | --- |
+| One HTTP 503 | At 18 s on both last polls | Retried at 0.59 s. Three flags in 19/19 samples. Clock reached 19 s |
+| One 16 s outage | Reached 29 s after 36 s in both | Reached 29 s. Seven of 36 polls below three flags |
+| 16 s delay on every attempt for one segment | Both stopped at 9 s with two flags by 38 s | Playing at 30 s after 38 s. Eight of 38 polls below three flags |
+| Stop at 13 s with a 24 s reply pending | Both released but retained 9/56 s | No media and 0/0 s with zero flags for the remaining 20/20 polls |
+
+The first 36 five-second PSS samples across the mixed clip sequence were 217.7 / 263.1 / 263.2 MiB. USS was 191.7 / 237.2 / 237.3 MiB. Maximum gap 5.07 s. The host could not uniquely identify the simulator window during that run. No audio data credited. Repeated the timing sequence after filtering by the visible simulator executable and geometry. Retried the pause/seek part separately because its window was unavailable on the second pass too.
+
+| Apparent audio lag, ms | 9, median and markers | 64, median / P95 / high and markers |
+| --- | ---: | ---: |
+| 1080p60 MP4 | 347 (12) | 334 / 334 / 334 (12) |
+| After pause, resume and seek to 38 s | 331.5 (4) | 334 / 335 / 335 (7) |
+| 1080p60 HLS | 351 (14) | 351 / 351 / 351 (14) |
+
+The repeated 4K measurement detected 19 tones. There was no validated frame matcher at that resolution. The second pass missed a screenshot and had a 9.06 s memory gap. The guest's cumulative full memory pressure counter reached 2.91 s by the end of the repeat. Exclude its memory readings from the version comparison. The app stayed present with no matching incident in guest history. The SDK export was empty. The [native control](#packaged-media-timing-control) showed a comparable offset. Kept device timing unchanged. Next combine both paired episode runs and verify warm and cold interruptions.
