@@ -637,3 +637,25 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   assert.equal(ranges.length, count);
   assert.deepEqual(failures, []);
 });
+
+test('a cached Continue Watching card resumes the latest saved time after backing out', async (t) => {
+  appFixture(t);
+  const { saveProgress } = require('../preferences');
+  const { listVideos } = require('../libraryApi');
+  const item = { id: 'BV1234567890', cid: 42, title: 'Episode' };
+  await saveProgress(item, 12, 90, false);
+  const recent = await listVideos(
+    { kind: 'recent' },
+    1,
+    6,
+    null,
+    new AbortController().signal,
+    'guest',
+  );
+  await saveProgress(item, 70, 90, false);
+  const tree = await mount(Player, { item: recent.rows[0], s: 1, close() {}, play() {} });
+  t.after(() => unmount(tree));
+  const media = players.at(-1);
+  await act(async () => media.dispatchEvent(new Event('loadedmetadata')));
+  assert.equal(media.currentTime, 70);
+});

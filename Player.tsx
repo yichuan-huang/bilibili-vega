@@ -42,7 +42,7 @@ import {
 import { Button, C } from './controls';
 import { cast, controls } from './cast/receiver';
 
-import { saveProgress, readSetting, saveSetting, videoKey } from './preferences';
+import { saveProgress, readSetting, saveSetting, latestPosition } from './preferences';
 let releasing = Promise.resolve();
 function deadline(promise: Promise<unknown> | void, ms: number, label: string) {
   let timer: ReturnType<typeof setTimeout>;
@@ -756,8 +756,9 @@ export default function Player({
       setDetails(info);
       let start = resumeAt.current;
       if (start == null && !item.castKey && !info.roomId) {
-        const recent = await readSetting<Item[]>('recent.' + scope, []);
-        start = recent.find((r) => videoKey(r) === videoKey(info))?.startAt || 0;
+        start = await latestPosition(info, scope);
+        if (!alive) return;
+        resumeAt.current = start;
       }
       let q =
         retry === 0 ? await readSetting(item.roomId ? 'quality.live' : 'quality', 0) : quality;

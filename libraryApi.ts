@@ -135,8 +135,12 @@ export async function listVideos(
         page,
         count,
       );
-    case 'recent':
-      return localPage(await readSetting<Item[]>('recent.' + scope, []), page, count);
+    case 'recent': {
+      // The grid survives playback. Resolve its position from storage on each launch.
+      const entries = await readSetting<Item[]>('recent.' + scope, []);
+      const result = localPage(entries, page, count);
+      return { ...result, rows: result.rows.map((item) => ({ ...item, startAt: undefined })) };
+    }
     case 'regions':
       return {
         rows: regions.map(([id, title]) => folder(title, { kind: 'region', id, title })),

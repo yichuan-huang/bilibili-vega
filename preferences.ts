@@ -30,6 +30,12 @@ export function updateList<T>(key: string, change: (rows: T[]) => T[]) {
 export function videoKey(v: Item) {
   return [v.epid || v.id || v.aid, v.cid || 0].join(':');
 }
+export async function latestPosition(item: Item, scope: string) {
+  const key = 'recent.' + scope;
+  await pending.get(key)?.catch(() => {});
+  const recent = await readSetting<Item[]>(key, []);
+  return recent.find((r) => videoKey(r) === videoKey(item))?.startAt || 0;
+}
 export function saveProgress(
   item: Item,
   at: number,
