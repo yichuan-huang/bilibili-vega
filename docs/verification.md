@@ -1259,3 +1259,23 @@ The first 36 five-second PSS samples across the mixed clip sequence were 217.7 /
 | 1080p60 HLS | 351 (14) | 351 / 351 / 351 (14) |
 
 The repeated 4K measurement detected 19 tones. There was no validated frame matcher at that resolution. The second pass missed a screenshot and had a 9.06 s memory gap. The guest's cumulative full memory pressure counter reached 2.91 s by the end of the repeat. Exclude its memory readings from the version comparison. The app stayed present with no matching incident in guest history. The SDK export was empty. The [native control](#packaged-media-timing-control) showed a comparable offset. Kept device timing unchanged. Next combine both paired episode runs and verify warm and cold interruptions.
+
+### Same episode on builds 9 and 64
+
+Followed the [paired guest procedure](#paired-guest-procedure) twice on each build, including the same 5:05 public episode, 852×480 guest DASH and a twelve-second cycle. Ran the production `compare` from `tools/compare-memory.cjs` on the four runs. Each comparison window contained 120 readings at five-second intervals with no gaps. Combined the two runs per build below. A first picture needs three playback flags and a visible change from the grid. A second image confirms motion. Timings include the automation and public network.
+
+| Measurement | Samples per build | Build 9 | Build 64 |
+| --- | ---: | ---: | ---: |
+| First observed picture, ms | 40 | 2,669 / 2,969 / 3,265 | 2,358 / 2,982 / 3,392 |
+| Warm grid PSS, MiB | 24 | 150.72 / 151.01 / 151.01 | 144.58 / 144.73 / 144.73 |
+| Opening and leaving PSS, MiB | 96 | 181.22 / 191.16 / 191.66 | 180.09 / 194.05 / 196.73 |
+| Opening and leaving USS, MiB | 96 | 155.30 / 165.18 / 165.69 | 154.17 / 168.17 / 170.83 |
+| Five-minute idle PSS on Continue Watching, MiB | 120 | 191.20 / 191.64 / 191.66 | 183.06 / 183.25 / 183.27 |
+| Last idle minute PSS, MiB | 24 | 191.20 / 191.64 / 191.64 | 183.05 / 183.25 / 183.25 |
+| Last idle minute USS, MiB | 24 | 165.28 / 165.67 / 165.67 | 157.14 / 157.29 / 157.29 |
+| Last idle minute minus warm grid, MiB | One median difference per run | +39.75, +41.20 | +38.66, +38.14 |
+
+- Both builds had 40/40 motion checks and 40/40 correct focus returns. All observations at 1.2 and 4 s after Back had zero playback flags. No process change. Swap PSS and DRM stayed zero. The idle grid here is in the foreground.
+- The median first picture was 311 ms earlier. P95 was 13 ms later and the slowest observation was 127 ms later. The starting PSS was already 6.14 MiB lower. The last-minute absolute difference of 8.15 MiB includes that head start. The sampled peak during the cycles increased by 5.07 MiB. Samples taken specifically after motion had medians of 181.8 and 186.2 MiB. Do not infer a uniform memory reduction.
+- Each minute's median during the opening and exit sequence on 64 was 161.12, 175.48, 188.90 and 186.74 MiB on one guest, and 160.72, 177.79, 188.72 and 186.66 on the other. The last minute declined in both. The final idle minute reached 183.25 and 182.86 MiB respectively. Check longer reuse in one process separately.
+- Outside the timing window, canceled a seek preview on the second guest and confirmed a second seek from around 51 to 91 s. Reopening the same episode showed 99 s at the next visible clock reading. Those two additional picture checks took 4,493 and 6,787 ms. Keep them separate from the fixed 40 trials. Next verify Home during load, active and paused playback and intentional process loss.
