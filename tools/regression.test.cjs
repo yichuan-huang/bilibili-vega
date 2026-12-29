@@ -102,3 +102,160 @@ test('a live background return relaunches a fresh stream unless paused', async (
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
   assert.equal(tree.root.findAllByType(Player).length, 0);
 });
+
+function liveSource(qn, host = 'primary') {
+  return {
+    live: {
+      url: 'https://' + host + '.invalid/live.m3u8',
+      qn,
+      line: 1,
+      lines: 2,
+      accept: [10000, 250, 150].map((qn) => ({ qn, label: String(qn) })),
+    },
+  };
+}
+async function liveFixture(t, fetchSource, preference = 10000) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 100000 });
+  storage.clear();
+  storage.set('bilitv.quality.live', String(preference));
+  t.mock.method(api, 'data', async () => ({ room_id: 42, live_status: 1 }));
+  t.mock.method(api, 'roomOffline', async () => false);
+  t.mock.method(api, 'signed', async () => ({}));
+  const requests = [];
+  t.mock.method(api, 'playback', async (item, signal, q, compat, hosts = []) => {
+    requests.push({ q, hosts: [...hosts], signal });
+    return fetchSource(requests.length, signal);
+  });
+  const loads = [];
+  const adapt = require('../src/media/adaptive');
+  t.mock.method(adapt, 'attachAdaptive', async (v, source) => {
+    loads.push(source.live.qn);
+    v.readyState = 4;
+    return { options: [] };
+  });
+  const tree = await mount(Player, {
+    item: { roomId: 42, title: 'Room' },
+    s: 1,
+    close() {},
+    play() {},
+  });
+  t.after(() => unmount(tree));
+  const first = players.at(-1);
+  const step = async (seconds) => {
+    await act(async () => {
+      for (let i = 0; i < seconds; i++) {
+        if (!first.paused) first.currentTime++;
+        first.dispatchEvent(new Event('timeupdate'));
+        t.mock.timers.tick(1000);
+      }
+    });
+  };
+  return { first, loads, requests, step, tree };
+}
+
+test('a lower or failed live probe never replaces the active player, and probes back off', async (t) => {
+  const { first, loads, requests, step, tree } = await liveFixture(t, (n) => {
+    if (n === 3) throw Error('Temporary failure');
+    return liveSource(250);
+  });
+  await step(45);
+  assert.equal(requests.length, 2);
+  assert.equal(players.at(-1), first);
+  assert.deepEqual(loads, [250]);
+  assert.deepEqual(
+    requests.map((x) => x.q),
+    [10000, 10000],
+  );
+  await step(89);
+  assert.equal(requests.length, 2);
+  await step(1);
+  assert.equal(requests.length, 3);
+  await step(100);
+  assert.deepEqual(loads, [250]);
+  assert.equal(first.active, true);
+  assert.equal(storage.get('bilitv.quality.live'), '10000');
+  await act(async () => first.pause());
+  assert.doesNotMatch(JSON.stringify(tree.toJSON()), /预览进度| \/ 0:00/);
+});
+test('the first confirmed higher tier reuses the probed source exactly once', async (t) => {
+  const { first, loads, requests, step } = await liveFixture(t, (n) =>
+    liveSource(n === 1 ? 250 : 10000),
+  );
+  await step(45);
+  assert.deepEqual(loads, [250, 10000]);
+  assert.equal(first.active, false);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].q, 10000);
+  assert.equal(players.filter((p) => p.active).length, 1);
+});
+test('a delayed upgrade probe cannot unpause playback or override an explicit pause', async (t) => {
+  let complete;
+  const { first, loads, step, requests } = await liveFixture(t, (n) =>
+    n === 1
+      ? liveSource(250)
+      : new Promise((resolve) => {
+          complete = resolve;
+        }),
+  );
+  await step(45);
+  await act(async () => first.pause());
+  await act(async () => complete(liveSource(10000)));
+  await step(100);
+  assert.equal(requests.length, 2);
+  assert.equal(players.at(-1), first);
+  assert.equal(first.paused, true);
+  assert.deepEqual(loads, [250]);
+});
+test('a live end checks the room and releases media instead of running VOD end policy', async (t) => {
+  const { first, tree, requests } = await liveFixture(t, (n) => {
+    if (n > 1) throw new api.LiveEnded();
+    return liveSource(250);
+  });
+  await act(async () => first.dispatchEvent(new Event('ended')));
+  await act(async () => t.mock.timers.tick(1100));
+  assert.equal(requests.length, 2);
+  assert.match(JSON.stringify(tree.toJSON()), /已下播|未开播/);
+  assert.doesNotMatch(JSON.stringify(tree.toJSON()), /播放完毕/);
+  assert.equal(players.filter((p) => p.active).length, 0);
+});
+
+test('room state can end a moving feed and a failed status check leaves playback alone', async (t) => {
+  const { first, step, tree } = await liveFixture(t, () => liveSource(250), 0);
+  api.roomOffline.mock.mockImplementationOnce(async () => {
+    throw Error('No status');
+  });
+  api.roomOffline.mock.mockImplementationOnce(async () => true, 1);
+  await step(30);
+  assert.equal(first.active, true);
+  await step(30);
+  assert.equal(first.active, false);
+  assert.match(JSON.stringify(tree.toJSON()), /已下播/);
+  assert.equal(api.roomOffline.mock.callCount(), 2);
+  await step(60);
+  assert.equal(api.roomOffline.mock.callCount(), 2);
+});
+test('a pending upgrade is aborted on exit and a late response cannot create a player', async (t) => {
+  let finish;
+  const { first, step, requests, tree } = await liveFixture(t, (n) =>
+    n === 1
+      ? liveSource(250)
+      : new Promise((done) => {
+          finish = done;
+        }),
+  );
+  await step(45);
+  const count = players.length;
+  await unmount(tree);
+  assert.equal(requests.at(-1).signal.aborted, true);
+  await act(async () => finish(liveSource(10000)));
+  assert.equal(first.active, false);
+  assert.equal(players.length, count);
+});
+test('a live startup that never reaches a frame rotates within 13 seconds', async (t) => {
+  const { requests } = await liveFixture(t, () => liveSource(250), 0);
+  await act(async () => t.mock.timers.tick(12000));
+  await act(async () => t.mock.timers.tick(600));
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1].hosts, ['primary.invalid']);
+  assert.equal(storage.get('bilitv.quality.live'), '0');
+});

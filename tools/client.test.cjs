@@ -145,12 +145,16 @@ test('leaving a live room cancels a pending reconnect', async (t) => {
   assert.equal(sockets.length, count);
 });
 
-test('new package defaults to Chinese, preserves system preference and waits on VOD resume', async () => {
+test('new package defaults to Chinese, preserves system preference and waits on VOD resume', async (t) => {
   const { rn } = require('./tv.cjs');
   require('../index');
   const { defaults, message } = require('../presentation');
   assert.equal(defaults.lang, 'zh');
   assert.equal(message('resume', 'es'), 'Seguir viendo');
+  t.mock.method(api, 'videoDetails', async (item) => ({ ...item, cid: 7 }));
+  t.mock.method(api, 'playback', async () => ({
+    parts: [{ url: 'https://example.invalid/sample.mp4', seconds: 60 }],
+  }));
   storage.set('cast.enabled', '0');
   global.fetch = async (url) => ({
     ok: true,
@@ -194,7 +198,9 @@ test('live recovery rotates then lowers quality and restores the preferred choic
   assert.equal(state.preferred, 80);
   state.received(offer(64, 'c'), 2000);
   for (let i = 1; i < 45; i++) assert.equal(state.tick(2000 + 1000 * i, i, false, true), 'idle');
-  assert.equal(state.tick(47000, 45, false, true), 'restore');
+  assert.equal(state.tick(47000, 45, false, true), 'probe');
+  assert.equal(state.target, 64);
+  assert.equal(state.confirmUpgrade(80), true);
   assert.equal(state.target, 80);
   state.retry();
   assert.equal(state.target, 64);

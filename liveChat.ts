@@ -43,7 +43,7 @@ function packets(b: Buffer, accept: (op: number, msg: Fields) => void, depth = 0
       accept(op, record(JSON.parse(body.toString('utf8'))));
   }
 }
-export function useLiveChat(room: number | undefined, enabled: boolean) {
+export function useLiveChat(room: number | undefined, enabled: boolean, onEnd?: () => void) {
   const [messages, setMessages] = useState<LiveComment[]>([]),
     [state, setState] = useState('');
   useEffect(() => {
@@ -127,6 +127,10 @@ export function useLiveChat(room: number | undefined, enabled: boolean) {
                 }, 30000);
                 return;
               }
+              if (msg.cmd === 'PREPARING') {
+                onEnd?.();
+                return;
+              }
               if (
                 str(msg.cmd).split(':')[0] === 'DANMU_MSG' &&
                 Array.isArray(msg.info) &&
@@ -169,6 +173,6 @@ export function useLiveChat(room: number | undefined, enabled: boolean) {
       clearTimeout(retry);
       if (flush) clearTimeout(flush);
     };
-  }, [room, enabled]);
+  }, [room, enabled, onEnd]);
   return { messages, state };
 }

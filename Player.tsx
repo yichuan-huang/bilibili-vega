@@ -33,6 +33,7 @@ import {
   clock,
   videoDetails,
   playback,
+  roomOffline,
   mediaHeaders,
   castQualitySource,
   reportHistory,
@@ -117,6 +118,8 @@ export default function Player({
     forceMP4 = useRef(false),
     attempts = useRef(0),
     liveRecovery = useRef(new LiveRecovery()),
+    upgrade = useRef<Source | null>(null),
+    checkRoom = useRef<(() => void) | null>(null),
     speed = useRef(1);
   const [trackSize, setTrackSize] = useState(''),
     [nativeSize, setNativeSize] = useState(''),
@@ -134,7 +137,10 @@ export default function Player({
     stayPaused.current = isPaused.current;
     forceMP4.current = false;
     attempts.current = 0;
-    if (item.roomId) liveRecovery.current.reset(q);
+    if (item.roomId) {
+      upgrade.current = null;
+      liveRecovery.current.reset(q);
+    }
     setQuality(q);
     setRetry((n) => n + 1);
     setMenu('');
@@ -240,7 +246,12 @@ export default function Player({
   }, [segment?.start, prefs.autoSkip, paused]);
   const mask = useMask(extra.mask, prefs.mask && prefs.danmaku, ref);
   const [chatOpen, setChatOpen] = useState(false);
-  const chat = useLiveChat(details.roomId, prefs.danmaku || chatOpen || menu === 'chat');
+  const onRoomEnd = React.useCallback(() => checkRoom.current?.(), []);
+  const chat = useLiveChat(
+    details.roomId,
+    !broken && (prefs.danmaku || chatOpen || menu === 'chat'),
+    onRoomEnd,
+  );
   const commentTime = React.useCallback(() => {
     if (!ready.current) return 0;
     const time = ref.current?.currentTime;
@@ -273,6 +284,7 @@ export default function Player({
   }
   function fail(m: string) {
     clearTimeout(hide.current);
+    setMenu('');
     setBroken(true);
     setVisible(true);
     setMessage(m);
@@ -400,6 +412,7 @@ export default function Player({
     }
   });
   useEffect(() => {
+    if (broken) return;
     const cancel = new AbortController();
     let lastSaved = -1,
       lastReport = 0,
@@ -413,8 +426,62 @@ export default function Player({
       building = true;
     let started = false;
     const recovery = liveRecovery.current;
+    const candidate = upgrade.current;
+    upgrade.current = null;
+    let probing = false;
+    let checkingRoom = false;
+    let lastCheck = Date.now();
     let reconnect: ReturnType<typeof setTimeout> | undefined;
     let monitor: ReturnType<typeof setInterval> | undefined;
+    async function verifyRoom() {
+      if (!alive || !item.roomId || checkingRoom || reconnect) return;
+      checkingRoom = true;
+      lastCheck = Date.now();
+      try {
+        const ended = await roomOffline(item.roomId, cancel.signal);
+        if (alive && !reconnect && ended) fail('offline');
+      } catch {
+        // A missed status check is not evidence that a working stream has ended.
+      } finally {
+        checkingRoom = false;
+      }
+    }
+    async function probe(info: Item) {
+      if (probing) return;
+      probing = true;
+      const request = new AbortController();
+      const abort = () => request.abort();
+      const timer = setTimeout(abort, 8000);
+      const requested = recovery.preferred;
+      cancel.signal.addEventListener('abort', abort);
+      try {
+        const next = await playback(info, request.signal, requested);
+        if (!alive || reconnect || recovery.preferred !== requested) return;
+        if (
+          request.signal.aborted ||
+          isPaused.current ||
+          v.paused ||
+          v.seeking ||
+          v.readyState < 3
+        ) {
+          recovery.confirmUpgrade(undefined);
+          return;
+        }
+        if (recovery.confirmUpgrade(next.live?.qn)) {
+          upgrade.current = next;
+          setMessage('autoRestore');
+          setRetry((n) => n + 1);
+        }
+      } catch (e) {
+        if (!alive || reconnect || recovery.preferred !== requested) return;
+        if (e instanceof LiveEnded) fail('offline');
+        else recovery.confirmUpgrade(undefined);
+      } finally {
+        probing = false;
+        clearTimeout(timer);
+        cancel.signal.removeEventListener('abort', abort);
+      }
+    }
     function retryLive(decode = false) {
       if (!alive || reconnect) return;
       clearInterval(monitor);
@@ -430,16 +497,19 @@ export default function Player({
         if (alive) setRetry((n) => n + 1);
       }, delay);
     }
-    const watchdog = setTimeout(() => {
-      if (alive && !started) {
-        if (item.roomId) {
-          retryLive();
-          return;
+    const watchdog = setTimeout(
+      () => {
+        if (alive && !started) {
+          if (item.roomId) {
+            retryLive();
+            return;
+          }
+          cast.reportState({ playState: 'error' });
+          fail('电视在 35 秒内没有开始播放。请重试或重新投屏。');
         }
-        cast.reportState({ playState: 'error' });
-        fail('电视在 35 秒内没有开始播放。请重试或重新投屏。');
-      }
-    }, 35000);
+      },
+      item.roomId ? 12000 : 35000,
+    );
     const previous = releasing;
     let initialization: Promise<void> | undefined;
     const restorePhone = () => {
@@ -496,7 +566,6 @@ export default function Player({
         setNativeSize(size);
       }
     }
-    setBroken(false);
     setMessage('正在载入视频…');
     setTime(Math.floor(resumeAt.current || 0));
     setTotal(0);
@@ -616,6 +685,10 @@ export default function Player({
         }
       },
       ended: () => {
+        if (item.roomId) {
+          retryLive();
+          return;
+        }
         if (part.current + 1 < parts.current.length)
           loadPart(part.current + 1).catch(() => fail('下一段播放失败'));
         else {
@@ -683,14 +756,15 @@ export default function Player({
       let q =
         retry === 0 ? await readSetting(item.roomId ? 'quality.live' : 'quality', 0) : quality;
       if (!alive) return;
+      setQuality(q);
       if (item.roomId) {
         if (retry === 0) recovery.reset(q);
         q = recovery.target;
       }
-      setQuality(q);
       let source: Source | undefined;
       try {
-        source = await playback(info, cancel.signal, q, forceMP4.current, recovery.hosts);
+        source =
+          candidate ?? (await playback(info, cancel.signal, q, forceMP4.current, recovery.hosts));
         if (!alive) return;
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
@@ -760,6 +834,7 @@ export default function Player({
             setGrade(namedQuality(track.id, source.support));
           }
           if (source.live) {
+            checkRoom.current = verifyRoom;
             monitor = setInterval(() => {
               if (!alive || reconnect) return;
               const status = recovery.tick(
@@ -769,10 +844,8 @@ export default function Player({
                 v.readyState >= 3,
               );
               if (status === 'stalled') retryLive();
-              if (status === 'restore') {
-                setMessage('autoRestore');
-                setRetry((n) => n + 1);
-              }
+              if (status === 'probe') void probe(info);
+              else if (Date.now() - lastCheck >= 30000) void verifyRoom();
             }, 1000);
             setGrade(source.live.accept.find((o) => o.qn === source?.live?.qn)?.label || '');
           }
@@ -856,6 +929,7 @@ export default function Player({
     });
     return () => {
       alive = false;
+      checkRoom.current = null;
       hold.stop();
       cancel.abort();
       clearTimeout(reconnect);
@@ -889,7 +963,7 @@ export default function Player({
       lastSource.current = null;
       selectVariant.current = null;
     };
-  }, [item.id, retry]);
+  }, [item.id, item.roomId, retry, broken]);
   const choices = alternate.current ? available : lookup?.choices || available;
   const hasManifestChoices = (variants?.choices?.length || 0) > 1;
   const canLookup = canFindCastQuality(item, variants);
@@ -932,7 +1006,7 @@ export default function Player({
         preview={preview}
         menu={menu}
       />
-      {chatOpen && !menu && (
+      {chatOpen && !menu && !broken && (
         <View
           style={{
             position: 'absolute',
@@ -1031,10 +1105,9 @@ export default function Player({
                 t(paused ? '已暂停' : '播放中') +
                   '   ' +
                   clock(time) +
-                  ' / ' +
-                  clock(total) +
-                  '     ' +
-                  t('◀ ▶ 预览进度　上下 打开控制栏')}
+                  (item.roomId
+                    ? '     ' + t('liveKeys')
+                    : ' / ' + clock(total) + '     ' + t('◀ ▶ 预览进度　上下 打开控制栏'))}
           </Text>
           {broken && (
             <View style={{ flexDirection: 'row', marginTop: 16 * s }}>
@@ -1043,6 +1116,8 @@ export default function Player({
                 preferred
                 onPress={() => {
                   liveRecovery.current.reset(quality);
+                  upgrade.current = null;
+                  setBroken(false);
                   setRetry((a) => a + 1);
                 }}
               >
@@ -1186,6 +1261,8 @@ export default function Player({
                           () => {
                             setMenu('');
                             liveRecovery.current.target = liveRecovery.current.actual;
+                            stayPaused.current = isPaused.current;
+                            upgrade.current = null;
                             setRetry((n) => n + 1);
                           },
                         ],
@@ -1280,10 +1357,7 @@ export default function Player({
                           scale={s}
                           onPress={() => chooseBili(q, item.directUrl ? lookup?.info : null)}
                         >
-                          {(item.roomId ? liveRecovery.current.preferred : quality) === q &&
-                          (!item.directUrl || alternate.current)
-                            ? '✓ '
-                            : ''}
+                          {quality === q && (!item.directUrl || alternate.current) ? '✓ ' : ''}
                           {qualityLabel(label, prefs.lang)}
                         </Button>
                       ))}

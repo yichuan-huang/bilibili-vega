@@ -398,6 +398,10 @@ export class LiveEnded extends Error {
   }
 }
 export const LIVE = 'https://api.live.bilibili.com';
+export async function roomOffline(room: number, signal: AbortSignal) {
+  const result = await data('/room/v1/Room/room_init', { id: room }, signal, LIVE);
+  return result.live_status === 0 || result.live_status === 2;
+}
 export async function playback(
   item: Item,
   signal: AbortSignal,

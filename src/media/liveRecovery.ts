@@ -16,6 +16,7 @@ export class LiveRecovery {
   private fallback = 0;
   private unsupported = new Set<number>();
   reset(q: number) {
+    this.restoredAt = 0;
     this.preferred = q;
     this.target = q;
     this.actual = 0;
@@ -38,7 +39,18 @@ export class LiveRecovery {
     if (!this.target) this.target = live.qn;
     if (live.qn < this.preferred) this.target = live.qn;
     const host = new URL(live.url).host;
-    if (!this.hosts.includes(host)) this.hosts.push(host);
+    this.hosts = [...this.hosts.filter((h) => h !== host), host].slice(-8);
+  }
+  // Only a confirmed response may change the current target or discard line history.
+  confirmUpgrade(offered: number | undefined) {
+    if (!offered || offered < this.preferred || offered <= this.actual) {
+      this.cooldown = Math.min(300000, this.cooldown * 2);
+      return false;
+    }
+    this.fallback = this.actual;
+    this.target = this.preferred;
+    this.hosts = [];
+    return true;
   }
   retry(decode = false) {
     if (++this.failures > 7) return null;
@@ -80,12 +92,12 @@ export class LiveRecovery {
       now - this.restoredAt >= this.cooldown
     ) {
       this.restoredAt = now;
-      this.fallback = this.actual;
-      this.target = this.preferred;
-      this.hosts = [];
-      return 'restore';
+      return 'probe';
     }
-    if (this.actual >= this.preferred) this.fallback = 0;
+    if (this.actual >= this.preferred && now - this.stableAt >= 30000) {
+      this.fallback = 0;
+      this.cooldown = 45000;
+    }
     return 'idle';
   }
 }
