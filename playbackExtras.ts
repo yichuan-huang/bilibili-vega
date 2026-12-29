@@ -21,6 +21,7 @@ export function useExtras(
   total: number,
   prefs: Prefs,
   preview: number | null,
+  controlsUsed: boolean,
 ) {
   const [segments, setSegments] = useState<unknown>([]);
   useEffect(() => {
@@ -43,18 +44,23 @@ export function useExtras(
   const manager = useRef<ReturnType<typeof createDanmakuSegments> | null>(null),
     clock = useRef(time);
   clock.current = time;
+  // Leave optional track and chapter data out of short previews. Once opened,
+  // the controls keep their selection for this player, including while hidden.
+  const needMetadata = Boolean(
+    controlsUsed || prefs.subLang || prefs.secondary || (prefs.mask && prefs.danmaku),
+  );
+  useEffect(() => setShot(null), [item.aid, item.cid]);
   useEffect(() => {
     let live = true;
     const c = new AbortController();
     setMeta(null);
     setTrack('');
     setErr('');
-    setShot(null);
-    if (item.aid && item.cid)
+    if (needMetadata && item.aid && item.cid)
       signed('/x/player/wbi/v2', { aid: item.aid, cid: item.cid }, c.signal)
         .then((v) => {
           if (live) {
-            setMeta(v);
+            setMeta({ dm_mask: v.dm_mask, subtitle: v.subtitle, view_points: v.view_points });
             setTrack(prefs.subLang || '');
           }
         })
@@ -65,7 +71,7 @@ export function useExtras(
       live = false;
       c.abort();
     };
-  }, [item.aid, item.cid]);
+  }, [item.aid, item.cid, needMetadata]);
   const want = preview !== null;
   useEffect(() => {
     if (!want || shot || !item.id || !item.cid) return;
@@ -211,6 +217,7 @@ export function useExtras(
   }, [subtitle, prefs.translation, prefs.lang]);
   return {
     mask: record(meta?.dm_mask),
+    loadingMetadata: Boolean(needMetadata && item.aid && item.cid && !meta && !err),
     tracks,
     track,
     setTrack,

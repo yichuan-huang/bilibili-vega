@@ -99,6 +99,7 @@ export default function Player({
     };
   }, [manager, hold]);
   const [menu, setMenu] = useState(''),
+    [controlsUsed, setControlsUsed] = useState(false),
     [quality, setQuality] = useState(0),
     [available, setAvailable] = useState<Choice[]>([]),
     [format, setFormat] = useState(''),
@@ -239,7 +240,7 @@ export default function Player({
   const { prefs, change } = React.useContext(Display);
   const prefRef = useRef(prefs);
   prefRef.current = prefs;
-  const extra = useExtras(details, time, total, prefs, preview);
+  const extra = useExtras(details, time, total, prefs, preview, controlsUsed);
   const segment = extra.segments.find((x) => x.start <= time && x.end > time);
   const lastSkipped = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -410,6 +411,7 @@ export default function Player({
     if (e.eventType === 'playPause' || e.eventType === 'playpause') press.current.toggle();
     if (['up', 'down'].includes(e.eventType)) {
       hold.stop();
+      setControlsUsed(true);
       setMenu(e.eventType === 'down' ? 'bottom' : 'main');
       setVisible(true);
       clearTimeout(hide.current);
@@ -1575,7 +1577,9 @@ export default function Player({
                     </View>
                   )}
                   {!extra.tracks.length && (
-                    <Text style={txt}>{extra.error || '片源未提供字幕'}</Text>
+                    <Text style={txt}>
+                      {extra.loadingMetadata ? '正在载入…' : extra.error || '片源未提供字幕'}
+                    </Text>
                   )}
                 </>
               ) : menu === 'chapters' ? (

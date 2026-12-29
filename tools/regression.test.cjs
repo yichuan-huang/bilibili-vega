@@ -909,3 +909,46 @@ test('live controls reuse one playhead sample and never read native media during
   await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
   assert.deepEqual([reads, buffers], [7, 1]);
 });
+
+test('unused subtitles and chapters stay off the startup path until the first controls', async (t) => {
+  appFixture(t);
+  const signed = t.mock.method(api, 'signed', async () => ({
+    view_points: [{ title: 'One', from: 5, content: 'Chapter' }],
+    subtitle: { subtitles: [{ lan: 'en', lan_doc: 'English' }] },
+  }));
+  const tree = await mount(Player, {
+    item: { id: 'BV1234567890', title: 'Test', aid: 81, cid: 42 },
+    close() {},
+    play() {},
+    s: 1,
+  });
+  t.after(() => unmount(tree));
+  assert.equal(players.at(-1).paused, false);
+  assert.equal(signed.mock.callCount(), 0);
+  for (const eventType of ['down', 'up']) {
+    await act(async () => events.emit('remote', { eventType, eventKeyAction: 0 }));
+    assert.match(JSON.stringify(tree.toJSON()), /章节/);
+    await act(async () => events.emit('hardwareBackPress'));
+  }
+  assert.equal(signed.mock.callCount(), 1);
+  assert.equal(signed.mock.calls[0].arguments[0], '/x/player/wbi/v2');
+});
+
+test('saved subtitles and active masks still fetch their metadata at startup', async (t) => {
+  t.mock.method(global, 'fetch', async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  }));
+  const { useExtras } = require('../playbackExtras');
+  const { defaults } = require('../presentation');
+  const signed = t.mock.method(api, 'signed', async () => ({}));
+  const item = { title: 'Fixture', aid: 81, cid: 42 };
+  for (const mode of [{ subLang: 'en' }, { secondary: 'es' }, { mask: true, danmaku: true }]) {
+    const tree = await mount(() => {
+      useExtras(item, 0, 100, { ...defaults, ...mode }, null, false);
+      return null;
+    }, {});
+    await unmount(tree);
+  }
+  assert.equal(signed.mock.callCount(), 3);
+});
