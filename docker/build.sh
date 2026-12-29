@@ -15,7 +15,7 @@ npm run typecheck
 npm run prepare-player -- "$SHAKA_REL_DIR"
 npm run prebuild
 version=$(node -p 'require("./package.json").version')
-number=${BUILD_NUMBER:-10}
+number=${BUILD_NUMBER:-11}
 node_modules/.bin/react-native build-vega --build-type Release --target "$target" --build-number "$number" --build-version "$version"
 set -- "build/$target-release/"*.vpkg
 test "$#" = 1
