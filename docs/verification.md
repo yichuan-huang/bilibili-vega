@@ -1040,3 +1040,58 @@ On the same process, returned to the grid after two sets of four plays. Requeste
 
 - `8570f46` adds a minimal allocator hint after background release and on memory warnings. The generated bindings come from the checked-in TypeScript contract. The package must register both TurboModules. An initial negative check against the real build 53 archive found an unrelated library without the module list. `46949a8` scopes the lookup to the application library. Repeating the check rejected that old archive with `Missing BiliMemory`.
 - `7f7367e` schedules one hint after five seconds away from the player. The offline test verifies no call at initial launch, no call during rapid replay, one call after exit and cancellation on Home or unmount. All three Home and warning tests and the delayed exit test first failed on the earlier implementation. The host strict gate and 13 + 72 + 19 tests passed with zero skips. Next compare packaged and streamed copies of the same media, then test the release packages without instrumentation.
+
+### Packaged media timing control
+
+Private pilot 51 added a generated 1080p60 numbered MP4 to the build 50 archive and allowed the native player to open it directly. The AArch64 strict gate, ABI and 15-entry VPT check passed. SHA-256 `4c846769d45030e16ac4b9b2f06340951b914e3adc7f85dfb09939605b2a1156`. No fixture or path switch in the distributed app. This follows the [Vega native player API](https://developer.amazon.com/docs/vega/2.0/media-player-hello-world).
+
+The window capture provided audio and zero screen samples. Used [numbered frames](simulator.md#audio-timing-control) from the simulator screenshot endpoint, timed at request midpoints. In each 23 s capture the detector matched 20 numbered frames. All six playing cases showed motion, three media flags and an advancing clock. Initial captures overlapped a separate Docker build. The last asset and MP4 trials ran after the build.
+
+| Same guest, in order | Tones | Apparent median audio lag in ms |
+| --- | ---: | ---: |
+| Packaged file URI | 11 | 357 |
+| Native LAN HTTP URL | 0 | No picture or active flags by 16.54 s |
+| Packaged absolute path | 11 | 348 |
+| HTTP MP4 using the app's range reader | 10 | 344 |
+| Local HLS through Shaka | 10 | 338 |
+| Packaged file URI again | 11 | 358 |
+| HTTP MP4 using the range reader again | 10 | 351 |
+
+Stop cleared the sender and flags after every attempt. No matching incident. An offset of similar magnitude occurs with the native packaged file, without the HTTP reader, MP4Box, Shaka or a delivery network. This comparison cannot distinguish emulator output delay from host measurement effects or establish hardware sync. Avoid a hard-coded time correction. The native HTTP attempt remained in transition, so keep range playback for these casts.
+
+## Release regression · 1.0.1 build 60
+
+Used a fresh Git archive of `325c65e6b1003e65b289324529e24824eeface86`. On the same Apple Silicon host ran `docker compose run --build --rm -T build sh docker/build.sh` and `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Both passed the strict application gate with the same 44 vendor findings, VPT, ABI, both TurboModule registrations and all 14 entries. Confirmed both SHA-256 files on the host. Only AArch64 ran on the simulator.
+
+| Target | Package in dist | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| ARMv7 | `bilibili-vega-1.0.1-60-armv7.vpkg` | 1,995,656 | `6d204e8720b40dd9e63400d5d4315422e9292c20844ce1c3f71fc9750fae064b` |
+| AArch64 | `bilibili-vega-1.0.1-60-aarch64.vpkg` | 2,034,918 | `5610daa5ec2c9b5ae7e7f35e7ab81b4e3bf6075c5d827f3104e65e5795998d64` |
+
+### Recommendation changes, playback errors and an audio control
+
+In separate clean guests, tapped six adjacent live recommendations under each package. The lists changed between launches, with no matched cards. Use these as descriptive results only. The five successful picture times in ms (median / nearest-rank P95 / maximum) were 2,982 / 4,116 / 4,116 on build 9 and 3,761 / 3,811 / 3,811 on build 60. One entry per list did not start by 39.8 s. Build 9 still showed loading. Build 60 showed Retry. A separate trace of the failing card saw three timeouts across lines 1, 2 and 1, no advancing clock and Retry at 35.33 s. Back returned to the same card. Focus identity matched even where a strict bounds comparison initially failed on layout rounding.
+
+- Build 9, preferred 10000 and offered 250. In 168 s the clock reset three times. All three VLCM media flags were absent for runs of 1.75, 1.25 and 1.25 s. PSS over 672 samples was 197.5 / 204.5 / 205.5 MiB. Six short system audio probes contained signal.
+- Build 60, available 10000. The clock advanced from 14 to 142 s over 128 s. All 512 samples had at least one flag, all four audio windows contained signal and five picture pairs changed. PSS was 199.4 / 201.4 / 201.6 MiB.
+- Build 60, preferred 10000 and offered 250. The line changed after an initial 1.75 s zero-flag gap. Playback continued at 250 until about 151 s, then stopped. PSS over 672 samples was 218.0 / 234.5 / 235.5 MiB. Retry encountered native media error 3. The client incorrectly called this a timeout.
+- In the same failing guest a 56 s local H.264 + AAC MP4 stopped at 8 s with seven audio sink error callbacks, one media error 3 and zero non-silent buffers out of 1,001. Removing AAC without changing the H.264 stream allowed the clip to reach 19 s by the 20 s observation. On a separate build 9 guest both controls reached 19 s with 80/970 and 0/965 non-silent buffers respectively. No matching crash, ANR, low-memory kill or media reclaim incident was found. This isolates a guest audio failure that can also affect local playback. It does not explain every live timeout or identify every error 3 as an audio fault.
+
+### Recovery at the lowest live tier
+
+Four new tests failed on build 60. In `0306f65`, keep the existing overall retry and startup limits. On native media error 3, lower the quality where possible or renew at the floor once, preserving failed line history there. A repeated error at that tier offers manual Retry and names the media error. Buffered progress for 30 seconds clears the transient failure history, so preferred quality can return after stability. Pause and repeated buffering do not replenish the budget. A terminal direct media error also uses the localized message. Host typecheck and `npm test`, `npm run test:client`, `npm run test:soak` passed 13 + 76 + 19 tests with no skips and 44 known vendor diagnostics.
+
+## Release regression · 1.0.1 build 61
+
+Built a clean archive of `8eacfb05657010180d022a13cf779b96d36bddf1` on the same Apple Silicon host with SDK 2.0.15159. Both `docker compose run --build --rm -T build sh docker/build.sh` and `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh` passed strict app type checking, VPT, ABI validation, both native registrations and 14 package entries. Rechecked both SHA-256 files on the host. All simulator runs below use the AArch64 release unless explicitly marked as controls. No physical device, replacement installation, real account or social write.
+
+| Target | Package in dist | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| ARMv7 | `bilibili-vega-1.0.1-61-armv7.vpkg` | 1,995,577 | `137f6e2076fb13b8f8be54e7ae010d2daffa8f3e37cc9e780c257b6f043ef475` |
+| AArch64 | `bilibili-vega-1.0.1-61-aarch64.vpkg` | 2,034,810 | `bb4a1374e797031290e00e5a62805a768c700565017771ae840cea3d32387645` |
+
+### Isolated native playback and synthetic failures
+
+A local AArch64 control from the build 61 commit used a loopback HLS fixture with a numbered picture and AAC, synthetic tier metadata and a call to the recovery callback after four seconds on each of the first three decoders. Build 62 was confined to the test directory, SHA-256 `c49d505bb254330c0b975496a581b030c5d00780bcd3ee22926cf3eb7078e6ae`. The release contains no injection.
+
+The first 250 failure reconnected at 4.86 s. The second left zero media flags and focused Retry at 10.75 s with the localized media error 3. The prompt persisted until confirmation. A manual retry started at 10000. The third failure at 4.37 s brought back 250 by 5.40 s. The panel showed 10000 again at 51.60 s and the renewed clock reached 13 s by the end. No matching system incident. This checks recovery timing, controls and real decoder replacement. The two tier labels shared one test video, so a bitrate change or repair of a broken simulator sound output is outside this control. Next repeat the room, lifecycle, remote and cast workloads on the unchanged release.
