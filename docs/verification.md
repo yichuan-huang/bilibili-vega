@@ -9,3 +9,7 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 - Original `npm run build -- --build-number 5 --build-version 0.8.7` generated notices, then stopped in Metro on the missing Amazon TextDecoder polyfill. The installed Vega compatibility tables omit the RN-83 suffix for W3C Media and AsyncStorage. No package from this attempt.
 - Added only test dependencies and build preparation. `npm run test:client` passed 6/6 on the host. `sh docker/check.sh` passed the same 13 + 6 on Node 22. Synthetic QR expiry and login, separate account and part progress, return focus, DASH choice, cast release and canceled live retry. React 19 reports a test renderer deprecation warning.
 - Amazon Shaka 4.16.13-r1.2 archive verified against the upstream digest. SDK build in progress. Next run the same checks after each strict TypeScript batch. Device and package evidence pending.
+
+## B · TypeScript migration
+
+1. Strict checks enabled. Migrated language, navigation, quality and comment scheduling. Node loads production TS via the same Babel test hook as A. Both test suites passed 13 + 6 on Node 24. Next migrate requests, storage and cast.

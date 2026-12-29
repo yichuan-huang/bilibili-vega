@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "types": ["node", "react"],
+    "lib": ["ES2022", "DOM"],
+    "paths": {"react-native": ["./node_modules/@amazon-devices/react-native-kepler/types/index.d.ts"]}
+  },
+  "include": ["*.ts", "*.tsx", "src/**/*.ts", "cast/**/*.ts", "upstream/**/*.ts"],
+  "exclude": ["src/media/polyfills", "node_modules", "build", "dist"]
+}
