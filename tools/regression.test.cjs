@@ -488,3 +488,35 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   await resource.destroy();
   assert.equal(global.gmedia, null);
 });
+
+test('observed drops never go backwards on transient zero counters or decoder replacement', () => {
+  const { FrameTally, sourceRate } = require('../src/media/statistics');
+  const tally = new FrameTally();
+  const update = (totalVideoFrames, droppedVideoFrames) =>
+    tally.sample({ totalVideoFrames, droppedVideoFrames });
+  assert.equal(update(0, 0), undefined);
+  assert.equal(update(400, 0), 0);
+  assert.equal(update(900, 19), 19);
+  assert.equal(update(0, 0), 19);
+  assert.equal(update(1400, 19), 19);
+  assert.equal(update(1600, 0), 19);
+  assert.equal(update(30, 2), 21);
+  tally.nextStream();
+  assert.equal(update(90, 3), 24);
+  assert.equal(update(90, 900), 24);
+  assert.equal(sourceRate('60000/1001'), 59.94);
+  assert.equal(sourceRate('24/0'), undefined);
+  assert.equal(sourceRate('NaN'), undefined);
+  assert.equal(sourceRate(0), undefined);
+});
+test('live controls never present the on-demand scrubber or a zero duration', async (t) => {
+  const { tree, step } = await liveFixture(t, () => liveSource(250), 0);
+  await step(3);
+  await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+  const texts = tree.root
+    .findAllByType('Text')
+    .map((v) => v.children.filter((s) => typeof s === 'string').join(''))
+    .join('\n');
+  assert.match(texts, /0:03/);
+  assert.doesNotMatch(texts, /\/ 0:00|预览进度/);
+});

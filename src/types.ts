@@ -78,6 +78,7 @@ export type Account = { mid: number; name: string; vip: boolean };
 export interface Track {
   id: number;
   codecs: string;
+  frameRate?: number;
   bandwidth: number;
   width: number;
   height: number;

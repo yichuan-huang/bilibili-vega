@@ -5,6 +5,7 @@ import CookieManager from '@amazon-devices/react-native-cookies__cookies';
 import Storage from '@amazon-devices/react-native-async-storage__async-storage';
 import { formatOf } from './cast/metadata';
 import { MediaSource } from '@amazon-devices/react-native-w3cmedia';
+import { sourceRate } from './src/media/statistics';
 import { selectLivePlayback } from './upstream/liveStream';
 import { getWbiKeys, signWbi } from './upstream/wbi';
 
@@ -506,6 +507,7 @@ export async function playback(
           width: num(r.width),
           height: num(r.height),
           bandwidth: num(r.bandwidth),
+          frameRate: sourceRate(r.frameRate ?? r.frame_rate),
           codecs: str(r.codecs),
           baseUrl: str(r.baseUrl || r.base_url),
           mimeType: str(r.mimeType || r.mime_type),

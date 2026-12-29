@@ -35,6 +35,8 @@ export interface Engine {
 }
 export type Release = { destroy(): void | Promise<void> };
 export type Variants = {
+  frameRate?: number;
+  bandwidth?: number;
   choices: { key: string; label: string }[];
   selected: string;
   size: string;

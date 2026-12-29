@@ -170,6 +170,7 @@ export async function attachAdaptive(
   await player.load(uri, start || null, type);
   if (disposal) throw Error('Playback canceled');
   loaded = true;
+  const selectedTrack = () => player.getVariantTracks().find((track) => track.active);
   if (source.manifest) {
     let selected = 'auto';
     const report = () => {
@@ -180,6 +181,8 @@ export async function attachAdaptive(
       onVariants?.({
         choices: choices.map(({ key, label }) => ({ key, label })),
         selected,
+        frameRate: active?.frameRate,
+        bandwidth: active?.bandwidth,
         size: pixels(active?.width, active?.height),
       });
     };
@@ -199,5 +202,5 @@ export async function attachAdaptive(
     }
     return { player, options, select };
   }
-  return { video, audio, options, player };
+  return { video, audio, options, player, liveTrack: source.live ? selectedTrack() : undefined };
 }

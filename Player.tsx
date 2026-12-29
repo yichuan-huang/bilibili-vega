@@ -2,6 +2,7 @@ import { SpeedHold, jump } from './src/media/remote';
 import { Comments } from './PlaybackPanel';
 import { useKeplerAppStateManager } from 'react-native';
 import { LiveRecovery } from './src/media/liveRecovery';
+import { FrameTally, sourceRate } from './src/media/statistics';
 import { LiveEnded } from './api';
 import type { Item, Source, Part } from './src/types';
 import { errorText } from './src/types';
@@ -132,6 +133,10 @@ export default function Player({
     alternate = useRef<Item | null>(null),
     stayPaused = useRef(false);
   const currentQuality = displaySize(nativeSize || trackSize) || grade || '分辨率未知';
+  const frames = useRef(new FrameTally()).current;
+  const nominal = useRef<{ frameRate?: number; bandwidth?: number }>({});
+  const rate = sourceRate(variants?.frameRate ?? nominal.current.frameRate);
+  const bandwidth = variants?.bandwidth ?? nominal.current.bandwidth;
   function refreshAt(q: number) {
     resumeAt.current = item.roomId ? 0 : lastTime.current;
     stayPaused.current = isPaused.current;
@@ -547,6 +552,8 @@ export default function Player({
       fail('播放器无法继续（' + (code || '媒体错误') + '）');
     };
     const v = new VideoPlayer();
+    frames.nextStream();
+    nominal.current = {};
     ref.current = v;
     isPaused.current = false;
     parts.current = [];
@@ -641,17 +648,13 @@ export default function Player({
           cast.status.playState !== 'playing'
         )
           reportCast('playing');
-        if (Math.floor(t) !== Math.floor(lastTime.current)) measure();
-        if (t >= 2 && serial === 0) {
-          const quality = v.getVideoPlaybackQuality?.();
-          console.info(
-            'BiliTV rendered ' +
-              Math.round(v.videoWidth || 0) +
-              'x' +
-              Math.round(v.videoHeight || 0) +
-              ' frames ' +
-              (quality?.totalVideoFrames || 0),
-          );
+        if (Math.floor(position) !== Math.floor(lastTime.current)) {
+          measure();
+          try {
+            frames.sample(v.getVideoPlaybackQuality?.());
+          } catch {
+            // Some backends omit counters during surface changes.
+          }
         }
         lastTime.current = position;
         setTime(Math.floor(position));
@@ -822,6 +825,8 @@ export default function Player({
           parts.current = [{ seconds: source.dash?.duration || 0 }];
           setTotal(source.dash?.duration || 0);
           const track = 'video' in result ? result.video : undefined;
+          const stats = track ?? ('liveTrack' in result ? result.liveTrack : undefined);
+          if (stats) nominal.current = { frameRate: stats.frameRate, bandwidth: stats.bandwidth };
           selectVariant.current = 'select' in result ? (result.select ?? null) : null;
           setAvailable(
             source.live
@@ -1159,7 +1164,9 @@ export default function Player({
           </Text>
           <Text style={{ ...txt, color: C.muted, marginVertical: 9 * s }}>
             {t('当前画质')}　{qualityLabel(currentQuality, prefs.lang)}　·　
-            {format || '正在识别片源'}　{clock(time)} / {clock(total)}　
+            {format || '正在识别片源'}　{clock(time)}
+            {item.roomId ? '' : ' / ' + clock(total)}
+            {'　'}
             {bufferLabel(ref.current, t)}
           </Text>
           {menu === 'quality' && (
@@ -1236,8 +1243,14 @@ export default function Player({
               ) : menu === 'statistics' ? (
                 <View>
                   <Text style={txt}>
-                    {t('rate')} {t('unknown')} · {t('bitrate')} {t('unknown')} · {t('frames')}{' '}
-                    {ref.current?.getVideoPlaybackQuality?.()?.droppedVideoFrames ?? t('unknown')}
+                    {t('nominalRate')} {rate ? rate + ' fps' : t('unknown')}
+                    {'\n'}
+                    {t('nominalBitrate')}{' '}
+                    {bandwidth && Number.isFinite(bandwidth) && bandwidth >= 1000
+                      ? Math.round(bandwidth / 1000) + ' kbps'
+                      : t('unknown')}
+                    {'\n'}
+                    {t('observedDrops')} {frames.observed ?? t('unknown')}
                   </Text>
                   <Button preferred scale={s} onPress={() => setMenu('main')}>
                     back
