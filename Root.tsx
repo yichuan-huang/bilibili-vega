@@ -24,6 +24,7 @@ import Settings from './Settings';
 import useReceiver from './cast/useReceiver';
 import { readSetting, saveSetting } from './preferences';
 import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume';
+import { releaseForBackground } from './src/media/lifetime';
 import type { ResumePoint } from './src/media/resume';
 
 function App() {
@@ -37,6 +38,7 @@ function App() {
     const sub = manager.addEventListener('change', (state) => {
       if (state === 'background' && !hidden.current) {
         hidden.current = true;
+        releaseForBackground();
         const current = navigation.current;
         if (current.route === 'player' && current.item) {
           const point = snapshot.current

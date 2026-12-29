@@ -62,6 +62,10 @@ class VideoPlayer extends EventTarget {
   async deinitialize() {
     this.active = false;
   }
+  deinitializeSync() {
+    this.active = false;
+    return 'success';
+  }
   setSrcWithCustomHeaders(url) {
     this.url = url;
   }

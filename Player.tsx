@@ -2,6 +2,7 @@ import { SpeedHold, jump } from './src/media/remote';
 import { Comments } from './PlaybackPanel';
 import { useKeplerAppStateManager } from 'react-native';
 import { LiveRecovery } from './src/media/liveRecovery';
+import { MediaLifetime } from './src/media/lifetime';
 import { FrameTally, sourceRate } from './src/media/statistics';
 import { LiveEnded } from './api';
 import type { Item, Source, Part } from './src/types';
@@ -50,16 +51,6 @@ import { Button, C } from './controls';
 import { cast, controls } from './cast/receiver';
 
 import { saveProgress, readSetting, saveSetting, latestPosition } from './preferences';
-let releasing = Promise.resolve();
-function deadline(promise: Promise<unknown> | void, ms: number, label: string) {
-  let timer: ReturnType<typeof setTimeout>;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(Error(label)), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
 import {
   pixels,
   displaySize,
@@ -121,6 +112,7 @@ export default function Player({
     resumeAt = useRef(item.startAt),
     detail = useRef(item),
     lastTime = useRef(0),
+    completed = useRef(false),
     forceMP4 = useRef(false),
     attempts = useRef(0),
     liveRecovery = useRef(new LiveRecovery()),
@@ -278,7 +270,7 @@ export default function Player({
   React.useImperativeHandle(
     snapshot,
     () => () => {
-      if ((broken && item.roomId) || ref.current?.ended) return null;
+      if ((broken && item.roomId) || completed.current) return null;
       return {
         item: {
           ...detail.current,
@@ -433,8 +425,6 @@ export default function Player({
       lastReport = 0,
       reporting = false;
     let alive = true,
-      initialized = false,
-      completed = false,
       last = -1,
       serial = 0,
       release: { adaptive: Release | null } = { adaptive: null },
@@ -552,8 +542,6 @@ export default function Player({
       },
       item.roomId ? 12000 : 35000,
     );
-    const previous = releasing;
-    let initialization: Promise<void> | undefined;
     const restorePhone = () => {
       if (!alternate.current || !alive) return false;
       alternate.current = null;
@@ -586,6 +574,13 @@ export default function Player({
       fail('播放器无法继续（' + (code || '媒体错误') + '）');
     };
     const v = new VideoPlayer();
+    const lifetime = new MediaLifetime(v, () => {
+      alive = false;
+      ready.current = false;
+      ref.current = null;
+      hold.stop();
+    });
+    completed.current = false;
     frames.nextStream();
     buffered.current = undefined;
     if (item.roomId) lastTime.current = 0;
@@ -633,6 +628,7 @@ export default function Player({
         }
       },
       playing: () => {
+        completed.current = false;
         measure();
         if (stayPaused.current) {
           stayPaused.current = false;
@@ -742,7 +738,7 @@ export default function Player({
         if (part.current + 1 < parts.current.length)
           loadPart(part.current + 1).catch(() => fail('下一段播放失败'));
         else {
-          completed = true;
+          completed.current = true;
           reportCast('end');
           saveProgress(detail.current, lastTime.current, v.duration, true, scope).catch(() =>
             console.info('BiliTV2 resume write failed'),
@@ -779,14 +775,8 @@ export default function Player({
       return [name, safe] as const;
     });
     (async () => {
-      console.info('BiliTV stage waiting');
-      await previous;
-      if (!alive) return;
       console.info('BiliTV stage initializing');
-      initialization = v.initialize();
-      await initialization;
-      initialized = true;
-      if (!alive) return;
+      if (!(await lifetime.initialize()) || !alive) return;
       ready.current = true;
       console.info('BiliTV2 native initialized');
       if (surface.current) {
@@ -1006,25 +996,10 @@ export default function Player({
       ready.current = false;
       handlers.forEach(([k, h]) => v.removeEventListener(k, h));
       if (!item.roomId && !item.castKey && lastTime.current > 0)
-        saveProgress(detail.current, lastTime.current, 0, completed || !!v.ended, scope).catch(() =>
+        saveProgress(detail.current, lastTime.current, 0, completed.current, scope).catch(() =>
           console.info('BiliTV2 resume write failed'),
         );
-      if (initialization) {
-        if (initialized) v.pause();
-        releasing = (async () => {
-          await initialization;
-          try {
-            if (release.adaptive)
-              await deadline(release.adaptive.destroy(), 4000, 'release.adaptive release');
-          } finally {
-            try {
-              await deadline(v.deinitialize(), 5000, 'native release');
-            } finally {
-              if (global.gmedia === v) global.gmedia = null;
-            }
-          }
-        })().catch(() => console.info('BiliTV stage release timeout'));
-      }
+      lifetime.release(release.adaptive);
       ref.current = null;
       parts.current = [];
       lastSource.current = null;

@@ -24,6 +24,89 @@ function appFixture(t) {
   }));
 }
 const link = 'pkg://com.yichuanhuang.bilibilivega.main?bvid=BV1234567890';
+test('Home releases native media before returning from the background callback', async (t) => {
+  appFixture(t);
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  const media = players.at(-1);
+  const asyncRelease = t.mock.method(media, 'deinitialize');
+  const syncRelease = t.mock.method(media, 'deinitializeSync');
+  assert.equal(media.active, true);
+  let activeAtReturn;
+  await act(async () => {
+    events.emit('change', 'background');
+    activeAtReturn = media.active;
+    events.emit('change', 'background');
+  });
+  assert.equal(activeAtReturn, false);
+  assert.equal(syncRelease.mock.callCount(), 1);
+  assert.equal(asyncRelease.mock.callCount(), 0);
+  await act(async () => events.emit('change', 'active'));
+  assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
+});
+test('Home can release a previous player while its adapter is still closing', async () => {
+  const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
+  const calls = [];
+  let unlock;
+  const done = new Promise((resolve) => (unlock = resolve));
+  const makeSession = () =>
+    new MediaLifetime(
+      {
+        initialize: async () => calls.push('open'),
+        pause: () => calls.push('pause'),
+        deinitialize: async () => calls.push('async'),
+        deinitializeSync: () => {
+          calls.push('sync');
+          return 'success';
+        },
+      },
+      () => calls.push('inactive'),
+    );
+  const first = makeSession();
+  await first.initialize();
+  first.release({ destroy: () => done });
+  const next = makeSession();
+  const starting = next.initialize();
+  await Promise.resolve();
+  releaseForBackground();
+  next.release(null);
+  unlock();
+  assert.equal(await starting, false);
+  assert.deepEqual(calls, ['open', 'pause', 'sync']);
+  const normal = makeSession();
+  assert.equal(await normal.initialize(), true);
+  normal.release(null);
+  assert.deepEqual(calls.slice(3), ['open', 'pause', 'async']);
+});
+test('Home cancels a pending native initialization once, even if JS cleanup runs later', async () => {
+  const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
+  const calls = [];
+  let abort;
+  const pending = new Promise((_, reject) => (abort = reject));
+  const session = new MediaLifetime(
+    {
+      initialize: () => {
+        calls.push('init');
+        return pending;
+      },
+      deinitializeSync: () => {
+        calls.push('sync');
+        abort(Error('Canceled'));
+        return 'success';
+      },
+      deinitialize: async () => calls.push('async'),
+    },
+    () => calls.push('inactive'),
+  );
+  const opening = session.initialize();
+  await new Promise(setImmediate);
+  releaseForBackground();
+  releaseForBackground();
+  session.release(null);
+  await assert.rejects(opening, /Canceled/);
+  assert.deepEqual(calls, ['init', 'inactive', 'sync']);
+});
 async function suspend() {
   const tree = await mount(rn.App, {});
   await act(async () => events.emit('url', { url: link }));
