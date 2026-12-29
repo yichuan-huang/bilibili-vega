@@ -547,7 +547,7 @@ export default function Player({
         delay === null ||
         (liveDeadline.current !== null && liveDeadline.current - Date.now() - delay < 3000)
       ) {
-        fail('timeout');
+        fail(decode && delay === null ? 'mediaPlaybackError' : 'timeout');
         return;
       }
       setMessage('recovering');
@@ -618,7 +618,7 @@ export default function Player({
       }
       if (restorePhone()) return;
       reportCast('error');
-      fail('播放器无法继续（' + (code || '媒体错误') + '）');
+      fail(code === 3 ? 'mediaPlaybackError' : '播放器无法继续（' + (code || '媒体错误') + '）');
     };
     const v = new PlaybackVideo();
     const lifetime = new MediaLifetime(v, () => {

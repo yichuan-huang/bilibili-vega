@@ -483,6 +483,62 @@ async function liveFixture(t, fetchSource, preference = 10000) {
   return { first, loads, deadlines, requests, step, tree };
 }
 
+async function mediaError(player) {
+  await act(async () => {
+    player.error = { code: 3 };
+    player.dispatchEvent(new Event('error'));
+  });
+}
+test('the lowest live tier renews once and reports a repeated media error accurately', async (t) => {
+  const { first, requests, tree } = await liveFixture(t, (n) => {
+    const source = liveSource(250, n === 1 ? 'a' : 'b');
+    source.live.accept = [{ qn: 250, label: '250' }];
+    return source;
+  });
+  const tick = (ms) => act(async () => t.mock.timers.tick(ms));
+  await mediaError(first);
+  await tick(499);
+  assert.equal(requests.length, 1);
+  await tick(1);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].q, 250);
+  assert.equal(requests[1].format, 'ts');
+  assert.deepEqual(requests[1].hosts, ['a.invalid']);
+  const second = players.at(-1);
+  assert.notEqual(second, first);
+  assert.equal(first.active, false);
+  await mediaError(first);
+  assert.equal(second.active, true);
+  await mediaError(second);
+  assert.match(JSON.stringify(tree.toJSON()), /音视频播放失败/);
+  assert.doesNotMatch(JSON.stringify(tree.toJSON()), /播放超时/);
+  await tick(60000);
+  assert.equal(requests.length, 2);
+  assert.equal(second.active, false);
+  assert.equal(storage.get('bilitv.quality.live'), '10000');
+  const retry = tree.root
+    .findAllByType('Pressable')
+    .find((el) => el.findAllByType('Text').some((label) => label.children.includes('重试')));
+  await act(async () => retry.props.onPress());
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].q, 10000);
+  assert.equal(requests[2].format, 'fmp4');
+  assert.deepEqual(requests[2].hosts, []);
+});
+test('an unrecoverable direct media error leaves a clear retry action', async (t) => {
+  appFixture(t);
+  const tree = await mount(Player, {
+    item: { title: 'Sample', directUrl: 'https://example.invalid/sample.mp4' },
+    s: 1,
+    close() {},
+    play() {},
+  });
+  t.after(() => unmount(tree));
+  await mediaError(players.at(-1));
+  const ui = JSON.stringify(tree.toJSON());
+  assert.match(ui, /音视频播放失败/);
+  assert.match(ui, /重试/);
+});
 test('a lower or failed live probe never replaces the active player, and probes back off', async (t) => {
   const { first, loads, requests, step, tree } = await liveFixture(t, (n) => {
     if (n === 3) throw Error('Temporary failure');

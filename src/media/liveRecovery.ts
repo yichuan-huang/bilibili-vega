@@ -20,7 +20,7 @@ export class LiveRecovery {
   private restoredAt = 0;
   private cooldown = 45000;
   private fallback = 0;
-  private unsupported = new Set<number>();
+  private decodeFailures = new Set<number>();
   reset(q: number) {
     this.restoredAt = 0;
     this.preferred = q;
@@ -33,7 +33,7 @@ export class LiveRecovery {
     this.ladder = [];
     this.cooldown = 45000;
     this.fallback = 0;
-    this.unsupported.clear();
+    this.decodeFailures.clear();
   }
   received(live: Live, now: number) {
     this.actual = live.qn;
@@ -65,7 +65,12 @@ export class LiveRecovery {
   }
   retry(decode = false) {
     if (++this.failures > 7) return null;
-    if (decode) this.unsupported.add(this.actual);
+    // A media error can be transient even at the lowest available quality.
+    // Allow one fresh decoder per tier until playback is stable again.
+    if (decode) {
+      if (this.decodeFailures.has(this.actual)) return null;
+      this.decodeFailures.add(this.actual);
+    }
     if (this.fallback) {
       this.target = this.fallback;
       this.fallback = 0;
@@ -80,12 +85,12 @@ export class LiveRecovery {
       // next fresh response. The API may offer only one of them.
       this.format = this.format === 'fmp4' ? 'ts' : 'fmp4';
       const lower = this.ladder.find(
-        (q) => q < (this.actual || this.target) && !this.unsupported.has(q),
+        (q) => q < (this.actual || this.target) && !this.decodeFailures.has(q),
       );
       if (lower) {
         this.target = lower;
         this.hosts = [];
-      } else if (decode) return null;
+      } else if (decode) this.target = this.actual || this.target;
     }
     return Math.min(8000, 500 * 2 ** (this.failures - 1));
   }
@@ -109,11 +114,13 @@ export class LiveRecovery {
     if (this.recentWaits.length === 16 && this.recentWaits.filter(Boolean).length >= 9)
       return 'stalled';
     if (!buffered || buffering || now - this.movedAt > 2000) this.stableAt = now;
-    if (now - this.stableAt >= 30000) this.failures = 0;
+    if (now - this.stableAt >= 30000) {
+      this.failures = 0;
+      this.decodeFailures.clear();
+    }
     if (
       this.actual > 0 &&
       this.actual < this.preferred &&
-      !this.unsupported.has(this.preferred) &&
       now - this.stableAt >= this.cooldown &&
       now - this.restoredAt >= this.cooldown
     ) {

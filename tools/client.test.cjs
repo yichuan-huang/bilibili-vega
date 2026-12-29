@@ -244,6 +244,42 @@ test('live recovery rotates then lowers quality and restores the preferred choic
   for (let i = 0; i < 7; i++) state.retry();
   assert.equal(state.retry(), null);
 });
+test('a transient media error can recover the preferred live tier after healthy playback', () => {
+  const { LiveRecovery } = require('../src/media/liveRecovery');
+  const state = new LiveRecovery();
+  const offer = (qn) => ({
+    url: 'https://edge.invalid/stream',
+    qn,
+    accept: [80, 64].map((qn) => ({ qn, label: String(qn) })),
+  });
+  state.reset(80);
+  state.received(offer(80), 0);
+  assert.equal(state.retry(true), 500);
+  assert.equal(state.target, 64);
+  assert.equal(state.preferred, 80);
+  state.received(offer(64), 1000);
+  for (let i = 1; i < 45; i++) assert.equal(state.tick(1000 + i * 1000, i, false, true), 'idle');
+  assert.equal(state.tick(46000, 45, false, true), 'probe');
+  assert.equal(state.confirmUpgrade(80), true);
+  state.received(offer(80), 47000);
+  assert.equal(state.retry(true), 500);
+  assert.equal(state.target, 64);
+  state.received(offer(64), 48000);
+  for (let i = 1; i < 90; i++) assert.equal(state.tick(48000 + i * 1000, i, false, true), 'idle');
+  assert.equal(state.tick(138000, 90, false, true), 'probe');
+});
+test('a pause or intermittent buffering cannot replenish live decoder retries', () => {
+  const { LiveRecovery } = require('../src/media/liveRecovery');
+  const state = new LiveRecovery();
+  const floor = { url: 'https://edge.invalid/stream', qn: 64, accept: [] };
+  state.reset(64);
+  state.received(floor, 0);
+  assert.equal(state.retry(true), 500);
+  state.received(floor, 1000);
+  state.tick(34000, 0, true, true);
+  for (let i = 1; i <= 45; i++) state.tick(34000 + i * 1000, i, false, i % 8 !== 0);
+  assert.equal(state.retry(true), null);
+});
 test('live source keeps signatures paired and rejects unsupported codecs', () => {
   const { selectLivePlayback } = require('../upstream/liveStream');
   const codec = {
