@@ -207,3 +207,73 @@ test('the simulator sender validates a whole sequence before dispatch and emits 
   ])
     assert.throws(() => commands(input.split(' ')));
 });
+
+test('the 4K seek check validates the final target, refuses active media and stops on failure', async () => {
+  const { checkSeeks } = require('./simulator-cast.cjs');
+  let playing = false;
+  let position = 0;
+  let elapsed = 0;
+  let started = 0;
+  let frozenDelta;
+  let stale = false;
+  const seeks = [];
+  const reports = [];
+  const send = (action, value) => {
+    if (action === 'SetAVTransportURI') assert.equal(value, '/large.mp4');
+    if (action === 'Play') playing = true;
+    if (action === 'Stop') playing = false;
+    if (action === 'Seek') {
+      seeks.push(value);
+      position = value;
+      started = elapsed;
+    }
+    if (action === 'GetTransportInfo')
+      return (
+        '<CurrentTransportState>' +
+        (playing ? 'PLAYING' : 'NO_MEDIA_PRESENT') +
+        '</CurrentTransportState>'
+      );
+    if (action === 'GetPositionInfo') {
+      const seconds = position + (frozenDelta ?? Math.floor((elapsed - started) / 1000));
+      return (
+        '<RelTime>0:00:' +
+        (playing ? String(seconds).padStart(2, '0') : '00') +
+        '</RelTime><TrackDuration>0:00:' +
+        (playing || stale ? '56' : '00') +
+        '</TrackDuration>'
+      );
+    }
+  };
+  const check = (n) =>
+    checkSeeks(
+      n,
+      send,
+      (r) => reports.push(r),
+      async (ms) => {
+        elapsed += ms;
+      },
+      () => elapsed,
+    );
+
+  for (const n of [0, -1, 1.5, 11, NaN]) await assert.rejects(check(n));
+  playing = true;
+  await assert.rejects(check(1), /idle/);
+  assert.ok(playing);
+  playing = false;
+  await check(2);
+  const cycle = [38, 4, 45, 22, 6, 39, 12, 46, 8, 28, 6];
+  assert.deepEqual(seeks, [...cycle, ...cycle]);
+  assert.equal(playing, false);
+  assert.equal(reports.length, 14);
+  assert.deepEqual(reports[2], { group: 3, target: 6, first: 9, last: 11, advanced: true });
+  assert.equal(elapsed, 5000 + 14 * 7000 + 5000);
+  for (frozenDelta of [0, 1]) {
+    await assert.rejects(check(1), /progress/);
+    assert.equal(reports.at(-1).advanced, false);
+    assert.equal(playing, false);
+  }
+  frozenDelta = undefined;
+  stale = true;
+  await assert.rejects(check(1), /Stale/);
+  assert.equal(playing, false);
+});

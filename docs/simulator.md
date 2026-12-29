@@ -101,6 +101,18 @@ cast_fixture play /tv.m3u8 wait 4 seek 52 wait 14 status seek 12 resume wait 5 s
 
 After a natural finish expect STOPPED and no active playback flags. Play should start again, a single Seek should wait at the requested time, and Seek immediately followed by Play should advance from there. Test the TV remote separately by pressing OK on the end screen. After an explicit Stop, expect NO_MEDIA_PRESENT with zero time and duration.
 
+### Repeated 4K seeks
+
+Use the same subshell with a fresh idle receiver. Replace the playback commands with the following line to run 35 groups without restarting the decoder.
+
+```sh
+cast_fixture check-seeks 5
+```
+
+One to ten cycles are supported. A cycle contains the seven groups above, including both three-command bursts. The sender starts `large.mp4`, waits five seconds and times each group from the last Seek acknowledgment. It prints the group number, final target, positions at three and five seconds and whether the clock advanced. It expects the first reading at or beyond the target, a later reading within seven seconds of the target and a PLAYING state. A group takes about seven seconds plus command latency. The check stops on the first failure. At the end it sends Stop and checks for an empty transport with both times zero after five seconds.
+
+Use a separate observer for memory and session flags. For a visual cross-check compare pictures near 5 and 6.35 seconds after the fifth group in each cycle. Keep the pictures private. If the command fails, check receiver state and process continuity before retrying. A clock reading alone cannot confirm motion or sound.
+
 ### Paced 4K reads
 
 To check a shorter prefetch window, use the same subshell and replace the playback lines with these three runs. Each response waits for its byte count at 25 Mbit/s before transmission. Real throughput also includes request, file and transport overhead. The first range starting at or beyond 48% of the file waits an additional zero, three or eight seconds, indicated by the digit after `p`. Change the final run number on each repeat with the same server.

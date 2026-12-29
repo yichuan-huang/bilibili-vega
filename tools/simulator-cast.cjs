@@ -45,6 +45,48 @@ async function run(steps, send, output) {
   }
 }
 
+// A single cycle can miss a stall on a later discontinuity. Keep the decoder
+// alive and measure from the last acknowledgment in each group.
+async function checkSeeks(count, send, output, wait = delay, now = () => performance.now()) {
+  if (!Number.isInteger(count) || count < 1 || count > 10) throw Error('Expected 1 to 10 cycles');
+  const read = () => report(send('GetTransportInfo'), send('GetPositionInfo'));
+  if (read().state !== 'NO_MEDIA_PRESENT') throw Error('Expected idle receiver');
+  const seconds = (time) => {
+    const match = /^0+:00:([0-5]\d)$/.exec(time);
+    if (!match) throw Error('Unexpected fixture time');
+    return Number(match[1]);
+  };
+  const groups = [[38], [4], [45, 22, 6], [39, 12, 46], [8], [28], [6]];
+  try {
+    await run(commands(['play', '/large.mp4']), send, output);
+    await wait(5000);
+    if (read().state !== 'PLAYING') throw Error('Fixture failed to start');
+    for (let i = 0; i < count * groups.length; i++) {
+      const jumps = groups[i % groups.length];
+      for (const value of jumps) send('Seek', value);
+      const target = jumps.at(-1);
+      const start = now();
+      const until = (ms) => wait(Math.max(0, start + ms - now()));
+      await until(3000);
+      const first = seconds(read().position);
+      await until(5000);
+      const sample = read();
+      const last = seconds(sample.position);
+      const advanced =
+        sample.state === 'PLAYING' && first >= target && last > first && last <= target + 7;
+      output({ group: i + 1, target, first, last, advanced });
+      if (!advanced) throw Error('No seek progress');
+      await until(7000);
+    }
+  } finally {
+    send('Stop');
+    await wait(5000);
+  }
+  const end = read();
+  if (end.state !== 'NO_MEDIA_PRESENT' || seconds(end.position) || seconds(end.duration))
+    throw Error('Stale transport after Stop');
+}
+
 function guest(command) {
   const { VDA = 'vda', VEGA_EMULATOR } = process.env;
   if (!/^emulator-\d+$/.test(VEGA_EMULATOR || '')) throw Error('Simulator required');
@@ -76,7 +118,11 @@ function send(action, value) {
 }
 
 async function main() {
-  const steps = commands(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const repeated = args[0] === 'check-seeks';
+  if (repeated && (args.length !== 2 || !/^([1-9]|10)$/.test(args[1])))
+    throw Error('Expected a cycle count');
+  const steps = repeated ? null : commands(args);
   const app = 'com.yichuanhuang.bilibilivega.main';
   const status = guest('vlcm list --app-id ' + app);
   const row = status
@@ -84,7 +130,9 @@ async function main() {
     .map((line) => line.trim().split(/\s+/))
     .find((fields) => fields[0] === app);
   if (row?.[4] !== 'VISIBLE') throw Error('Expected a visible guest app');
-  await run(steps, send, (r) => console.log(JSON.stringify(r)));
+  const output = (r) => console.log(JSON.stringify(r));
+  if (repeated) await checkSeeks(Number(args[1]), send, output);
+  else await run(steps, send, output);
 }
 
 if (require.main === module) {
@@ -93,4 +141,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { commands, report, run };
+module.exports = { commands, report, run, checkSeeks };
