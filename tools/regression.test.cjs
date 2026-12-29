@@ -224,9 +224,11 @@ async function liveFixture(t, fetchSource, preference = 10000) {
     return fetchSource(requests.length, signal);
   });
   const loads = [];
+  const deadlines = [];
   const adapt = require('../src/media/adaptive');
   t.mock.method(adapt, 'attachAdaptive', async (v, source) => {
     loads.push(source.live.qn);
+    deadlines.push(source.live.startupDeadline);
     v.readyState = 4;
     return { options: [] };
   });
@@ -247,7 +249,7 @@ async function liveFixture(t, fetchSource, preference = 10000) {
       }
     });
   };
-  return { first, loads, requests, step, tree };
+  return { first, loads, deadlines, requests, step, tree };
 }
 
 test('a lower or failed live probe never replaces the active player, and probes back off', async (t) => {
@@ -349,16 +351,19 @@ test('a pending upgrade is aborted on exit and a late response cannot create a p
   assert.equal(players.length, count);
 });
 test('a live startup that never reaches a frame rotates within 13 seconds', async (t) => {
-  const { requests } = await liveFixture(t, () => liveSource(250), 0);
+  const { requests, deadlines } = await liveFixture(t, () => liveSource(250), 0);
   await act(async () => t.mock.timers.tick(12000));
   await act(async () => t.mock.timers.tick(600));
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[1].hosts, ['primary.invalid']);
   assert.equal(storage.get('bilitv.quality.live'), '0');
+  await act(async () => t.mock.timers.tick(12000));
+  await act(async () => t.mock.timers.tick(1000));
+  assert.equal(deadlines[2], 135000, 'limit a late third attempt to the remaining room budget');
 });
 
 test('live startup shares a 35 second limit across hosts and tries TS before giving up', async (t) => {
-  const { requests, tree } = await liveFixture(t, (n) => liveSource(10000, 'edge' + n));
+  const { requests, tree, deadlines } = await liveFixture(t, (n) => liveSource(10000, 'edge' + n));
   const tick = (ms) => act(async () => t.mock.timers.tick(ms));
   for (let i = 0; i < 70; i++) await tick(500);
   assert.deepEqual(
@@ -366,6 +371,8 @@ test('live startup shares a 35 second limit across hosts and tries TS before giv
     ['fmp4', 'fmp4', 'ts'],
   );
   assert.equal(requests[2].q, 250);
+  assert.equal(deadlines[0], 112000, 'allow 12 seconds on the initial line');
+  assert.ok(deadlines[2] <= 135000, 'the last line cannot exceed the common deadline');
   assert.equal(requests[2].signal.aborted, true);
   assert.equal(players.filter((p) => p.active).length, 0);
   assert.match(JSON.stringify(tree.toJSON()), /播放超时/);
@@ -378,6 +385,7 @@ test('live startup shares a 35 second limit across hosts and tries TS before giv
   assert.equal(requests.length, 4);
   assert.equal(requests[3].format, 'fmp4');
   assert.equal(requests[3].q, 10000);
+  assert.equal(deadlines[3], Date.now() + 12000, 'manual retry starts a new window');
   await tick(2000);
   assert.equal(players.at(-1).active, true);
 });
@@ -561,6 +569,19 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
     disposals = 0,
     loads = 0;
   const configs = [];
+  const filters = [];
+  const startupRequests = [];
+  const retryConfig = () => ({
+    headers: {},
+    retryParameters: {
+      maxAttempts: 2,
+      connectionTimeout: 4000,
+      stallTimeout: 4500,
+      timeout: 5000,
+      baseDelay: 1000,
+      fuzzFactor: 0.5,
+    },
+  });
   class Adapter {
     async attach(media) {
       if (media.wait)
@@ -572,7 +593,7 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
       configs.push(c);
     }
     getNetworkingEngine() {
-      return { registerRequestFilter() {} };
+      return { registerRequestFilter: (filter) => filters.push(filter) };
     }
     addEventListener() {}
     getVariantTracks() {
@@ -580,12 +601,18 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
     }
     async load() {
       loads++;
+      const requests = [retryConfig(), retryConfig()];
+      requests.forEach((req, type) => filters.at(-1)(type, req));
+      startupRequests.push(requests);
     }
     async destroy() {
       disposals++;
     }
   }
-  t.mock.method(engine, 'loadEngine', () => ({ Player: Adapter }));
+  t.mock.method(engine, 'loadEngine', () => ({
+    Player: Adapter,
+    net: { NetworkingEngine: { RequestType: { MANIFEST: 0, SEGMENT: 1 } } },
+  }));
   const source = { manifest: { url: 'https://example.invalid/sample.m3u8', format: 'hls' } };
   let resource;
   const start = (media, offer) =>
@@ -637,6 +664,34 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   assert.equal(configs.at(-1).streaming.lowLatencyMode, false);
   await resource.destroy();
   assert.equal(global.gmedia, null);
+  t.mock.timers.enable({ apis: ['Date'], now: 200000 });
+  const prior = retryConfig().retryParameters;
+  assert.ok(startupRequests.flat().every((request) => request.retryParameters.timeout === 5000));
+  for (const [ms, attempts] of [
+    [12000, 2],
+    [10400, 2],
+    [9750, 2],
+    [9749, 1],
+    [3750, 1],
+    [180, 1],
+  ]) {
+    const attempt = liveSource(250);
+    attempt.live.startupDeadline = Date.now() + ms;
+    await start({}, attempt);
+    const [manifest, segment] = startupRequests.at(-1);
+    const params = manifest.retryParameters;
+    const wait = params.baseDelay * (1 + params.fuzzFactor) * (params.maxAttempts - 1);
+    assert.equal(params.maxAttempts, attempts);
+    assert.ok(params.maxAttempts * params.timeout + wait < ms, 'fit the remaining startup window');
+    assert.ok(params.connectionTimeout > 0 && params.connectionTimeout <= params.timeout);
+    assert.ok(params.stallTimeout > 0 && params.stallTimeout <= params.timeout);
+    if (ms === 12000) assert.deepEqual(params, prior);
+    assert.deepEqual(segment.retryParameters, prior);
+    const refresh = retryConfig();
+    filters.at(-1)(0, refresh);
+    assert.deepEqual(refresh.retryParameters, prior, 'leave later playlist refreshes alone');
+    await resource.destroy();
+  }
 });
 
 test('observed drops never go backwards on transient zero counters or decoder replacement', () => {

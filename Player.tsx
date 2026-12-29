@@ -578,19 +578,18 @@ export default function Player({
       clearTimeout(budget);
       liveDeadline.current = null;
     }
-    const watchdog = setTimeout(
-      () => {
-        if (alive && !started) {
-          if (item.roomId) {
-            retryLive();
-            return;
-          }
-          reportCast('error');
-          fail('电视在 35 秒内没有开始播放。请重试或重新投屏。');
+    const lineTimeout = item.roomId ? 12000 : 35000;
+    const startupDeadline = Math.min(Date.now() + lineTimeout, liveDeadline.current ?? Infinity);
+    const watchdog = setTimeout(() => {
+      if (alive && !started) {
+        if (item.roomId) {
+          retryLive();
+          return;
         }
-      },
-      item.roomId ? 12000 : 35000,
-    );
+        reportCast('error');
+        fail('电视在 35 秒内没有开始播放。请重试或重新投屏。');
+      }
+    }, lineTimeout);
     const restorePhone = () => {
       if (!alternate.current || !alive) return false;
       alternate.current = null;
@@ -877,8 +876,11 @@ export default function Player({
             recovery.format,
           ));
         if (!alive) return;
-        if (source.live && recovery.recovering)
-          source = { ...source, live: { ...source.live, recovering: true } };
+        if (source.live)
+          source = {
+            ...source,
+            live: { ...source.live, recovering: recovery.recovering, startupDeadline },
+          };
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
           pending.current = resumeAt.current || 0;

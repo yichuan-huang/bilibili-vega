@@ -98,6 +98,7 @@ export type Dash = {
 };
 export type Live = {
   recovering?: boolean;
+  startupDeadline?: number;
   line: number;
   lines: number;
   url: string;

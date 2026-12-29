@@ -1,5 +1,15 @@
 import type { VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
 import type { Variant } from '../types';
+type Retry = {
+  maxAttempts: number;
+  connectionTimeout: number;
+  stallTimeout: number;
+  timeout: number;
+};
+type Request = {
+  headers: Record<string, string>;
+  retryParameters: Retry & { baseDelay: number; fuzzFactor: number };
+};
 export interface Engine {
   Player: new () => {
     attach(media: VideoPlayer): Promise<void>;
@@ -12,12 +22,7 @@ export interface Engine {
         segmentPrefetchLimit: number;
         safeSeekOffset?: number;
         lowLatencyMode?: boolean;
-        retryParameters?: {
-          maxAttempts: number;
-          connectionTimeout: number;
-          stallTimeout: number;
-          timeout: number;
-        };
+        retryParameters?: Retry;
       };
       manifest?: {
         retryParameters: {
@@ -30,9 +35,7 @@ export interface Engine {
       };
     }): void;
     getNetworkingEngine(): {
-      registerRequestFilter(
-        cb: (type: number, req: { headers: Record<string, string> }) => void,
-      ): void;
+      registerRequestFilter(cb: (type: number, req: Request) => void): void;
     };
     addEventListener(type: string, fn: (event: { detail?: { code?: number } }) => void): void;
     load(uri: string, start: number | null, type: string): Promise<void>;

@@ -144,7 +144,25 @@ export async function attachAdaptive(
       ...(source.live?.recovering ? { hls: { liveSegmentsDelay: 5 } } : {}),
     },
   });
+  let loaded = false;
   player.getNetworkingEngine().registerRequestFilter((type, req) => {
+    const deadline = source.live?.startupDeadline;
+    if (
+      !loaded &&
+      type === api.net.NetworkingEngine.RequestType.MANIFEST &&
+      deadline !== undefined
+    ) {
+      // Shaka clones retry parameters for each request. Reserve time to close
+      // this line and include the longest possible wait before a second try.
+      const retry = req.retryParameters;
+      const remaining = Math.max(1, deadline - Date.now() - 250);
+      const wait = Math.ceil(retry.baseDelay * (1 + retry.fuzzFactor));
+      if (remaining < wait + 2 * retry.connectionTimeout) retry.maxAttempts = 1;
+      const limit = retry.maxAttempts === 1 ? remaining : Math.floor((remaining - wait) / 2);
+      retry.timeout = Math.min(retry.timeout, limit);
+      retry.connectionTimeout = Math.min(retry.connectionTimeout, retry.timeout);
+      retry.stallTimeout = Math.min(retry.stallTimeout, retry.timeout);
+    }
     if (
       [
         api.net.NetworkingEngine.RequestType.SEGMENT,
@@ -153,7 +171,6 @@ export async function attachAdaptive(
     )
       Object.assign(req.headers, mediaHeaders);
   });
-  let loaded = false;
   player.addEventListener('error', (e) => {
     if (loaded && !disposal) onFailure(e.detail?.code);
   });
