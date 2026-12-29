@@ -133,6 +133,23 @@ export class CastController {
   sessions = new Map<string, NvaSession>();
   emitter = new EventEmitter();
   activeKey?: number;
+  private owner?: string;
+  private progressTimer?: ReturnType<typeof setTimeout>;
+  private nextProgress?: { position: number; duration: number };
+  reset() {
+    clearTimeout(this.progressTimer);
+    this.progressTimer = undefined;
+    this.nextProgress = undefined;
+    this.status.activeContent = null;
+    this.status.playState = 'idle';
+    this.status.progress = 0;
+    this.status.duration = 0;
+    this.status.sessionId = null;
+    this.activeKey = undefined;
+    this.owner = undefined;
+    this.dlnaUri = '';
+    this.lastDlnaUrl = '';
+  }
   volume?: number;
   trace: (msg: string) => void = () => {};
   dlnaUri = '';
@@ -160,6 +177,10 @@ export class CastController {
 
   detachSession(sessionId: string) {
     this.sessions.delete(sessionId);
+    if (this.owner === sessionId) {
+      this.emitIntent({ type: 'stop' });
+      this.reset();
+    }
     if (this.status.sessionId === sessionId) this.status.sessionId = null;
   }
 
@@ -173,6 +194,8 @@ export class CastController {
   }
 
   handleCommand(sessionId: string, action: string, rawBody: string) {
+    if (!this.sessions.has(sessionId)) return null;
+    if (action !== 'Play' && action !== 'PlayUrl' && this.owner !== sessionId) return null;
     var payload = safeJsonParse(rawBody);
     let intent: Intent | null = null;
 
@@ -201,6 +224,13 @@ export class CastController {
       intent = { type: 'switchDanmaku', open: !!payload.open };
     }
 
+    if (intent?.type === 'play') {
+      this.owner = sessionId;
+      this.status.progress = 0;
+      this.status.duration = 0;
+      this.status.playState = 'loading';
+    }
+    if (intent?.type === 'stop') this.owner = undefined;
     if (intent) this.emitIntent(intent);
     return intent;
   }
@@ -210,7 +240,14 @@ export class CastController {
 
   handleDlnaAction(action: string, args: Soap) {
     this.status.lastCommandAt = Date.now();
+    if (
+      action !== 'SetAVTransportURI' &&
+      ['Play', 'Pause', 'Seek', 'Stop'].includes(action) &&
+      this.owner !== 'dlna:' + args.peer
+    )
+      return '';
     if (action === 'SetAVTransportURI') {
+      this.owner = 'dlna:' + args.peer;
       this.dlnaUri = args.uri || '';
       this.dlnaFormat = args.format;
       this.dlnaPeer = args.peer;
@@ -237,6 +274,7 @@ export class CastController {
     if (action === 'Stop') {
       this.status.playState = 'stop';
       this.dlnaUri = '';
+      this.owner = undefined;
       this.emitIntent({ type: 'stop' });
       return soapOk(action);
     }
@@ -331,12 +369,16 @@ export class CastController {
     this.status.duration = toNumber(payload.duration);
     this.status.progress = toNumber(payload.position);
 
-    this.sessions.forEach(function (session) {
-      session.sendCommand('OnProgress', {
-        duration: payload.duration || 0,
-        position: payload.position || 0,
-      });
-    });
+    this.nextProgress = payload;
+    if (this.progressTimer) return;
+    const owner = this.owner;
+    this.progressTimer = setTimeout(() => {
+      this.progressTimer = undefined;
+      const progress = this.nextProgress;
+      this.nextProgress = undefined;
+      if (!owner || owner !== this.owner || !progress) return;
+      this.sessions.get(owner)?.sendCommand('OnProgress', progress);
+    }, 250);
   }
 
   ack(payload: unknown) {

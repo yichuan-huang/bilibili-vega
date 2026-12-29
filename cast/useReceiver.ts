@@ -28,6 +28,7 @@ function castItem(c: Extract<Intent, { type: 'play' | 'playDirectUrl' }>) {
 export default function useReceiver(play: (item: Item) => void, close: () => void) {
   const manager = useKeplerAppStateManager();
   const lastCast = useRef<Item | null>(null);
+  const sequence = useRef(0);
   const callbacks = useRef({ play, close });
   callbacks.current = { play, close };
   const [enabled, setEnabled] = useState<boolean | null>(null),
@@ -68,7 +69,7 @@ export default function useReceiver(play: (item: Item) => void, close: () => voi
         if (c.type === 'play' || c.type === 'playDirectUrl') {
           const item = castItem(c);
           lastCast.current = item;
-          const key = Date.now();
+          const key = ++sequence.current;
           cast.activeKey = key;
           callbacks.current.play({ ...item, castKey: key });
           setStatus('已收到投屏');
@@ -88,6 +89,7 @@ export default function useReceiver(play: (item: Item) => void, close: () => voi
     return () => {
       live = false;
       cast.emitter.removeListener('intent', command);
+      if (cast.activeKey) callbacks.current.close();
       stopReceiver();
     };
   }, [enabled, foreground]);
@@ -102,7 +104,7 @@ export default function useReceiver(play: (item: Item) => void, close: () => voi
   function replay() {
     const item = lastCast.current;
     if (!item) return;
-    const key = Date.now();
+    const key = ++sequence.current;
     cast.activeKey = key;
     cast.reportState({ playState: 'loading' });
     callbacks.current.play({ ...item, castKey: key });

@@ -29,3 +29,5 @@ A and B ARMv7 Release packages passed VPT third-party and ABI checks. A build 5 
 - C2. Added category search, region and creator sorting, stable card and scroll restoration, long-press handling, logout invalidation, scoped progress and opt-in history heartbeat. Host 13 + 11 passed. Package verification now includes meta-info/build-info.json in the SDK digest table. Next complete remote controls and overlays.
 
 - C3. Added optional quick seek, held-speed restoration, remote preview and cancel, on-demand controls, comments and replies, creator navigation and DASH audio selection. Host 13 + 13 passed. SDK stub flags mark files retained in a stub package. All actual bytes are checked against the digest regardless of the flag. Next complete subtitle, comment and cast paths.
+
+- C4. Added independent chat sidebar, subtitle pair, opacity, duplicate merging, optional segment lookup and cast session ownership. The community primary bsb.prts.cc returned HTTP 200 and an empty array for a synthetic BV/CID. No real account or video identifiers were sent. Host 13 + 16 passed. Next verify stress and resource limits.

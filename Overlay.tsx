@@ -38,10 +38,10 @@ function Comments({
   const isLive = live !== null;
   const videoLines = isLive ? null : lines;
   const schedule = useMemo(() => {
-    const tracks = createCommentSchedule(lanes, duration, prefs.filter);
+    const tracks = createCommentSchedule(lanes, duration, prefs.filter, prefs.merge);
     if (videoLines) tracks.addVideo(videoLines);
     return tracks;
-  }, [videoLines, lanes, duration, prefs.filter]);
+  }, [videoLines, lanes, duration, prefs.filter, prefs.merge]);
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (!isLive) return;
@@ -66,7 +66,16 @@ function Comments({
     .map((entry) => positionComment(entry, now, duration, width, height, size, prefs.area, lanes));
   // Very long comments use the viewport-sized SVG instead of a wide TV text surface.
   if (mask || rows.some((row) => !row.fixed && row.extent > 2 * width))
-    return <MaskedComments uri={mask} width={width} height={height} size={size} rows={rows} />;
+    return (
+      <MaskedComments
+        opacity={prefs.opacity}
+        uri={mask}
+        width={width}
+        height={height}
+        size={size}
+        rows={rows}
+      />
+    );
   return rows.map((row) => (
     <Text
       key={row.key}
@@ -79,6 +88,7 @@ function Comments({
           top: row.y,
           color: row.color,
           fontSize: size,
+          opacity: prefs.opacity,
           width: row.fixed ? width : Math.max(width, row.extent),
           textAlign: row.fixed ? 'center' : 'left',
           transform: [{ translateX: row.fixed ? 0 : row.x }],
@@ -133,7 +143,7 @@ export default function Overlay({
           readTime={readTime}
         />
       )}
-      {!menu && Boolean(extra.subtitle) && (
+      {!menu && Boolean(extra.subtitle || extra.secondary) && (
         <View
           style={{
             position: 'absolute',
@@ -145,7 +155,7 @@ export default function Overlay({
           }}
         >
           <Text style={{ color: 'white', textAlign: 'center', fontSize: 36 * s * prefs.sub }}>
-            {extra.subtitle}
+            {[extra.subtitle, extra.secondary].filter(Boolean).join('\n')}
           </Text>
         </View>
       )}

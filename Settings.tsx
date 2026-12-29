@@ -276,6 +276,23 @@ export default function Settings({
           保存
         </Button>
       </View>
+      <Text style={{ fontSize: 24 * s, color: C.muted }}>sponsorPrivacy</Text>
+      <View style={{ flexDirection: 'row', gap: 12 * s }}>
+        <Button
+          scale={s}
+          onPress={() => {
+            if (prefs.sponsor) change('autoSkip', false);
+            change('sponsor', !prefs.sponsor);
+          }}
+        >
+          {t('sponsor')} · {t(prefs.sponsor ? 'on' : 'off')}
+        </Button>
+        {prefs.sponsor && (
+          <Button scale={s} onPress={() => change('autoSkip', !prefs.autoSkip)}>
+            {t('autoSkip')} · {t(prefs.autoSkip ? 'on' : 'off')}
+          </Button>
+        )}
+      </View>
       {prefs.translation && (
         <Text style={{ color: C.muted, fontSize: 22 * s }}>
           开启后，选中的字幕文字将发送到 Google 翻译，目标语言跟随界面。

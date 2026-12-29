@@ -1,3 +1,4 @@
+import { lookupSegments, normalizeSegments } from './src/media/segments';
 import type { Fields, Item, Comment } from './src/types';
 import { list, num, record, str } from './src/types';
 import type { Prefs } from './presentation';
@@ -21,6 +22,16 @@ export function useExtras(
   prefs: Prefs,
   preview: number | null,
 ) {
+  const [segments, setSegments] = useState<unknown>([]);
+  useEffect(() => {
+    const c = new AbortController();
+    setSegments([]);
+    if (prefs.sponsor)
+      lookupSegments(item, true, c.signal).then((data) => {
+        if (!c.signal.aborted) setSegments(data);
+      });
+    return () => c.abort();
+  }, [item.id, item.cid, item.castKey, item.roomId, prefs.sponsor]);
   const [meta, setMeta] = useState<Fields | null>(null),
     [shot, setShot] = useState<Shot | null>(null),
     [lines, setLines] = useState<Comment[]>([]),
@@ -84,6 +95,27 @@ export function useExtras(
       subtitle_url: str(v.subtitle_url),
     })),
     sub = tracks.find((v) => v.lan === track);
+  const secondary = tracks.find((v) => v.lan === prefs.secondary && v.lan !== track);
+  const [second, setSecond] = useState<Cue[]>([]);
+  useEffect(() => {
+    const c = new AbortController();
+    setSecond([]);
+    const url = cdn(secondary?.subtitle_url);
+    if (trusted(url))
+      fetch(url, { headers: mediaHeaders, signal: c.signal, credentials: 'omit' })
+        .then(async (r) => {
+          if (!r.ok) return;
+          const j = record(await r.json());
+          if (!c.signal.aborted)
+            setSecond(
+              list(j.body)
+                .slice(0, 15000)
+                .map((v) => ({ from: num(v.from), to: num(v.to), content: str(v.content) })),
+            );
+        })
+        .catch(() => {});
+    return () => c.abort();
+  }, [secondary?.subtitle_url]);
   useEffect(() => {
     const c = new AbortController();
     let live = true;
@@ -182,6 +214,9 @@ export function useExtras(
     tracks,
     track,
     setTrack,
+    segments: normalizeSegments(segments, item.cid || 0, total),
+    secondary:
+      range(second, time, 'from', 20).find((v) => v.from <= time && v.to > time)?.content || '',
     subtitle: translated || subtitle,
     lines,
     shot,

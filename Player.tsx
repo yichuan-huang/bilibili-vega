@@ -230,8 +230,17 @@ export default function Player({
   const prefRef = useRef(prefs);
   prefRef.current = prefs;
   const extra = useExtras(details, time, total, prefs, preview);
+  const segment = extra.segments.find((x) => x.start <= time && x.end > time);
+  const lastSkipped = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (segment && prefs.autoSkip && !paused && lastSkipped.current !== segment.start) {
+      lastSkipped.current = segment.start;
+      seek(segment.end, true);
+    }
+  }, [segment?.start, prefs.autoSkip, paused]);
   const mask = useMask(extra.mask, prefs.mask && prefs.danmaku, ref);
-  const chat = useLiveChat(details.roomId, prefs.danmaku || menu === 'chat');
+  const [chatOpen, setChatOpen] = useState(false);
+  const chat = useLiveChat(details.roomId, prefs.danmaku || chatOpen || menu === 'chat');
   const commentTime = React.useCallback(() => {
     if (!ready.current) return 0;
     const time = ref.current?.currentTime;
@@ -908,6 +917,32 @@ export default function Player({
         preview={preview}
         menu={menu}
       />
+      {chatOpen && !menu && (
+        <View
+          style={{
+            position: 'absolute',
+            right: 0,
+            top: 0,
+            width: '28%',
+            backgroundColor: '#10131dcc',
+            padding: 20 * s,
+          }}
+        >
+          <Text style={txt}>{chat.state}</Text>
+          {chat.messages.slice(-10).map((m) => (
+            <Text literal numberOfLines={2} key={m.id} style={{ ...txt, fontSize: 21 * s }}>
+              {m.user} · {m.text}
+            </Text>
+          ))}
+        </View>
+      )}
+      {segment && !menu && !prefs.autoSkip && (
+        <View style={{ position: 'absolute', right: 64 * s, bottom: 230 * s }}>
+          <Button scale={s} onPress={() => seek(segment.end, true)}>
+            skip
+          </Button>
+        </View>
+      )}
       {!broken && !menu && (
         <Pressable
           focusable
@@ -960,6 +995,18 @@ export default function Player({
                   width: `${Math.min(100, (100 * time) / total)}%` as const,
                 }}
               />
+              {extra.segments.map((x) => (
+                <View
+                  key={x.start}
+                  style={{
+                    position: 'absolute',
+                    height: 5 * s,
+                    backgroundColor: '#53cf99',
+                    left: `${(x.start / total) * 100}%`,
+                    width: `${((x.end - x.start) / total) * 100}%`,
+                  }}
+                />
+              ))}
             </View>
           )}
           <Text style={txt}>
@@ -1127,7 +1174,13 @@ export default function Player({
                             setRetry((n) => n + 1);
                           },
                         ],
-                        ['聊天栏', () => setMenu('chat')],
+                        [
+                          'chat',
+                          () => {
+                            setChatOpen(!chatOpen);
+                            setMenu('');
+                          },
+                        ],
                         [
                           prefs.danmaku ? '关闭弹幕' : '开启弹幕',
                           () => {
@@ -1358,6 +1411,26 @@ export default function Player({
                       {tr.lan_doc || tr.lan}
                     </Button>
                   ))}
+                  {!!extra.tracks.length && (
+                    <View>
+                      <Text style={txt}>secondary</Text>
+                      <Button scale={s} onPress={() => change('secondary', '')}>
+                        off
+                      </Button>
+                      {extra.tracks
+                        .filter((tr) => tr.lan !== extra.track)
+                        .map((tr) => (
+                          <Button
+                            literal
+                            key={'second-' + tr.lan}
+                            scale={s}
+                            onPress={() => change('secondary', tr.lan)}
+                          >
+                            {(prefs.secondary === tr.lan ? '✓ ' : '') + (tr.lan_doc || tr.lan)}
+                          </Button>
+                        ))}
+                    </View>
+                  )}
                   {!extra.tracks.length && (
                     <Text style={txt}>{extra.error || '片源未提供字幕'}</Text>
                   )}

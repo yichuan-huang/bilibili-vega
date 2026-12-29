@@ -184,7 +184,9 @@ export default function MaskedComments({
   width,
   height,
   size,
+  opacity,
 }: {
+  opacity: number;
   uri: string | null;
   rows: ReturnType<typeof positionComment>[];
   width: number;
@@ -221,7 +223,7 @@ export default function MaskedComments({
           </Mask>
         </Defs>
       )}
-      <G mask={frame ? 'url(#person)' : undefined}>
+      <G opacity={opacity} mask={frame ? 'url(#person)' : undefined}>
         {rows.map((v) => (
           <SvgText
             key={v.key}

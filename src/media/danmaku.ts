@@ -10,7 +10,12 @@ export type Entry = {
   lane: number;
   ems: number;
 };
-export function createCommentSchedule(lanes: number, duration: number, filter: string) {
+export function createCommentSchedule(
+  lanes: number,
+  duration: number,
+  filter: string,
+  merge = false,
+) {
   const freeAt = Array(lanes).fill(-Infinity);
   const blocked = filter
     .split(/[,，]/)
@@ -19,9 +24,27 @@ export function createCommentSchedule(lanes: number, duration: number, filter: s
   let entries: Entry[] = [];
   let lastLiveId = 0;
 
+  const seen = new Set<number | string>();
+  const recent = new Map<string, { entry: Entry; count: number }>();
   function append(message: Comment, time: number, mode: number) {
     if (![1, 2, 3, 4, 5, 6].includes(mode) || blocked.some((word) => message.text.includes(word)))
       return;
+    if (message.id !== undefined) {
+      if (seen.has(message.id)) return;
+      seen.add(message.id);
+      if (seen.size > 2048) {
+        const first = seen.values().next().value;
+        if (first !== undefined) seen.delete(first);
+      }
+    }
+    const keyText = mode + ':' + message.text;
+    const group = merge ? recent.get(keyText) : undefined;
+    if (group && time - group.entry.time <= Math.min(duration, 3)) {
+      group.count++;
+      group.entry.text = message.text + ' ×' + group.count;
+      group.entry.ems = Array.from(group.entry.text).length + 1;
+      return;
+    }
     let lane = mode === 4 ? lanes - 1 : 0;
     const step = mode === 4 ? -1 : 1;
     while (lane >= 0 && lane < lanes && freeAt[lane] > time) lane += step;
@@ -38,6 +61,13 @@ export function createCommentSchedule(lanes: number, duration: number, filter: s
       // Reserve a full em per code point so even CJK text clears the edge.
       ems: Array.from(message.text).length + 1,
     });
+    if (merge) {
+      recent.set(keyText, { entry: entries[entries.length - 1], count: 1 });
+      if (recent.size > 256) {
+        const first = recent.keys().next().value;
+        if (first !== undefined) recent.delete(first);
+      }
+    }
   }
 
   return {

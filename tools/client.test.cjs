@@ -332,3 +332,65 @@ test('preview cancels without seeking, OK commits exactly once and blur restores
   assert.equal(v.playbackRate, 1.25);
   await unmount(tree);
 });
+
+test('overlap and part filtering, default opt-out and failed lookup', async () => {
+  const { normalizeSegments, lookupSegments } = require('../src/media/segments');
+  const rows = [
+    [2, 4],
+    [3, 7],
+    [8, 9],
+    [-1, 2],
+    [9, 40],
+  ].map((segment) => ({ segment, actionType: 'skip', cid: '7' }));
+  assert.deepEqual(normalizeSegments(rows, 7, 10), [
+    { start: 2, end: 7 },
+    { start: 8, end: 9 },
+  ]);
+  assert.deepEqual(normalizeSegments(rows, 8, 10), []);
+  let calls = 0;
+  global.fetch = async (url, opts) => {
+    calls++;
+    assert.equal(opts.credentials, 'omit');
+    throw Error('Offline');
+  };
+  const item = { id: 'BV1234567890', cid: 7 };
+  assert.deepEqual(await lookupSegments(item, false, new AbortController().signal), []);
+  assert.equal(calls, 0);
+  assert.deepEqual(await lookupSegments(item, true, new AbortController().signal), []);
+  assert.equal(calls, 1);
+});
+test('duplicate messages are filtered before grouping and lane allocation', () => {
+  const { createCommentSchedule } = require('../src/media/danmaku');
+  const schedule = createCommentSchedule(2, 6, 'blocked', true);
+  const m = { id: 1, text: 'A', mode: 1, time: 0 };
+  schedule.addVideo([
+    m,
+    m,
+    { ...m, id: 2, time: 1 },
+    { ...m, id: 3, text: 'blocked' },
+    { ...m, id: 4, text: 'B' },
+  ]);
+  assert.deepEqual(
+    schedule.at(2).map((v) => v.text),
+    ['A ×2', 'B'],
+  );
+});
+test('old phone commands are ignored and only the latest position is sent', (t) => {
+  const { CastController } = require('../cast/castController');
+  const cast = new CastController(),
+    sent = [];
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const id of ['A', 'B'])
+    cast.attachSession({ id, sendCommand: (action, body) => sent.push({ id, action, body }) });
+  cast.handleCommand('A', 'Play', '{"aid":1}');
+  cast.handleCommand('B', 'Play', '{"aid":2}');
+  assert.equal(cast.handleCommand('A', 'Pause', '{}'), null);
+  cast.reportProgress({ duration: 100, position: 25 });
+  cast.reportProgress({ duration: 100, position: 10 });
+  t.mock.timers.tick(250);
+  assert.deepEqual(sent, [
+    { id: 'B', action: 'OnProgress', body: { duration: 100, position: 10 } },
+  ]);
+  cast.detachSession('B');
+  assert.equal(cast.handleCommand('B', 'Play', '{"aid":5}'), null);
+});

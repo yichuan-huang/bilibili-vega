@@ -101,6 +101,7 @@ export function stopReceiver() {
     profile = null;
   }
   for (const p of Array.from(peers.values())) p.destroy();
+  cast.reset();
   Native.stop();
 }
 export function startReceiver(uuid: string, onError: (error: Error) => void) {
