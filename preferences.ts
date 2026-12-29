@@ -1,0 +1,50 @@
+import type { Item } from './src/types';
+import Store from '@amazon-devices/react-native-async-storage__async-storage';
+const pending = new Map<string, Promise<void>>();
+export async function readSetting<T>(key: string, fallback: T) {
+  const raw = await Store.getItem('bilitv.' + key);
+  return raw === null ? fallback : JSON.parse(raw);
+}
+export function saveSetting(key: string, value: unknown) {
+  return Store.setItem('bilitv.' + key, JSON.stringify(value));
+}
+export function updateList<T>(key: string, change: (rows: T[]) => T[]) {
+  const next = (pending.get(key) || Promise.resolve())
+    .catch(() => {})
+    .then(async () => saveSetting(key, change(await readSetting<T[]>(key, []))));
+  pending.set(key, next);
+  const clear = () => {
+    if (pending.get(key) === next) pending.delete(key);
+  };
+  next.then(clear, clear);
+  return next;
+}
+export function videoKey(v: Item) {
+  return [v.epid || v.id || v.aid, v.cid || 0].join(':');
+}
+export function saveProgress(
+  item: Item,
+  at: number,
+  duration: number,
+  finished = false,
+  scope = 'guest',
+) {
+  if (!item?.id || item.roomId || !Number.isFinite(at) || at < 2) return Promise.resolve();
+  const { id, cid, aid, epid, title, image, mid, author } = item;
+  const entry = {
+    id,
+    cid,
+    aid,
+    epid,
+    title,
+    image,
+    mid,
+    author,
+    startAt: finished ? 0 : Math.floor(at),
+    finished,
+    updated: Date.now(),
+  };
+  return updateList<Item>('recent.' + scope, (rows) =>
+    [entry, ...rows.filter((v) => videoKey(v) !== videoKey(item))].slice(0, 60),
+  );
+}

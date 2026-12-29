@@ -1,8 +1,8 @@
-
+export type Profile = ReturnType<typeof createDeviceProfile>;
 
 var SERVER_NAME = 'Linux/3.0.0, UPnP/1.0, Platinum/1.0.5.13';
 
-function xmlEscape(str) {
+function xmlEscape(str: unknown) {
   return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -10,11 +10,13 @@ function xmlEscape(str) {
     .replace(/"/g, '&quot;');
 }
 
-function formatHttpDate(date) {
+function formatHttpDate(date?: number) {
   return new Date(date || Date.now()).toUTCString();
 }
 
-function createDeviceProfile(options) {
+function createDeviceProfile(
+  options: { uuid?: string; ip?: string; httpPort?: number; friendlyName?: string } = {},
+) {
   options = options || {};
   return {
     uuid: options.uuid,
@@ -37,11 +39,11 @@ function createDeviceProfile(options) {
   };
 }
 
-function getLocation(profile) {
+function getLocation(profile: Profile) {
   return 'http://' + profile.ip + ':' + profile.httpPort + '/description.xml';
 }
 
-function renderDescriptionXml(profile) {
+function renderDescriptionXml(profile: Profile) {
   return [
     '<root xmlns:dlna="urn:schemas-dlna-org:device-1-0" xmlns="urn:schemas-upnp-org:device-1-0">',
     '<specVersion><major>1</major><minor>0</minor></specVersion>',
@@ -80,7 +82,7 @@ function renderDescriptionXml(profile) {
     '</service>',
     '</serviceList>',
     '</device>',
-    '</root>'
+    '</root>',
   ].join('');
 }
 
@@ -90,27 +92,47 @@ function renderAvTransportScpd() {
     '<scpd xmlns="urn:schemas-upnp-org:service-1-0">',
     '<specVersion><major>1</major><minor>0</minor></specVersion>',
     '<actionList>',
-    ...['SetAVTransportURI','GetPositionInfo','GetTransportInfo','GetMediaInfo'].map(name=>'<action><name>'+name+'</name></action>'),
+    ...['SetAVTransportURI', 'GetPositionInfo', 'GetTransportInfo', 'GetMediaInfo'].map(
+      (name) => '<action><name>' + name + '</name></action>',
+    ),
     '<action><name>Play</name></action>',
     '<action><name>Pause</name></action>',
     '<action><name>Stop</name></action>',
     '<action><name>Seek</name></action>',
     '</actionList>',
-    '</scpd>'
+    '</scpd>',
   ].join('');
 }
 
 function renderNirvanaScpd() {
   const fields = ['PackageName', 'FriendlyName'];
-  const args = fields.map(name => '<argument><name>' + name + '</name><direction>out</direction><relatedStateVariable>A_ARG_TYPE_' + name + '</relatedStateVariable></argument>');
-  const states = fields.map(name => '<stateVariable sendEvents="no"><name>A_ARG_TYPE_' + name + '</name><dataType>string</dataType></stateVariable>');
-  return '<?xml version="1.0"?>' +
+  const args = fields.map(
+    (name) =>
+      '<argument><name>' +
+      name +
+      '</name><direction>out</direction><relatedStateVariable>A_ARG_TYPE_' +
+      name +
+      '</relatedStateVariable></argument>',
+  );
+  const states = fields.map(
+    (name) =>
+      '<stateVariable sendEvents="no"><name>A_ARG_TYPE_' +
+      name +
+      '</name><dataType>string</dataType></stateVariable>',
+  );
+  return (
+    '<?xml version="1.0"?>' +
     '<scpd xmlns="urn:schemas-upnp-org:service-1-0"><specVersion><major>1</major><minor>0</minor></specVersion>' +
-    '<actionList><action><name>GetAppInfo</name><argumentList>' + args.join('') + '</argumentList></action></actionList>' +
-    '<serviceStateTable>' + states.join('') + '</serviceStateTable></scpd>';
+    '<actionList><action><name>GetAppInfo</name><argumentList>' +
+    args.join('') +
+    '</argumentList></action></actionList>' +
+    '<serviceStateTable>' +
+    states.join('') +
+    '</serviceStateTable></scpd>'
+  );
 }
 
-function buildNotify(profile, nt, usn) {
+function buildNotify(profile: Profile, nt: string, usn: string) {
   return [
     'NOTIFY * HTTP/1.1',
     'HOST: 239.255.255.250:1900',
@@ -121,11 +143,11 @@ function buildNotify(profile, nt, usn) {
     'USN: ' + usn,
     'NT: ' + nt,
     '',
-    ''
+    '',
   ].join('\r\n');
 }
 
-function discoveryTargets(profile) {
+function discoveryTargets(profile: Profile) {
   return [
     'upnp:rootdevice',
     'uuid:' + profile.uuid,
@@ -135,47 +157,57 @@ function discoveryTargets(profile) {
   ];
 }
 
-function serviceIdentifier(profile, target) {
+function serviceIdentifier(profile: Profile, target: string) {
   const udn = 'uuid:' + profile.uuid;
   return target === udn ? udn : udn + '::' + target;
 }
 
-function getSsdpNotifyPackets(profile) {
-  return discoveryTargets(profile).map(target => buildNotify(profile, target, serviceIdentifier(profile, target)));
+function getSsdpNotifyPackets(profile: Profile) {
+  return discoveryTargets(profile).map((target) =>
+    buildNotify(profile, target, serviceIdentifier(profile, target)),
+  );
 }
 
-function getSsdpSearchResponses(profile, st) {
-  const requested = String(st || '').trim().toLowerCase();
-  const targets = discoveryTargets(profile).flatMap(target => {
+function getSsdpSearchResponses(profile: Profile, st: string) {
+  const requested = String(st || '')
+    .trim()
+    .toLowerCase();
+  const targets = discoveryTargets(profile).flatMap((target) => {
     const canonical = target.toLowerCase();
     if (requested === 'ssdp:all' || requested === canonical) return [target];
     // UPnP devices answer a query for an earlier version of an advertised type.
     const match = /^(urn:.+:)([1-9][0-9]*)$/.exec(requested);
-    if (match && canonical.startsWith(match[1]) && Number(match[2]) < Number(canonical.slice(match[1].length))) {
+    if (
+      match &&
+      canonical.startsWith(match[1]) &&
+      Number(match[2]) < Number(canonical.slice(match[1].length))
+    ) {
       return [target.slice(0, target.lastIndexOf(':') + 1) + match[2]];
     }
     return [];
   });
-  return targets.map(target => [
-    'HTTP/1.1 200 OK',
-    'LOCATION: ' + getLocation(profile),
-    'CACHE-CONTROL: max-age=30',
-    'SERVER: ' + profile.serverName,
-    'EXT:',
-    'USN: ' + serviceIdentifier(profile, target),
-    'ST: ' + target,
-    'DATE: ' + formatHttpDate(),
-    '',
-    ''
-  ].join('\r\n'));
+  return targets.map((target) =>
+    [
+      'HTTP/1.1 200 OK',
+      'LOCATION: ' + getLocation(profile),
+      'CACHE-CONTROL: max-age=30',
+      'SERVER: ' + profile.serverName,
+      'EXT:',
+      'USN: ' + serviceIdentifier(profile, target),
+      'ST: ' + target,
+      'DATE: ' + formatHttpDate(),
+      '',
+      '',
+    ].join('\r\n'),
+  );
 }
 
-module.exports = {
-  createDeviceProfile: createDeviceProfile,
-  renderDescriptionXml: renderDescriptionXml,
-  renderAvTransportScpd: renderAvTransportScpd,
-  renderNirvanaScpd: renderNirvanaScpd,
-  getSsdpNotifyPackets: getSsdpNotifyPackets,
+export {
+  createDeviceProfile,
+  renderDescriptionXml,
+  renderAvTransportScpd,
+  renderNirvanaScpd,
+  getSsdpNotifyPackets,
   getSsdpSearchResponses,
-  getLocation: getLocation,
+  getLocation,
 };

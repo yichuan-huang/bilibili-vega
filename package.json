@@ -8,7 +8,7 @@
     "prepare-player": "node tools/prepare-player.cjs",
     "prebuild": "node tools/package-notices.cjs",
     "test:client": "node --require ./tools/register.cjs --test tools/client.test.cjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node tools/check-types.cjs"
   },
   "dependencies": {
     "@amazon-devices/react-native-async-storage__async-storage": "2.1.9000000000-rn-83",

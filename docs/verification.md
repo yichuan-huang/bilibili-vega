@@ -13,3 +13,5 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 ## B · TypeScript migration
 
 1. Strict checks enabled. Migrated language, navigation, quality and comment scheduling. Node loads production TS via the same Babel test hook as A. Both test suites passed 13 + 6 on Node 24. Next migrate requests, storage and cast.
+
+2. Migrated API, storage, catalog, cast protocol and adapted upstream modules. The app has zero strict diagnostics. The pinned Vega declarations conflict with Node and DOM globals and include Flow syntax. The type gate runs tsc --noEmit with all checks enabled and matches known dependency diagnostics by exact location and message in tools/vendor-types.txt. Raw tsc exits nonzero. Host 13 + 6 passed. Next migrate media and UI.

@@ -1,21 +1,27 @@
+import type { Params } from '../src/types';
+import { record } from '../src/types';
 // WBI Signature for Bilibili Web API
 // Reference: bilibili-API-collect wbi.md
 
 const MIXIN_KEY_ENC_TAB = [
-  46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35,
-  27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
-  37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4,
-  22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52
+  46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28,
+  14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54,
+  21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
 ];
 
-function getMixinKey(orig) {
-  return MIXIN_KEY_ENC_TAB.map(i => orig[i]).join('').slice(0, 32);
+function getMixinKey(orig: string) {
+  return MIXIN_KEY_ENC_TAB.map((i) => orig[i])
+    .join('')
+    .slice(0, 32);
 }
 
 // Simple MD5 implementation (no external deps needed)
-function md5(string) {
-  function md5cycle(x, k) {
-    let a = x[0], b = x[1], c = x[2], d = x[3];
+function md5(string: string) {
+  function md5cycle(x: number[], k: number[]) {
+    let a = x[0],
+      b = x[1],
+      c = x[2],
+      d = x[3];
     a = ff(a, b, c, d, k[0], 7, -680876936);
     d = ff(d, a, b, c, k[1], 12, -389564586);
     c = ff(c, d, a, b, k[2], 17, 606105819);
@@ -85,15 +91,23 @@ function md5(string) {
     x[2] = add32(c, x[2]);
     x[3] = add32(d, x[3]);
   }
-  function cmn(q, a, b, x, s, t) {
+  function cmn(q: number, a: number, b: number, x: number, s: number, t: number) {
     a = add32(add32(a, q), add32(x, t));
     return add32((a << s) | (a >>> (32 - s)), b);
   }
-  function ff(a, b, c, d, x, s, t) { return cmn((b & c) | ((~b) & d), a, b, x, s, t); }
-  function gg(a, b, c, d, x, s, t) { return cmn((b & d) | (c & (~d)), a, b, x, s, t); }
-  function hh(a, b, c, d, x, s, t) { return cmn(b ^ c ^ d, a, b, x, s, t); }
-  function ii(a, b, c, d, x, s, t) { return cmn(c ^ (b | (~d)), a, b, x, s, t); }
-  function md51(s) {
+  function ff(a: number, b: number, c: number, d: number, x: number, s: number, t: number) {
+    return cmn((b & c) | (~b & d), a, b, x, s, t);
+  }
+  function gg(a: number, b: number, c: number, d: number, x: number, s: number, t: number) {
+    return cmn((b & d) | (c & ~d), a, b, x, s, t);
+  }
+  function hh(a: number, b: number, c: number, d: number, x: number, s: number, t: number) {
+    return cmn(b ^ c ^ d, a, b, x, s, t);
+  }
+  function ii(a: number, b: number, c: number, d: number, x: number, s: number, t: number) {
+    return cmn(c ^ (b | ~d), a, b, x, s, t);
+  }
+  function md51(s: string) {
     const n = s.length;
     let state = [1732584193, -271733879, -1732584194, 271733878];
     let i;
@@ -103,9 +117,9 @@ function md5(string) {
     s = s.substring(i - 64);
     const tail = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     for (i = 0; i < s.length; i++) {
-      tail[i >> 2] |= s.charCodeAt(i) << ((i % 4) << 3);
+      tail[i >> 2] |= s.charCodeAt(i) << (i % 4 << 3);
     }
-    tail[i >> 2] |= 0x80 << ((i % 4) << 3);
+    tail[i >> 2] |= 0x80 << (i % 4 << 3);
     if (i > 55) {
       md5cycle(state, tail);
       for (i = 0; i < 16; i++) tail[i] = 0;
@@ -114,31 +128,35 @@ function md5(string) {
     md5cycle(state, tail);
     return state;
   }
-  function md5blk(s) {
+  function md5blk(s: string) {
     const md5blks = [];
     for (let i = 0; i < 64; i += 4) {
-      md5blks[i >> 2] = s.charCodeAt(i) + (s.charCodeAt(i + 1) << 8) + (s.charCodeAt(i + 2) << 16) + (s.charCodeAt(i + 3) << 24);
+      md5blks[i >> 2] =
+        s.charCodeAt(i) +
+        (s.charCodeAt(i + 1) << 8) +
+        (s.charCodeAt(i + 2) << 16) +
+        (s.charCodeAt(i + 3) << 24);
     }
     return md5blks;
   }
   const hex_chr = '0123456789abcdef'.split('');
-  function rhex(n) {
+  function rhex(n: number) {
     let s = '';
     for (let j = 0; j < 4; j++) {
       s += hex_chr[(n >> (j * 8 + 4)) & 0x0f] + hex_chr[(n >> (j * 8)) & 0x0f];
     }
     return s;
   }
-  function add32(a, b) {
-    return (a + b) & 0xFFFFFFFF;
+  function add32(a: number, b: number) {
+    return (a + b) & 0xffffffff;
   }
-  function hex(x) {
+  function hex(x: number[]) {
     return x.map(rhex).join('');
   }
   return hex(md51(string));
 }
 
-let cachedWbiKeys = null;
+let cachedWbiKeys: { imgKey: string; subKey: string } | null = null;
 let wbiKeysFetchedAt = 0;
 let wbiKeysGeneration = 0;
 const WBI_KEYS_TTL = 600000; // 10 min
@@ -151,16 +169,16 @@ export function clearWbiKeys() {
   wbiKeysFetchedAt = 0;
 }
 
-function keyFromImageUrl(url) {
+function keyFromImageUrl(url: unknown) {
   if (typeof url !== 'string') return null;
-  const filename = url.split(/[?#]/)[0].split('/').pop();
+  const filename = url.split(/[?#]/)[0].split('/').pop() || '';
   // The mixin permutation reads both complete 32-character keys. Do not
   // accept empty or truncated material from an error/malformed nav body.
   const match = /^([a-z0-9]{32})\.[a-z0-9]+$/i.exec(filename);
   return match ? match[1] : null;
 }
 
-export async function getWbiKeys(apiFetch) {
+export async function getWbiKeys(apiFetch: (path: string) => Promise<unknown>) {
   const age = Date.now() - wbiKeysFetchedAt;
   if (cachedWbiKeys && age >= 0 && age < WBI_KEYS_TTL) {
     return cachedWbiKeys;
@@ -169,18 +187,18 @@ export async function getWbiKeys(apiFetch) {
   const generation = wbiKeysGeneration;
   const data = await apiFetch('/x/web-interface/nav');
   if (generation !== wbiKeysGeneration) {
-    const error = new Error('WBI key request expired');
-    error.code = 'WBI_KEYS_STALE';
+    const error = Object.assign(new Error('WBI key request expired'), { code: 'WBI_KEYS_STALE' });
     throw error;
   }
-  const images = data?.data?.wbi_img;
+  const images = record(record(record(data).data).wbi_img);
   const imgKey = keyFromImageUrl(images?.img_url);
   const subKey = keyFromImageUrl(images?.sub_url);
   // Anonymous nav can return code=-101 with usable keys. Validate the
   // signing material itself, without requiring a logged-in success code.
   if (!imgKey || !subKey) {
-    const error = new Error('Invalid WBI key response');
-    error.code = 'WBI_KEYS_INVALID';
+    const error = Object.assign(new Error('Invalid WBI key response'), {
+      code: 'WBI_KEYS_INVALID',
+    });
     throw error;
   }
   cachedWbiKeys = { imgKey, subKey };
@@ -188,19 +206,21 @@ export async function getWbiKeys(apiFetch) {
   return cachedWbiKeys;
 }
 
-export function signWbi(params, imgKey, subKey) {
+export function signWbi(params: Params, imgKey: string, subKey: string) {
   const mixinKey = getMixinKey(imgKey + subKey);
   const wts = Math.floor(Date.now() / 1000);
-  const newParams = { ...params, wts };
+  const newParams: Params = { ...params, wts };
 
   // Sort by key
   const sorted = Object.keys(newParams).sort();
-  const query = sorted.map(k => {
-    let v = String(newParams[k]);
-    // Filter characters
-    v = v.replace(/[!'()*]/g, '');
-    return `${encodeURIComponent(k)}=${encodeURIComponent(v)}`;
-  }).join('&');
+  const query = sorted
+    .map((k) => {
+      let v = String(newParams[k]);
+      // Filter characters
+      v = v.replace(/[!'()*]/g, '');
+      return `${encodeURIComponent(k)}=${encodeURIComponent(v)}`;
+    })
+    .join('&');
 
   const wRid = md5(query + mixinKey);
   return query + '&w_rid=' + wRid;
