@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const known = ['ReclaimMediaResource', 'AppNotResponding', 'LowMemoryKiller'];
+const known = ['ReclaimMediaResource', 'AppNotResponding', 'LowMemoryKiller', 'SIGSEGV'];
 function classify(header) {
   const processName = header.match(/^Process:[ \t]*([^\r\n]+)/m)?.[1].trim();
   if (!/^com\.yichuanhuang\.bilibilivega(?:\.main)?$/.test(processName || '')) return null;
@@ -13,7 +13,7 @@ function classify(header) {
 }
 
 function summarize(directory) {
-  const counts = { ReclaimMediaResource: 0, AppNotResponding: 0, LowMemoryKiller: 0, other: 0 };
+  const counts = Object.fromEntries([...known, 'other'].map((reason) => [reason, 0]));
   let files = 0;
   const buffer = Buffer.alloc(8192);
   function scan(dir) {
