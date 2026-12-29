@@ -121,3 +121,20 @@ test('guest memory headroom and pressure stay outside the application budget', (
   assert.equal(limited.system.availableKiB, null);
   assert.equal(limited.system.fullPressureUs, null);
 });
+
+test('only matching Vega incident headers contribute to public counts', () => {
+  const { classify } = require('./simulator-incidents.cjs');
+  const process = 'Process:com.yichuanhuang.bilibilivega';
+  const other = 'Process:com.example.different\nCrashReason:AppNotResponding\n' + process;
+  assert.equal(classify(other), null);
+  assert.equal(classify(process + '.other\nCrashReason:AppNotResponding'), null);
+  assert.equal(
+    classify(process + '.main\nCrashReason:ReclaimMediaResource'),
+    'ReclaimMediaResource',
+  );
+  assert.equal(classify(process + '\r\nCrashReason: AppNotResponding\r\n'), 'AppNotResponding');
+  assert.equal(classify(process + '\nCrashReason:LowMemoryKiller'), 'LowMemoryKiller');
+  assert.equal(classify(process + '\nCrashReason:secret account information'), 'other');
+  assert.equal(classify(process), 'other');
+  assert.equal(classify('caused by ' + process), null);
+});
