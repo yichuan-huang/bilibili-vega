@@ -100,3 +100,79 @@ test('30 minutes of virtual live messages preserve bounds and expire', () => {
   assert.ok(peak <= 6);
   assert.equal(tracks.at(1810).length, 0);
 });
+
+test('loopback media scenarios isolate retries and keep HEAD side effect free', () => {
+  const { createPlan } = require('./simulator-media.cjs');
+  const plan = createPlan();
+  const run = (path, now = 0, method = 'GET') => plan(path, method, now);
+  assert.deepEqual(run('/tv.m3u8'), { file: 'tv.m3u8', delay: 0 });
+  assert.equal(run('/once1/chunk4.m4s', 0, 'HEAD').file, 'chunk4.m4s');
+  assert.equal(run('/once1/chunk4.m4s').status, 503);
+  assert.equal(run('/once1/chunk4.m4s').delay, 0);
+  assert.equal(run('/once2/chunk4.m4s').status, 503);
+  assert.equal(run('/hold1/chunk4.m4s', 8000).delay, 0);
+  assert.equal(run('/hold1/chunk5.m4s', 9000).delay, 16000);
+  assert.equal(run('/hold1/chunk5.m4s', 22000).delay, 3000);
+  assert.equal(run('/hold1/chunk5.m4s', 30000).delay, 0);
+  for (const time of [100, 12100, 32100]) {
+    assert.equal(run('/slow1/chunk5.m4s', time).delay, 16000);
+    assert.equal(run('/late1/chunk5.m4s', time).delay, 24000);
+  }
+  assert.equal(run('/late1/chunk5.m4s', 0, 'HEAD').delay, 0);
+  for (const path of ['/unknown', '/../flash.mp4', '/once0/%2e%2e/a', '/chunk28.m4s']) {
+    assert.equal(run(path).status, 404);
+  }
+  assert.equal(run('/tv.m3u8', 0, 'POST').status, 405);
+});
+
+test('fixture reads only the requested byte range and rejects malformed offsets', () => {
+  const { byteRange } = require('./simulator-media.cjs');
+  assert.deepEqual(byteRange(undefined, 25), { status: 200, start: 0, end: 24 });
+  assert.deepEqual(byteRange('bytes=4-6', 25), { status: 206, start: 4, end: 6 });
+  assert.deepEqual(byteRange('bytes=3-', 25), { status: 206, start: 3, end: 24 });
+  assert.deepEqual(byteRange('bytes=4-100', 25), { status: 206, start: 4, end: 24 });
+  for (const header of ['bytes=30-', 'bytes=7-5', 'bytes=1-3,4-5', 'bytes=-1', 'other=1-2']) {
+    assert.equal(byteRange(header, 25).status, 416);
+  }
+});
+
+test('the simulator sender validates a whole sequence before dispatch and emits only status fields', async () => {
+  const { commands, report, run } = require('./simulator-cast.cjs');
+  const calls = [];
+  const stub = (action, arg) => {
+    calls.push([action, arg]);
+    return '<CurrentTransportState>PLAYING</CurrentTransportState><TrackDuration>0:00:56</TrackDuration><RelTime>0:00:09</RelTime><TrackURI>private</TrackURI>';
+  };
+  const reports = [];
+  await run(commands('play /once4/tv.m3u8 pause resume seek 6 status stop'.split(' ')), stub, (r) =>
+    reports.push(r),
+  );
+  assert.deepEqual(
+    calls.map((c) => c[0]),
+    [
+      'SetAVTransportURI',
+      'Play',
+      'Pause',
+      'Play',
+      'Seek',
+      'GetTransportInfo',
+      'GetPositionInfo',
+      'Stop',
+    ],
+  );
+  assert.equal(calls[0][1], '/once4/tv.m3u8');
+  assert.deepEqual(reports, [{ state: 'PLAYING', position: '0:00:09', duration: '0:00:56' }]);
+  assert.throws(() => report('invalid', '<RelTime>private</RelTime>'));
+  for (const input of [
+    'play /flash.mp4 seek 56',
+    'play http://example.invalid',
+    'play /../small.mp4',
+    'play /chunk5.m4s',
+    'play /flash.mp4;stop',
+    'wait -1',
+    'wait 1000',
+    'seek',
+    'unknown',
+  ])
+    assert.throws(() => commands(input.split(' ')));
+});

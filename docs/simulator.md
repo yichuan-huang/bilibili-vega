@@ -48,3 +48,63 @@ Set the revision to the package source if it differs from HEAD. The sampler take
 - Enter a live room from a category and by search. Check line switching, unavailable manual quality, auto mode and no reset while a higher tier is unavailable. Exercise ten minutes each without overlays, with danmaku and with chat. Note source changes and room closure. Measure grid and player key response from command dispatch to the first observed focus change, then verify the final focus.
 - Use local synthetic media for deterministic cast and outage tests. Check 720p, 1080p60, 4K30 and two-second HLS segments. Include Stop and immediate replay, one 503, a 16-second outage, a 16-second delay on every attempt and Stop while a 24-second response is pending. A stopped sender must see zero position and duration.
 - On exit remove only the test reverse mapping, end the Appium session, restore the previous automation flag, stop the isolated simulator and remove temporary samples. Never publish screenshots, sender addresses, signed links, raw device output or account data.
+
+## Reproduce the cast checks
+
+The following optional host tools use Node, FFmpeg with libx264 and drawtext, and the SDK's VDA. Start with a dedicated guest, the app visible and the receiver enabled. Use a private network. The host serves generated media only on loopback. Leave the first command running in a separate terminal until testing ends.
+
+```sh
+node tools/simulator-media.cjs
+```
+
+It creates three 56-second H.264/AAC clips, plus a two-second fMP4 HLS playlist from the 1080p60 clip. The source frame number is printed on the picture. A flash and a tone coincide every two seconds. The command prints the host port after generation. Stop with Ctrl+C to delete the temporary media.
+
+Set `VDA` to the SDK's adapter executable, `VEGA_EMULATOR` to the dedicated emulator entry and `MEDIA_PORT` to the printed port. The sender accepts only emulator targets, synthetic media paths and bounded seek and wait times. It sends commands from the guest to the foreground app and prints only state, position and duration. Run the following from the project root in a second shell. The cleanup trap removes only the mapping created by this run. If the port is in use, leave the existing mapping in place.
+
+```sh
+(
+  set -eu
+  export VDA VEGA_EMULATOR
+  printf '%s\n' "$VEGA_EMULATOR" | grep -Eq '^emulator-[0-9]+$' || exit 2
+  printf '%s\n' "$MEDIA_PORT" | grep -Eq '^[0-9]+$' || exit 2
+  "$VDA" -s "$VEGA_EMULATOR" reverse --no-rebind tcp:43879 "tcp:$MEDIA_PORT"
+  trap '"$VDA" -s "$VEGA_EMULATOR" reverse --remove tcp:43879' EXIT
+  cast_fixture() { node tools/simulator-cast.cjs "$@"; }
+  cast_fixture play /small.mp4 wait 2 status stop play /small.mp4 wait 2 status stop wait 1 status
+  cast_fixture play /flash.mp4 wait 4 pause wait 2 status resume seek 38 wait 5 status stop
+  cast_fixture play /large.mp4 wait 6 status seek 38 wait 5 status seek 45 seek 22 seek 6 wait 6 status stop
+  cast_fixture play /tv.m3u8 wait 15 status stop wait 1 status
+  cast_fixture play /once1/tv.m3u8 wait 19 status stop
+  cast_fixture play /hold1/tv.m3u8 wait 36 status stop
+  cast_fixture play /slow1/tv.m3u8 wait 38 status stop
+  cast_fixture play /late1/tv.m3u8 wait 13 stop wait 19 status
+)
+```
+
+Use a new one- or two-digit suffix on another run against the same server. `once` returns HTTP 503 on the first GET for segment five. `hold` withholds segment six for 16 seconds from its first GET. `slow` delays each attempt for segment six by 16 seconds. `late` delays each by 24 seconds. HEAD requests do not consume faults. Verify picture movement, flags and audio separately. An acknowledged command alone does not prove playback.
+
+### Seek and completion checks
+
+For an additional session, use the same subshell, mapping and cleanup above. Replace the eight playback lines with the following commands. The first two clips exercise the same jumps in both directions. Each three-command burst should settle on its final target. For a timed run, poll after the last Seek acknowledgment for up to eight seconds. Record the first PLAYING position one to six whole seconds past the target, then compare two pictures 1.2 seconds apart. Verify both movement and the final clock. A sender can report PLAYING on a frozen picture.
+
+```sh
+for clip in flash.mp4 large.mp4
+do
+  cast_fixture play "/$clip" wait 4 seek 38 wait 6 status seek 4 wait 6 status \
+    seek 45 seek 22 seek 6 wait 6 status seek 39 seek 12 seek 46 wait 6 status \
+    seek 8 wait 6 status seek 28 wait 6 status seek 6 wait 6 status stop wait 1 status
+done
+cast_fixture play /small.mp4 wait 4 seek 52 wait 14 status resume wait 5 status stop
+cast_fixture play /flash.mp4 wait 4 seek 52 wait 14 status seek 12 wait 3 status resume wait 5 status stop
+cast_fixture play /tv.m3u8 wait 4 seek 52 wait 14 status seek 12 resume wait 5 status stop
+```
+
+After a natural finish expect STOPPED and no active playback flags. Play should start again, a single Seek should wait at the requested time, and Seek immediately followed by Play should advance from there. Test the TV remote separately by pressing OK on the end screen. After an explicit Stop, expect NO_MEDIA_PRESENT with zero time and duration.
+
+### Low-frequency video comparison
+
+Use a fresh guest for each build and run. Wait on the first Popular card with the receiver active. Sample the main app at 0, 5, …, 55 seconds. Then play `small.mp4`, `flash.mp4`, `large.mp4` and `tv.m3u8` in that order. Start one every 56 seconds. Inspect the transport, media flags, process continuity, PSS, USS and guest pressure 5, 10, …, 45 seconds after each start. Send Stop at 47 seconds and check again 1.3 and 4 seconds after its acknowledgment. Finish with twelve more idle samples at five-second intervals.
+
+For each file, compare two pictures about 1.4 seconds apart near the five- and forty-second checks. Use only the simulator window for a nine-second audio observation after the ten-second check. Count buffers above the silence threshold locally and discard their contents. Keep pictures and sound out of the test record. Record whether the clock moved at each check and whether the Stop response stayed empty. Compare at least two runs per build and report small samples as such.
+
+Rapid repeated simulator screenshots can increase guest shared memory by hundreds of MiB. In that case, stop intensive captures and check the available memory and full pressure counter. A simultaneous fall in application PSS may reflect system reclamation. Repeat the comparison without the pressure spike before drawing a performance conclusion.
