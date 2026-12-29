@@ -780,3 +780,49 @@ test('repeated live starvation triggers recovery even if the media clock jumps a
   const time = run((i) => i % 4 !== 0);
   assert.ok(time >= 12 && time <= 22, 'sustained frequent buffering should rotate a line');
 });
+
+test('live controls reuse one playhead sample and never read native media during render', async (t) => {
+  const extras = require('../playbackExtras');
+  const renders = t.mock.method(extras, 'useExtras');
+  const { first, tree, step } = await liveFixture(t, () => liveSource(10000));
+  await step(7);
+  let at = 7,
+    reads = 0,
+    buffers = 0;
+  Object.defineProperties(first, {
+    currentTime: {
+      get() {
+        reads++;
+        return at;
+      },
+    },
+    buffered: {
+      get() {
+        buffers++;
+        return { length: 1, start: () => 1, end: () => at + 3.2 };
+      },
+    },
+  });
+  const advance = () =>
+    act(async () => {
+      at++;
+      first.dispatchEvent(new Event('timeupdate'));
+      t.mock.timers.tick(1000);
+    });
+  const before = renders.mock.callCount();
+  for (let i = 0; i < 6; i++) await advance();
+  assert.ok(
+    renders.mock.callCount() - before <= 1,
+    'the hidden live clock should not rerender the player',
+  );
+  assert.deepEqual([reads, buffers], [6, 0]);
+  await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+  assert.match(JSON.stringify(tree.toJSON()), /0:13/);
+  assert.deepEqual([reads, buffers], [6, 0]);
+  await advance();
+  assert.match(JSON.stringify(tree.toJSON()), /已缓冲 3 秒/);
+  assert.deepEqual([reads, buffers], [7, 1]);
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+  assert.deepEqual([reads, buffers], [7, 1]);
+});

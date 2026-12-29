@@ -69,19 +69,16 @@ import {
 } from './src/media/quality';
 import { representations, attachAdaptive } from './src/media/adaptive';
 import { attachProgressive, probeMp4Size } from './src/media/progressive';
-function bufferLabel(v: VideoPlayer | null, t: (key: string) => string) {
-  if (!v) return '';
+function bufferedSeconds(v: VideoPlayer, at: number) {
   try {
     const ranges = v.buffered;
-    if (!ranges?.length) return '';
+    if (!ranges?.length) return;
     for (let i = 0; i < ranges.length; i++) {
-      if (ranges.start(i) <= v.currentTime && ranges.end(i) >= v.currentTime)
-        return t('已缓冲 {n} 秒').replace('{n}', String(Math.round(ranges.end(i) - v.currentTime)));
+      if (ranges.start(i) <= at && ranges.end(i) >= at) return Math.round(ranges.end(i) - at);
     }
   } catch {
-    return '';
+    // The source can disappear on surface changes.
   }
-  return '';
 }
 export default function Player({
   item,
@@ -119,7 +116,8 @@ export default function Player({
   const compatAudio = useRef(false),
     lastSource = useRef<Source | null>(null);
   const audioChoice = useRef<number | undefined>(undefined);
-  const context = useRef({ preview, menu, total: 0, time: 0, quality }),
+  const context = useRef({ preview, menu, visible: true }),
+    buffered = useRef<number | undefined>(undefined),
     resumeAt = useRef(item.startAt),
     detail = useRef(item),
     lastTime = useRef(0),
@@ -353,7 +351,7 @@ export default function Player({
       setPreview(null);
     } else toggle();
   }
-  context.current = { preview, menu, total, time, quality };
+  context.current = { preview, menu, visible };
   press.current = { seek, toggle, show, broken };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -442,6 +440,7 @@ export default function Player({
       release: { adaptive: Release | null } = { adaptive: null },
       building = true;
     let started = false;
+    let mediaTime = 0;
     const recovery = liveRecovery.current;
     const candidate = upgrade.current;
     upgrade.current = null;
@@ -588,6 +587,8 @@ export default function Player({
     };
     const v = new VideoPlayer();
     frames.nextStream();
+    buffered.current = undefined;
+    if (item.roomId) lastTime.current = 0;
     nominal.current = {};
     ref.current = v;
     isPaused.current = false;
@@ -623,9 +624,12 @@ export default function Player({
           v.currentTime = pending.current;
         }
         pending.current = null;
-        if (parts.current.length === 1 && Number.isFinite(v.duration) && v.duration > 0) {
-          parts.current[0].seconds = v.duration;
-          setTotal(v.duration);
+        if (!item.roomId && parts.current.length === 1) {
+          const duration = v.duration;
+          if (Number.isFinite(duration) && duration > 0) {
+            parts.current[0].seconds = duration;
+            setTotal(duration);
+          }
         }
       },
       playing: () => {
@@ -644,6 +648,7 @@ export default function Player({
         console.info('BiliTV2 native playing');
       },
       pause: () => {
+        buffered.current = bufferedSeconds(v, mediaTime);
         reportCast('paused');
         console.info('BiliTV2 native paused');
         isPaused.current = true;
@@ -654,6 +659,7 @@ export default function Player({
       timeupdate: () => {
         const t = v.currentTime;
         if (!Number.isFinite(t)) return;
+        mediaTime = t;
         if (t > 0 && !started) {
           markStarted();
           setBroken(false);
@@ -681,17 +687,24 @@ export default function Player({
           cast.status.playState !== 'playing'
         )
           reportCast('playing');
-        if (Math.floor(position) !== Math.floor(lastTime.current)) {
+        const secondChanged = Math.floor(position) !== Math.floor(lastTime.current);
+        lastTime.current = position;
+        if (secondChanged) {
+          // Reuse this event's native position. A menu render (including a chat
+          // update) must not block on synchronous calls to the media service.
+          const ui = context.current;
+          buffered.current = ui.menu ? bufferedSeconds(v, t) : undefined;
           measure();
           try {
             frames.sample(v.getVideoPlaybackQuality?.());
           } catch {
             // Some backends omit counters during surface changes.
           }
+          if (!item.roomId || ui.visible || ui.menu) setTime(Math.floor(position));
         }
-        lastTime.current = position;
-        setTime(Math.floor(position));
         if (
+          !item.roomId &&
+          !item.castKey &&
           Math.floor(position) > 0 &&
           Math.floor(position / 15) !== Math.floor(lastSaved / 15) &&
           Math.floor(position) !== lastSaved
@@ -718,9 +731,7 @@ export default function Player({
         if (t >= 2 && Math.floor(t / 5) !== last && serial < 8) {
           last = Math.floor(t / 5);
           serial++;
-          console.info(
-            'BiliTV2 native clock ' + Math.floor(t) + ' duration ' + Math.round(v.duration || 0),
-          );
+          console.info('BiliTV2 native clock ' + Math.floor(t));
         }
       },
       ended: () => {
@@ -892,7 +903,7 @@ export default function Player({
               const buffering = result.player?.isBuffering() ?? false;
               const status = recovery.tick(
                 Date.now(),
-                v.currentTime,
+                mediaTime,
                 v.paused || (v.seeking && !buffering),
                 v.readyState >= 3,
                 buffering,
@@ -994,7 +1005,7 @@ export default function Player({
       clearTimeout(hide.current);
       ready.current = false;
       handlers.forEach(([k, h]) => v.removeEventListener(k, h));
-      if (lastTime.current > 0)
+      if (!item.roomId && !item.castKey && lastTime.current > 0)
         saveProgress(detail.current, lastTime.current, 0, completed || !!v.ended, scope).catch(() =>
           console.info('BiliTV2 resume write failed'),
         );
@@ -1160,7 +1171,7 @@ export default function Player({
               : statusMessage(message, prefs.lang) ||
                 t(paused ? '已暂停' : '播放中') +
                   '   ' +
-                  clock(time) +
+                  clock(item.roomId ? lastTime.current : time) +
                   (item.roomId
                     ? '     ' + t('liveKeys')
                     : ' / ' + clock(total) + '     ' + t('◀ ▶ 预览进度　上下 打开控制栏'))}
@@ -1212,10 +1223,12 @@ export default function Player({
           </Text>
           <Text style={{ ...txt, color: C.muted, marginVertical: 9 * s }}>
             {t('当前画质')}　{qualityLabel(currentQuality, prefs.lang)}　·　
-            {format || '正在识别片源'}　{clock(time)}
+            {format || '正在识别片源'}　{clock(item.roomId ? lastTime.current : time)}
             {item.roomId ? '' : ' / ' + clock(total)}
             {'　'}
-            {bufferLabel(ref.current, t)}
+            {buffered.current === undefined
+              ? ''
+              : t('已缓冲 {n} 秒').replace('{n}', String(buffered.current))}
           </Text>
           {menu === 'quality' && (
             <Text style={{ ...txt, color: C.muted, marginBottom: 18 * s }}>
