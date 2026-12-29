@@ -1120,3 +1120,28 @@ Build 61 took a median 267 and 262 ms for vertical moves in successive 36-key lo
 A private AArch64 control from build 61 reduced the available cover height to 312 px on Live and kept the bottom edge at y=1028. Build 63 passed the package gate and VPT, SHA-256 `741f603d72789241d0ff99aea7ad0a5385e9c2b763b8ada80766cbc196d89de8`. The two 36-key loops then took 54.5 and 55 ms for vertical moves, with maxima of 66 and 59 ms. Both 14-key bursts ended on the expected card. An extra 200 ms transition is consistent with automatic scrolling near a viewport edge.
 
 One new layout test failed before `32900f1`. Reserve space for controls, captions, text scaling and a bottom inset before sizing the two rows. Keep the original aspect cap for smaller covers. The strict application check and all 13 + 77 + 19 offline tests passed. Next repeat these checks on release packages in all three column modes, including larger type, then repeat playback and memory workloads.
+
+## Release regression · 1.0.1 build 64
+
+Package source `b8da749551d8536be81f5741111b3cbd2c77856b`. On the Apple Silicon host, used a clean Git archive with the same pinned SDK, React Native and Shaka versions. Ran `docker compose run --build --rm -T build sh docker/build.sh` then `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Both assemblies passed the strict application type gate with 44 pinned dependency findings, ABI and VPT checks, native module registration and all 14 package entries. Host `shasum -a 256 -c` passed for both outputs. Test guests used the following AArch64 digest. Hardware remains deferred.
+
+| Target | Package in dist | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| ARMv7 | `bilibili-vega-1.0.1-64-armv7.vpkg` | 1,995,478 | `996591a068a9de8f702c57df50462196bb91d4534210fe08d305aba68ac0d160` |
+| AArch64 | `bilibili-vega-1.0.1-64-aarch64.vpkg` | 2,034,975 | `cabcd6f2967e5015cc8bc4d96e7875c7d6caecf7b17897999e85b4e311ed72eb` |
+
+Unless otherwise stated, timing and memory triplets in this section are median / nearest-rank P95 / sampled maximum. Timings include the host and automation. PSS is main process proportional set size in MiB, with 1 MiB = 1,024 KiB. The three sampled VLCM flags describe the audio, video and media sessions. A flag does not establish an advancing clock, motion, audible sound or a frame rate. A zero count is a release check. Aggregate memory pressure and incident records are separate checks.
+
+### Remote grid comparison
+
+Cold-started each package on a new guest. Opened Live from Popular before starting any video. For three columns the path was Right, Right, Down, Left, Left, Up repeated six times. Repeated the first 14 keys as a burst. For two and four columns used the corresponding perimeter loops and eight-key bursts. Each single step had to reach the intended bounds and retain focus after the key command returned. Burst checks used the final card. Both guests used the public recommendation page, so the cover images could differ. The first four-column harness attempt on 9 measured the origin before the page settled. Right reached column two as the grid moved from y=190 to y=220. Repeated from the settled grid. One empty tree read after changing type on 64 was followed by confirmation of the selected 130% setting before measuring.
+
+| Live layout | Keys per build | 9 dispatch to focus, ms | 64 dispatch to focus, ms | Vertical moves per build | 9 vertical, ms | 64 vertical, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 columns | 36 | 163 / 271 / 272 | 57.5 / 76 / 205 | 12 | 265 / 272 / 272 | 55 / 76 / 76 |
+| 3 columns, repeat | 36 | 172.5 / 269 / 272 | 55 / 86 / 177 | 12 | 265 / 272 / 272 | 57.5 / 86 / 86 |
+| 2 columns | 16 | 229.5 / 270 / 270 | 58.5 / 87 / 87 | 8 | 263 / 270 / 270 | 64 / 87 / 87 |
+| 4 columns | 24 | 50.5 / 63 / 160 | 59 / 74 / 75 | 6 | 48.5 / 56 / 56 | 58.5 / 73 / 73 |
+| 3 columns, 130% text | 36 | 125.5 / 269 / 285 | 57 / 79 / 167 | 12 | 254.5 / 285 / 285 | 58.5 / 79 / 79 |
+
+All 148 measured moves and five burst endpoints (58 keys) passed on each release. The four-column grid retained its dimensions and was slightly slower at the median on this pass. The other layouts avoided the repeatable long vertical transition. The 130% lower edge moved from y=1070 to y=1024. On the default three-column grid the two horizontal medians were 55 and 54 ms on 9, 58.5 and 55 ms on 64. The improvement is concentrated in the formerly slow transitions. These are virtual input measurements, without physical remote or panel latency. Next check real playback, including an extended CS2 room and memory after exit.
