@@ -1126,3 +1126,173 @@ test('a timed-out adapter never prevents native release or leaks error contents'
     ['Media cleanup incomplete adapter timeout', 'Media cleanup incomplete adapter error'],
   );
 });
+
+test('a finished cast releases native media while the TV waits for a replay', async (t) => {
+  appFixture(t);
+  const { cast, controls } = require('../cast/receiver');
+  cast.reset();
+  cast.activeKey = 19;
+  const tree = await mount(Player, {
+    item: { id: 'BV1234567890', title: 'Synthetic cast', castKey: 19 },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(async () => {
+    await unmount(tree);
+    cast.reset();
+  });
+  const media = players.at(-1);
+  const release = t.mock.method(media, 'deinitialize');
+  const finish = (player) => {
+    player.currentTime = 90;
+    player.dispatchEvent(new Event('timeupdate'));
+    player.dispatchEvent(new Event('ended'));
+    // Vega can deliver a final clock sample on the same turn as ended.
+    player.dispatchEvent(new Event('timeupdate'));
+    player.dispatchEvent(new Event('pause'));
+  };
+  await act(async () => finish(media));
+  assert.equal(cast.status.playState, 'end');
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(media.active, false);
+  media.dispatchEvent(new Event('pause'));
+  assert.equal(cast.status.playState, 'end');
+  await act(async () => controls.emit('command', { type: 'resume' }));
+  const replay = players.at(-1);
+  assert.notEqual(replay, media);
+  assert.equal(replay.currentTime, 0);
+  assert.equal(replay.active, true);
+  await act(async () => finish(replay));
+  assert.equal(replay.active, false);
+  await act(async () => tree.root.findByType('Pressable').props.onPress());
+  assert.equal(players.at(-1).active, true);
+  assert.equal(players.at(-1).currentTime, 0);
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(storage.has('bilitv.recent.guest'), false);
+});
+
+test('completed VOD keeps its completion record but never reopens a decoder on Home', async (t) => {
+  appFixture(t);
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  const media = players.at(-1);
+  await act(async () => {
+    media.currentTime = 90;
+    media.dispatchEvent(new Event('timeupdate'));
+    media.dispatchEvent(new Event('ended'));
+  });
+  assert.equal(media.active, false);
+  assert.equal(JSON.parse(storage.get('bilitv.recent.guest'))[0].finished, true);
+  const count = players.length;
+  await act(async () => events.emit('change', 'background'));
+  await act(async () => events.emit('change', 'active'));
+  assert.equal(players.length, count);
+  assert.equal(storage.has('bilitv.suspended.guest'), false);
+  assert.equal(tree.root.findAllByType(Player).length, 0);
+});
+
+test('natural end still follows repeat and next with one new player', async (t) => {
+  appFixture(t);
+  t.mock.method(api, 'videoDetails', async (item) => ({
+    ...item,
+    cid: item.cid || 42,
+    episodes: [
+      { id: 'BV1234567890', title: 'First', cid: 42 },
+      { id: 'BV1234567891', title: 'Second', cid: 43 },
+    ],
+  }));
+  for (const ending of ['repeat', 'next']) {
+    storage.set('bilitv.display', JSON.stringify({ ending }));
+    const tree = await mount(rn.App, {});
+    try {
+      await act(async () => events.emit('url', { url: link }));
+      const original = players.at(-1);
+      const before = players.length;
+      await act(async () => {
+        original.currentTime = 90;
+        original.dispatchEvent(new Event('timeupdate'));
+        original.dispatchEvent(new Event('ended'));
+      });
+      assert.equal(players.length, before + 1, ending);
+      assert.equal(original.active, false);
+      assert.equal(players.at(-1).active, true);
+      assert.equal(
+        tree.root.findByType(Player).props.item.id,
+        ending === 'next' ? 'BV1234567891' : 'BV1234567890',
+      );
+    } finally {
+      await unmount(tree);
+    }
+  }
+});
+
+test('a cast seek after completion rebuilds at the target and waits for Play', async (t) => {
+  appFixture(t);
+  const { cast, controls } = require('../cast/receiver');
+  cast.reset();
+  cast.activeKey = 12;
+  const tree = await mount(Player, {
+    item: { id: 'BV1234567890', title: 'Test', castKey: 12 },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(async () => {
+    await unmount(tree);
+    cast.reset();
+  });
+  const first = players.at(-1);
+  await act(async () => {
+    first.dispatchEvent(new Event('loadedmetadata'));
+    first.currentTime = 90;
+    first.dispatchEvent(new Event('timeupdate'));
+    first.dispatchEvent(new Event('ended'));
+  });
+  await act(async () => controls.emit('command', { type: 'seek', positionSec: 12 }));
+  const next = players.at(-1);
+  assert.notEqual(first, next);
+  await act(async () => next.dispatchEvent(new Event('loadedmetadata')));
+  assert.equal(next.currentTime, 12);
+  assert.equal(next.paused, true);
+  assert.equal(cast.status.playState, 'paused');
+  await act(async () => controls.emit('command', { type: 'resume' }));
+  assert.equal(next.paused, false);
+});
+
+test('an immediate DLNA Play after ending and seeking retains the requested position', async (t) => {
+  appFixture(t);
+  const { cast, controls } = require('../cast/receiver');
+  cast.reset();
+  const peer = '192.168.1.5';
+  cast.handleDlnaAction('SetAVTransportURI', { peer, uri: 'http://192.168.1.5/clip.mp4' });
+  const dispatch = (c) => controls.emit('command', c);
+  cast.onIntent(dispatch);
+  cast.activeKey = 4;
+  const tree = await mount(Player, {
+    item: { id: 'BV1234567890', title: 'Test', castKey: 4 },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(async () => {
+    cast.emitter.removeListener('intent', dispatch);
+    await unmount(tree);
+    cast.reset();
+  });
+  const first = players.at(-1);
+  await act(async () => {
+    first.dispatchEvent(new Event('loadedmetadata'));
+    first.currentTime = 90;
+    first.dispatchEvent(new Event('ended'));
+  });
+  await act(async () => {
+    cast.handleDlnaAction('Seek', { peer, positionSec: 12 });
+    cast.handleDlnaAction('Play', { peer });
+  });
+  const next = players.at(-1);
+  await act(async () => next.dispatchEvent(new Event('loadedmetadata')));
+  assert.equal(next.currentTime, 12);
+  assert.equal(next.paused, false);
+});

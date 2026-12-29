@@ -137,8 +137,9 @@ export default function Player({
   const rate = sourceRate(variants?.frameRate ?? nominal.current.frameRate);
   const bandwidth = variants?.bandwidth ?? nominal.current.bandwidth;
   function refreshAt(q: number) {
-    resumeAt.current = item.roomId ? 0 : lastTime.current;
+    resumeAt.current = item.roomId || completed.current ? 0 : lastTime.current;
     stayPaused.current = isPaused.current;
+    setAtEnd(false);
     forceMP4.current = false;
     attempts.current = 0;
     if (item.roomId) {
@@ -232,6 +233,7 @@ export default function Player({
     pending = useRef<number | null>(null);
   const [message, setMessage] = useState('正在载入视频…'),
     [broken, setBroken] = useState(false),
+    [atEnd, setAtEnd] = useState(false),
     [time, setTime] = useState(0),
     [total, setTotal] = useState(0);
   const [visible, setVisible] = useState(true),
@@ -305,7 +307,23 @@ export default function Player({
     console.info('BiliTV stage progressive');
     return ref.current.play();
   }
+  function replay(position: number, pause: boolean) {
+    resumeAt.current = position;
+    lastTime.current = position;
+    stayPaused.current = pause;
+    attempts.current = 0;
+    if (item.castKey && item.castKey === cast.activeKey) {
+      // A sender can issue Play immediately after Seek, before the new player exists.
+      cast.reportState({ playState: pause ? 'paused' : 'loading' });
+      cast.reportProgress({ position, duration: total });
+    }
+    setAtEnd(false);
+  }
   function seek(delta: number, absolute = false) {
+    if (atEnd) {
+      replay(jump(absolute ? 0 : total, delta, total), true);
+      return;
+    }
     const v = ref.current;
     if (!v || !ready.current || !parts.current.length || item.roomId) return;
     const elapsed =
@@ -326,6 +344,10 @@ export default function Player({
     show();
   }
   function toggle() {
+    if (atEnd) {
+      replay(0, false);
+      return;
+    }
     const v = ref.current;
     if (!v || !ready.current || !parts.current.length) return;
     if (isPaused.current || v.paused || v.ended) {
@@ -372,12 +394,16 @@ export default function Player({
   useEffect(() => {
     const handler = (c: Intent) => {
       const v = ref.current;
-      if (!v || !item.castKey || cast.activeKey !== item.castKey) return;
+      if (!item.castKey || cast.activeKey !== item.castKey) return;
       if (c.type === 'switchDanmaku')
         change('danmaku', Boolean(c.open)).catch((e) => fail(errorText(e)));
       if (c.type === 'seek') press.current.seek(c.positionSec, true);
-      if (c.type === 'pause') v.pause();
-      if (c.type === 'resume') v.play().catch(() => fail('无法恢复播放'));
+      if (c.type === 'pause') v?.pause();
+      if (c.type === 'resume') {
+        if (stayPaused.current) stayPaused.current = false;
+        else if (completed.current) press.current.toggle();
+        else v?.play().catch(() => fail('无法恢复播放'));
+      }
     };
     controls.on('command', handler);
     return () => {
@@ -418,7 +444,7 @@ export default function Player({
     }
   });
   useEffect(() => {
-    if (broken) return;
+    if (broken || atEnd) return;
     const cancel = new AbortController();
     function reportCast(playState: 'error' | 'paused' | 'playing' | 'end') {
       if (item.castKey && cast.activeKey === item.castKey) cast.reportState({ playState });
@@ -683,6 +709,7 @@ export default function Player({
           item.castKey &&
           t > 0 &&
           surface.current &&
+          !stayPaused.current &&
           !v.paused &&
           cast.status.playState !== 'playing'
         )
@@ -761,8 +788,12 @@ export default function Player({
             resumeAt.current = 0;
             lastTime.current = 0;
             setRetry((n) => n + 1);
-          } else if (!item.castKey && policy === 'next' && idx >= 0 && queue[idx + 1])
+          } else if (!item.castKey && policy === 'next' && idx >= 0 && queue[idx + 1]) {
             play({ ...queue[idx + 1], queue, startAt: 0 });
+          } else {
+            // Keep the end screen and replay controls without holding the decoder.
+            setAtEnd(true);
+          }
         }
       },
       error: () => {
@@ -773,7 +804,8 @@ export default function Player({
     };
     const handlers = Object.entries(events).map(([name, fn]) => {
       const safe = () => {
-        if (alive) fn();
+        // A final timeupdate or pause can arrive before React runs effect cleanup.
+        if (alive && !completed.current) fn();
       };
       v.addEventListener(name, safe);
       return [name, safe] as const;
@@ -1009,7 +1041,7 @@ export default function Player({
       lastSource.current = null;
       selectVariant.current = null;
     };
-  }, [item.id, item.roomId, retry, broken]);
+  }, [item.id, item.roomId, retry, broken, atEnd]);
   const choices = alternate.current ? available : lookup?.choices || available;
   const hasManifestChoices = (variants?.choices?.length || 0) > 1;
   const canLookup = canFindCastQuality(item, variants);
