@@ -55,7 +55,7 @@ require(pathlib.Path("LICENSE").read_bytes() in read("assets/raw/Dependency-noti
 table = load("meta-info/signature/digest.json")["data"]
 require(table["algorithm"] == "sha384", "Unexpected algorithm")
 entries = table["entries"]
-files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and "meta-info" not in p.parts}
+files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and "signature" not in p.parts}
 require(files == set(entries), "Digest entries do not cover the package")
 for name, entry in entries.items():
     require(not entry["stub"] and hashlib.sha384(read(name)).hexdigest() == entry["digest"], "Digest mismatch " + name)

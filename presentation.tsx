@@ -23,6 +23,13 @@ export type Prefs = {
   translation: boolean;
   mask: boolean;
   aac?: boolean;
+  history: boolean;
+  quickSeek: boolean;
+  opacity: number;
+  merge: boolean;
+  secondary: string;
+  sponsor: boolean;
+  autoSkip: boolean;
 };
 export type Change = <K extends keyof Prefs>(key: K, value: Prefs[K]) => Promise<void>;
 export const defaults: Prefs = {
@@ -39,6 +46,13 @@ export const defaults: Prefs = {
   ending: 'stop',
   translation: false,
   mask: false,
+  history: false,
+  quickSeek: false,
+  opacity: 1,
+  merge: false,
+  secondary: '',
+  sponsor: false,
+  autoSkip: false,
 };
 export const Display = createContext<{ prefs: Prefs; languagePreference: string; change: Change }>({
   prefs: defaults,

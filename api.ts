@@ -21,6 +21,7 @@ export const mediaHeaders = {
 let legacyCookie = '';
 let signedIn = false;
 let profile: Account | null = null;
+let generation = 0;
 export function account() {
   return profile;
 }
@@ -31,7 +32,9 @@ export function hasSession() {
 }
 
 async function checkLogin(signal?: AbortSignal, explicitCookie = '') {
+  const epoch = generation;
   const nav = await request(API, '/x/web-interface/nav', signal, explicitCookie);
+  if (epoch !== generation || signal?.aborted) throw Error('Canceled session');
   if (nav.code === -101) {
     profile = null;
     return false;
@@ -45,30 +48,43 @@ async function checkLogin(signal?: AbortSignal, explicitCookie = '') {
 
 export async function confirmSession(signal?: AbortSignal) {
   // Read back the login through the same authenticated API used by the app.
+  const epoch = generation;
   const nativeLogin = await checkLogin(signal);
   if (nativeLogin && legacyCookie) {
     await Storage.removeItem(SESSION);
     legacyCookie = '';
   }
   const active = nativeLogin || (Boolean(legacyCookie) && (await checkLogin(signal, legacyCookie)));
-  if (signal?.aborted) throw Error('已取消');
+  if (epoch !== generation || signal?.aborted) throw Error('已取消');
   signedIn = active;
   return active;
 }
 
 export function restoreSession() {
   if (!restoring) {
+    const epoch = generation;
     restoring = (async () => {
-      legacyCookie = (await Storage.getItem(SESSION)) || '';
+      const saved = (await Storage.getItem(SESSION)) || '';
+      if (epoch !== generation) return false;
+      legacyCookie = saved;
       return confirmSession();
     })().finally(() => {
-      restoring = null;
+      if (epoch === generation) restoring = null;
     });
   }
   return restoring;
 }
 
 export async function logout() {
+  const scope = profile?.mid;
+  generation++;
+  signedIn = false;
+  profile = null;
+  restoring = null;
+  if (scope)
+    await Promise.all(
+      ['recent.', 'search.'].map((key) => Storage.removeItem('bilitv.' + key + scope)),
+    );
   await CookieManager.clearAll();
   await Storage.removeItem(SESSION);
   legacyCookie = '';
@@ -210,14 +226,48 @@ export async function writeAction(
   sign = false,
 ) {
   if (!signedIn) throw Error('请先登录');
+  const epoch = generation;
   const jar = await CookieManager.get(API);
+  if (epoch !== generation || signal?.aborted) throw Error('Canceled session');
   const csrf = jar.bili_jct?.value || legacyCookie.match(/(?:^|;\s*)bili_jct=([^;]+)/)?.[1];
   if (!csrf) throw Error('当前登录缺少操作凭据，请在账号页重新核验');
   if (sign) {
     const keys = await getWbiKeys((keyPath) => request(API, keyPath, signal));
     path += '?' + signWbi({}, keys.imgKey, keys.subKey);
   }
+  if (epoch !== generation || signal?.aborted) throw Error('Canceled session');
   return result(await request(API, path, signal, legacyCookie, query({ ...params, csrf })));
+}
+export async function reportHistory(
+  item: Item,
+  position: number,
+  scope: string,
+  signal: AbortSignal,
+) {
+  if (
+    signal.aborted ||
+    !signedIn ||
+    String(profile?.mid) !== scope ||
+    !item.cid ||
+    !item.id ||
+    item.roomId ||
+    item.castKey ||
+    item.epid
+  )
+    return;
+  await writeAction(
+    '/x/click-interface/web/heartbeat',
+    {
+      bvid: item.id,
+      cid: item.cid,
+      played_time: Math.floor(position),
+      type: 3,
+      dt: 2,
+      play_type: 0,
+      start_ts: Math.floor(Date.now() / 1000),
+    },
+    signal,
+  );
 }
 export async function videoDetails(item: Item, signal: AbortSignal): Promise<Item> {
   if (item.roomId || item.directUrl) return item;

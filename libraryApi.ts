@@ -56,12 +56,43 @@ export async function listVideos(
     throw Error('登录后即可查看这个栏目');
   switch (kind) {
     case 'search': {
+      const category =
+        view.category === 'creator'
+          ? 'bili_user'
+          : view.category === 'series'
+            ? 'media_bangumi'
+            : 'video';
       const d = await signed(
         '/x/web-interface/search/type',
-        { keyword: term, search_type: 'video', page, page_size: count },
+        { keyword: term, search_type: category, page, page_size: count },
         signal,
       );
-      return pageOf(d.result, count, page < num(d.numPages));
+      const more = page < num(d.numPages);
+      if (category === 'bili_user')
+        return {
+          rows: list(d.result)
+            .map((v) =>
+              folder(
+                str(v.uname),
+                { kind: 'up', title: str(v.uname), id: num(v.mid) },
+                str(v.upic),
+              ),
+            )
+            .filter((v) => v.target.id),
+          more,
+        };
+      if (category === 'media_bangumi')
+        return {
+          rows: list(d.result)
+            .map((v) => ({
+              title: str(v.title).replace(/<\/?em[^>]*>/g, ''),
+              seasonId: num(v.season_id),
+              image: str(v.cover),
+            }))
+            .filter((v) => v.seasonId),
+          more,
+        };
+      return pageOf(d.result, count, more);
     }
     case 'popular': {
       const d = await data('/x/web-interface/popular', { pn: page, ps: count }, signal);
@@ -97,6 +128,10 @@ export async function listVideos(
         more: false,
       };
     case 'region':
+      if (view.order === 'popular') {
+        const d = await signed('/x/web-interface/ranking/v2', { rid: id, type: 'all' }, signal);
+        return localPage(list(d.list).map(archive), page, count);
+      }
       return pageOf(
         (await data('/x/web-interface/newlist', { rid: id, pn: page, ps: count, type: 0 }, signal))
           .archives,
@@ -105,7 +140,13 @@ export async function listVideos(
     case 'up': {
       const d = await signed(
         '/x/space/wbi/arc/search',
-        { mid: id, pn: page, ps: count, order: 'pubdate', platform: 'web' },
+        {
+          mid: id,
+          pn: page,
+          ps: count,
+          order: view.order === 'popular' ? 'click' : 'pubdate',
+          platform: 'web',
+        },
         signal,
       );
       return pageOf(record(d.list).vlist, count, page * count < num(record(d.page).count));

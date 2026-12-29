@@ -62,7 +62,7 @@ test('return to the focused card on the same page', async () => {
     scope: 'guest',
     cache: {
       current: {
-        key: JSON.stringify(['popular', null, null, 2, 3, 'guest']),
+        key: JSON.stringify(['popular', null, null, 2, 3, 'guest', null, null, null]),
         result: { rows, more: false },
       },
     },
@@ -108,6 +108,7 @@ test('DASH prioritizes compatible tracks and preserves the high quality choice',
   assert.equal(result.audio[0].bandwidth, 30);
 });
 test('a cast player releases media, commands and back handlers on exit', async () => {
+  require('../cast/receiver').cast.activeKey = 1;
   const tree = await mount(Player, {
     item: { directUrl: 'https://example.invalid/a.mp4', format: 'mp4', castKey: 1, title: 'Cast' },
     s: 1,
@@ -230,4 +231,62 @@ test('live source keeps signatures paired and rejects unsupported codecs', () =>
     choice.accept.map((x) => x.qn),
     [80, 64],
   );
+});
+
+test('logout invalidates a delayed profile read and removes only the active account history', async () => {
+  let resolve;
+  const profile = {
+    ok: true,
+    json: async () => ({ code: 0, data: { isLogin: true, mid: 9, uname: 'Mock' } }),
+  };
+  global.fetch = async () => profile;
+  await api.confirmSession();
+  await prefs.saveSetting('recent.9', [{ title: 'sample' }]);
+  await prefs.saveSetting('recent.8', [{ title: 'other' }]);
+  global.fetch = () =>
+    new Promise((done) => {
+      resolve = done;
+    });
+  const stale = api.confirmSession();
+  global.fetch = async () => ({ ok: true, json: async () => ({ code: -101 }) });
+  await api.logout();
+  resolve(profile);
+  await assert.rejects(stale);
+  assert.equal(api.account(), null);
+  assert.deepEqual(await prefs.readSetting('recent.9', []), []);
+  assert.equal((await prefs.readSetting('recent.8', [])).length, 1);
+});
+test('long press opens the card menu without activating playback', async () => {
+  const view = { kind: 'popular', page: 1, title: 'Popular', focus: 0 };
+  let plays = 0,
+    menus = 0;
+  const cache = {
+    current: {
+      key: JSON.stringify(['popular', null, null, 1, 3, 'guest', null, null, null]),
+      result: { rows: [{ title: 'Item' }], more: false },
+    },
+  };
+  const tree = await mount(Library, {
+    s: 1,
+    view,
+    cache,
+    cols: 3,
+    scope: 'guest',
+    setView() {},
+    openMenu() {
+      menus++;
+    },
+    play() {
+      plays++;
+    },
+  });
+  const card = tree.root.findAllByType('Pressable').find((p) => p.props.onLongPress);
+  await act(async () => {
+    card.props.onPressIn();
+    card.props.onLongPress();
+    card.props.onPress();
+  });
+  assert.equal(plays, 0);
+  assert.equal(menus, 1);
+  await unmount(tree);
 });

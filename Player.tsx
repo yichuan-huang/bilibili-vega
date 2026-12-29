@@ -26,7 +26,14 @@ import {
   TextInput,
 } from 'react-native';
 import { VideoPlayer, KeplerVideoSurfaceView } from '@amazon-devices/react-native-w3cmedia';
-import { clock, videoDetails, playback, mediaHeaders, castQualitySource } from './api';
+import {
+  clock,
+  videoDetails,
+  playback,
+  mediaHeaders,
+  castQualitySource,
+  reportHistory,
+} from './api';
 import { Button, C } from './controls';
 import { cast, controls } from './cast/receiver';
 
@@ -303,7 +310,7 @@ export default function Player({
   useEffect(() => {
     const handler = (c: Intent) => {
       const v = ref.current;
-      if (!v) return;
+      if (!v || !item.castKey || cast.activeKey !== item.castKey) return;
       if (c.type === 'switchDanmaku')
         change('danmaku', Boolean(c.open)).catch((e) => fail(errorText(e)));
       if (c.type === 'seek') press.current.seek(c.positionSec, true);
@@ -331,7 +338,9 @@ export default function Player({
   });
   useEffect(() => {
     const cancel = new AbortController();
-    let lastSaved = -1;
+    let lastSaved = -1,
+      lastReport = 0,
+      reporting = false;
     let alive = true,
       initialized = false,
       completed = false,
@@ -478,7 +487,11 @@ export default function Player({
         }
         const position =
           parts.current.slice(0, part.current).reduce((a, p) => a + p.seconds, 0) + t;
-        if (Math.floor(position) !== Math.floor(cast.status.progress))
+        if (
+          item.castKey &&
+          cast.activeKey === item.castKey &&
+          Math.floor(position) !== Math.floor(cast.status.progress)
+        )
           cast.reportProgress({
             position: Math.floor(position),
             duration: Math.round(
@@ -509,10 +522,24 @@ export default function Player({
         setTime(Math.floor(position));
         if (
           Math.floor(position) > 0 &&
-          Math.floor(position) % 15 === 0 &&
+          Math.floor(position / 15) !== Math.floor(lastSaved / 15) &&
           Math.floor(position) !== lastSaved
         ) {
           lastSaved = Math.floor(position);
+          if (
+            prefRef.current.history &&
+            !reporting &&
+            Date.now() - lastReport >= 30000 &&
+            !v.paused
+          ) {
+            lastReport = Date.now();
+            reporting = true;
+            reportHistory(detail.current, position, scope, cancel.signal)
+              .catch(() => console.info('Account progress unavailable'))
+              .finally(() => {
+                reporting = false;
+              });
+          }
           saveProgress(detail.current, position, v.duration, false, scope).catch(() =>
             console.info('BiliTV2 resume write failed'),
           );

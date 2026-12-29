@@ -52,6 +52,7 @@ function Poster({
   focus: () => void;
   menu: () => void;
 }) {
+  const longPress = useRef(false);
   const [active, set] = useState(false),
     img = (item.image || '').replace(/^\/\//, 'https://');
   return (
@@ -63,8 +64,16 @@ function Poster({
         focus();
       }}
       onBlur={() => set(false)}
-      onPress={open}
-      onLongPress={menu}
+      onPressIn={() => {
+        longPress.current = false;
+      }}
+      onPress={() => {
+        if (!longPress.current) open();
+      }}
+      onLongPress={() => {
+        longPress.current = true;
+        menu();
+      }}
       style={{
         width,
         borderWidth: 3 * s,
@@ -256,7 +265,22 @@ export default function Library({
   const gridWidth = width - 100 * s,
     gap = 16 * s,
     count = cols * 2;
-  const key = JSON.stringify([view.kind, view.term, view.id, view.page, cols, scope]);
+  const key = JSON.stringify([
+    view.kind,
+    view.term,
+    view.id,
+    view.page,
+    cols,
+    scope,
+    view.order,
+    view.category,
+    view.mid,
+  ]);
+  const scroll = useRef<ScrollView>(null);
+  const identity = (v: Item) =>
+    [v.id, v.cid, v.roomId, v.epid, v.seasonId, v.target?.kind, v.target?.id, v.title].join(':');
+  const found = view.focusKey ? result.rows.findIndex((v) => identity(v) === view.focusKey) : -1;
+  const preferred = found >= 0 ? found : Math.min(view.focus || 0, result.rows.length - 1);
   useEffect(() => {
     let live = true;
     const c = new AbortController();
@@ -312,10 +336,17 @@ export default function Library({
     const cursors = (view.cursors || [null]).slice();
     if (delta > 0) cursors[view.page] = result.next || null;
     lastFocus.current = 0;
-    setView({ ...view, page: view.page + delta, cursors, focus: 0 });
+    setView({
+      ...view,
+      page: view.page + delta,
+      cursors,
+      focus: 0,
+      focusKey: undefined,
+      scrollY: 0,
+    });
   }
   function choose(v: Item, i: number) {
-    const current = { ...view, focus: i };
+    const current = { ...view, focus: i, focusKey: identity(v) };
     setView(current);
     if (v.target) select(v.target, current);
     else play(v);
@@ -339,7 +370,7 @@ export default function Library({
               [account()?.name || '我的', () => open('login')],
               ['设置', () => open('settings')],
             ] satisfies [string, () => void][]
-          ).map(([t, f], i) => nav(t, f, undefined, i === 3 && Boolean(account()?.name)))}
+          ).map(([t, f], i) => nav(t, f, undefined, i === 4 && Boolean(account()?.name)))}
         </View>
       </View>
       {!side && view.kind === 'live' && (
@@ -349,6 +380,23 @@ export default function Library({
             select({ kind: 'liveFollowing', title: 'liveFollowing' }, view),
           )}
           {nav('liveSearch', () => open('liveSearch'))}
+        </View>
+      )}
+      {!side && ['region', 'up'].includes(view.kind) && (
+        <View style={{ flexDirection: 'row' }}>
+          {['newest', 'popular'].map((order) =>
+            nav(order, () =>
+              setView({
+                ...view,
+                order,
+                focus: 0,
+                focusKey: undefined,
+                scrollY: 0,
+                page: 1,
+                cursors: [null],
+              }),
+            ),
+          )}
         </View>
       )}
       {side ? (
@@ -396,7 +444,16 @@ export default function Library({
               {state !== 'loading' && nav('换个栏目', () => setSide(true))}
             </View>
           ) : (
-            <ScrollView>
+            <ScrollView
+              ref={scroll}
+              onContentSizeChange={() =>
+                scroll.current?.scrollTo({ y: view.scrollY || 0, animated: false })
+              }
+              onScroll={(e) => {
+                view.scrollY = e.nativeEvent.contentOffset.y;
+              }}
+              scrollEventThrottle={100}
+            >
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
                 {result.rows.map((v, i) => (
                   <Poster
@@ -405,7 +462,7 @@ export default function Library({
                     scale={s}
                     width={(gridWidth - gap * (cols - 1)) / cols}
                     height={Math.min((height - 322 * s) / 2, (gridWidth / cols) * 0.55)}
-                    preferred={i === Math.min(view.focus || 0, result.rows.length - 1)}
+                    preferred={i === preferred}
                     focus={() => {
                       lastFocus.current = i;
                     }}
@@ -418,7 +475,7 @@ export default function Library({
                         choose(v, i);
                         return;
                       }
-                      setView({ ...view, focus: i });
+                      setView({ ...view, focus: i, focusKey: identity(v) });
                       openMenu(v);
                     }}
                   />

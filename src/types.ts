@@ -116,6 +116,8 @@ export type Status = { code: number; data: unknown; result?: unknown; message: s
 export type Params = Record<string, string | number | boolean | undefined>;
 export type Cursor = { max?: number; view_at?: number; business?: string } | string | null;
 export type ViewState = ViewKey & {
+  focusKey?: string;
+  scrollY?: number;
   page: number;
   focus: number;
   cursors: Cursor[];

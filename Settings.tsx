@@ -196,6 +196,39 @@ export default function Settings({
             ],
           ],
           [
+            'history',
+            'history',
+            [
+              ['off', false],
+              ['on', true],
+            ],
+          ],
+          [
+            'quickSeek',
+            'quickSeek',
+            [
+              ['off', false],
+              ['on', true],
+            ],
+          ],
+          [
+            'opacity',
+            'opacity',
+            [
+              ['40%', 0.4],
+              ['70%', 0.7],
+              ['100%', 1],
+            ],
+          ],
+          [
+            'merge',
+            'merge',
+            [
+              ['off', false],
+              ['on', true],
+            ],
+          ],
+          [
             '字幕翻译',
             'translation',
             [

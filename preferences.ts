@@ -3,7 +3,15 @@ import Store from '@amazon-devices/react-native-async-storage__async-storage';
 const pending = new Map<string, Promise<void>>();
 export async function readSetting<T>(key: string, fallback: T): Promise<T> {
   const raw = await Store.getItem('bilitv.' + key);
-  return raw === null ? fallback : JSON.parse(raw);
+  if (raw === null) return fallback;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(fallback) && !Array.isArray(parsed)) return fallback;
+    if (typeof fallback !== typeof parsed || parsed === null) return fallback;
+    return parsed as T;
+  } catch {
+    return fallback;
+  }
 }
 export function saveSetting(key: string, value: unknown) {
   return Store.setItem('bilitv.' + key, JSON.stringify(value));
@@ -29,7 +37,8 @@ export function saveProgress(
   finished = false,
   scope = 'guest',
 ) {
-  if (!item?.id || item.roomId || !Number.isFinite(at) || at < 2) return Promise.resolve();
+  if ((!item?.id && !item?.epid) || item.roomId || item.castKey || !Number.isFinite(at) || at < 2)
+    return Promise.resolve();
   const { id, cid, aid, epid, title, image, mid, author } = item;
   const entry = {
     id,
