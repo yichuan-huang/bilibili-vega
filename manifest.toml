@@ -4,7 +4,7 @@ schema-version = 1
 id = "com.yichuanhuang.bilibilivega"
 title = "BiliTV Vega"
 icon = "@image/bilitv-community.png"
-version = "1.0.0"
+version = "1.0.1"
 
 [os.version]
 min = "2.0"
