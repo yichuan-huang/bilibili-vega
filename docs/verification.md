@@ -763,3 +763,85 @@ On 2026-12-29, used the same Apple Silicon host, SDK 2.0.15159, Node 22 build co
 | `bilibili-vega-1.0.1-35-aarch64.vpkg` | 2,028,832 | +25,598 | `2ced4dc772137dfe0670435b328b978456f92740ec4c285ad7bea357cf7566f1` |
 
 Regenerated all three files with `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs`. Passed 3/3 with 130,544, 173,780 and 102,233 sample comparisons at 720p30, 1080p60 and 2160p30. These are host parser checks. The simulator exercises decoder renewal and actual presentation separately.
+
+### Intermittent focus observation
+
+The first build 35 guest failed at the fifteenth Back in the [paired episode run](#paired-guest-procedure). The first 15 opens showed motion and 14/15 returns passed the focus check. From 1.256 to 6.268 seconds after the fifteenth Back acknowledgment, no focused node appeared. A second query at 6.347 s returned 19 children and no focused element. Both media samples showed zero flags. The app stayed in the foreground and the next manual check showed the correct card. No matching lifecycle or SDK incident. Excluded this partial run from the paired memory table. Build 25 had a [similar missed check](#return-focus-after-guest-playback).
+
+In the same process, ran 18 further opens and returns with extra focus queries and an Up and Down pair after each exit. All 155 trees had children. The correct episode regained focus on every Back. Median, P95 and maximum were 608.5, 636 and 636 ms from dispatch. All media flags cleared in 1,466.5, 1,603 and 1,603 ms respectively. The 36 direction keys reached the expected bounds in 51.5, 72 and 78 ms. Fifteen of the 18 picture pairs passed the usual motion cutoff. The other three changed slightly (0.52–0.65 on the 0–255 grayscale scale). No recorded media cleanup timeout, matching incident or increase in full memory pressure. These diagnostic trials cannot establish what was on screen during the original missed check.
+
+For subsequent paired trials keep the original five-second focus budget. When a tree query finds no focus at 1.2 seconds, also compare a screenshot with the grid before opening the player and log the difference and session flags. Never retain the images in the report. A failed return remains a failure even if the layout becomes readable later.
+
+### Same episode before and after
+
+Compared build 9 with two complete fresh guests on build 35 using the [same public episode](#paired-guest-procedure). Each run contributed 12 warm, 48 cycle and 60 idle samples to `tools/compare-memory.cjs`. No missing intervals, changes of process or elevated swap or DRM readings. In both new runs all 20 opens showed picture changes. All 20 exits returned to the original card. The extra missing-focus check did not fire. No flags remained at either of the two checks after each exit. Keep the [earlier missed check](#intermittent-focus-observation) in the reliability record.
+
+| Run | PSS warm | Cycle median / P95 / high | End | End − warm | Cycle USS median | Picture median / P95 / high in ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 A | 151.01 | 180.87 / 190.90 / 191.52 | 190.76 | +39.75 | 155.01 | 2,675 / 2,723 / 2,746 |
+| 9 B | 150.43 | 181.93 / 191.16 / 191.66 | 191.64 | +41.20 | 155.95 | 2,624.5 / 2,993 / 3,265 |
+| 35 A | 143.95 | 174.10 / 183.81 / 184.06 | 183.38 | +39.43 | 149.68 | 2,321.5 / 2,658 / 2,678 |
+| 35 B | 149.54 | 182.78 / 193.26 / 194.09 | 193.92 | +44.38 | 156.87 | 2,622 / 3,075 / 3,336 |
+
+For 40 opens per build, the pooled picture median fell from 2,669 to 2,354 ms. P95 went from 2,969 to 2,959 ms and the slowest observation rose from 3,265 to 3,336 ms. These are observations from key dispatch through picture confirmation. Network response, polling, the corrected resume point and the scene affect timing.
+
+| Metric, MiB | N per build | PSS 9 median / P95 / high | PSS 35 median / P95 / high | USS median 9 → 35 |
+| --- | ---: | ---: | ---: | ---: |
+| Warm | 24 | 150.72 / 151.01 / 151.01 | 146.74 / 149.54 / 149.54 | 124.84 → 121.65 |
+| Open and exit | 96 | 181.22 / 191.16 / 191.66 | 177.18 / 193.18 / 194.09 | 155.30 → 151.51 |
+| Five minutes idle | 120 | 191.20 / 191.64 / 191.66 | 188.65 / 193.92 / 193.93 | 165.29 → 163.50 |
+| Final idle minute | 24 | 191.20 / 191.64 / 191.64 | 188.65 / 193.92 / 193.92 | 165.28 → 163.49 |
+
+The first new guest started lower. The second finished 44.38 MiB above its warm minute, exceeding both controls. The last minute stayed flat in each new guest. These runs show no consistent saving in retained memory. The highest new cycle reading rose by 2.43 MiB.
+
+### Interruption after repeated viewing
+
+Followed run 35 A with the synthetic cast scenarios in the same process. During 36 five-second readings the main PSS median was 209.3 MiB, P95 258.6 and high 258.6. The intensive screenshot procedure raised guest shared memory to 1,624.8 MiB. Minimum available memory was 1,184.6 MiB. No new full pressure or matching incident.
+
+- The 1080p60 file paused at 32 s, resumed, sought to 38 and reached 53 s. The 4K source progressed from 6 to 47 s with 19 audible markers. HLS reached natural completion at 56 s and released the flags. Rapid same-file restarts succeeded for both 720p30 and 1080p60. All four starts reached 2 s. Each Stop cleared the session and times.
+- The numbered frame method gave median apparent audio offsets of 349 ms over 12 markers before seeking, 338 ms over seven after seeking and 339 ms over 14 on HLS. This observation still includes the simulator and capture path. No 4K offset was calculated here.
+
+| HLS condition | Wall time | Build 9 A / B final position | Build 35 A final position | Playback on 35 |
+| --- | ---: | ---: | ---: | --- |
+| One HTTP 503 | 19 s | 18 / 18 s | 19 s | Playing |
+| A 16 s outage | 36 s | 29 / 29 s | 29 s | Playing |
+| Every request for one segment delayed by 16 s | 38 s | 9 / 9 s | 31 s | Playing, first sample beyond 9 s at 17 s |
+| Stop at 13 s during a 24 s delay | 32 s | 9 / 9 s | 0 s | Empty transport and zero times for the last 20 samples |
+
+Both controls stopped advancing on the repeated delay. On the last row the older transport was already empty but retained a stale position and duration. These tests use generated HLS on a local connection. They do not imply availability of any Bilibili room.
+
+### Home during a public stream
+
+On build 35 after paired run B, confirmed a Back canceled preview (48 s before, 51 s after), then committed a jump to 91 s and reopened from the same card at 99 s after the picture check. The episode duration stayed at 305 s. Two picture checks outside the timed run took 4,405 and 7,535 ms. Guest startup can be substantially slower than the table suggests.
+
+After that, all eight episode returns waited for confirmation. Six confirmations returned to the same episode and advanced by 3–5 seconds from the measured pre-Home clocks. Four of the six image pairs exceeded the usual 0.7 motion cutoff. Two changed by 0.34 and 0.14. Both canceled returns led to a grid with zero playback flags. The elapsed time to the prompt after an intentional background process termination was 1.49 s. The other seven stayed in the process and showed the prompt in 0.13–0.37 s. Three additional Homes dispatched 0.65, 1.13 and 1.60 s into a Popular video load all returned with a prompt and canceled to the original grid. On 9, five active and one paused episode or video returns had instead lost the prompt after process death.
+
+The live sequence used recommended rooms in the same guest with one intentional termination in the background. It included an extra 60 s background stay and two sets of seven transitions. The return time for active playback is from launch dispatch to a full-screen player and all three flags. For paused playback it ends when the prompt is readable. PSS is the main container in MiB. The last background sample was near 5.6 s except in the extended visit. The time to clear the flags includes the sparse intervals in the measurement.
+
+| Scenario | N | Return median / P95 / high in s | Flag clearance median / high in s | Pre-Home PSS median / P95 / high | Last background PSS median / P95 / high |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Episode sequence including cold return | 8 | 0.155 / 1.49 / 1.49 | 1.86 / 1.88 | 186.95 / 189.9 / 189.9 | 182.1 / 186.1 / 186.1 |
+| Active live, warm | 16 | 3.095 / 5.27 / 5.27 | 0.65 / 1.86 | 189.3 / 198.2 / 198.2 | 174.25 / 184.8 / 184.8 |
+| Active live, cold | 1 | 3.14 / 3.14 / 3.14 | 0.65 / 0.65 | 192.8 / 192.8 / 192.8 | 184.4 / 184.4 / 184.4 |
+| Paused live | 4 | 0.30 / 0.44 / 0.44 | 1.88 / 1.90 | 188.2 / 194.5 / 194.5 | 172.75 / 184.3 / 184.3 |
+
+All 17 active returns recovered automatically. All four paused ones prompted. Three confirmations showed motion and one cancel returned to the library. The minute away ended with a 3.96 s reconnect. No matching crash, ANR, reclamation or memory kill appeared in the lifecycle or incident checks. The original live guest had measured 211.4 MiB in the background on different content and after a different workload. The table cannot establish a matched improvement for that scenario.
+
+Two adapter cleanup timeouts were counted in the first six live transitions. The two slowest active returns took 5.21 and 5.27 s. The subsequent two seven-transition tests all passed on screen. Their filtered system event streams were incomplete and cannot exclude timeouts or establish a relationship with startup latency. On the previously slow room the Retry control appeared at 35.629 and 32.543 s including input and UI polling. Neither load played video. The two attempts left zero flags, the Back action restored the original card and one adapter cleanup timeout was counted.
+
+### Isolating two types of slow teardown
+
+Private AArch64 builds from `ea358ac` recorded elapsed times for player events. The labels and forced transitions were confined to disposable source copies. No account, signed address, SDK logs, report contents or private package is included here. Build 36 used the stock media libraries. Its SHA-256 was `e787fd2ae3c6c4b0abdf9d7e6b3eb84af468564a11481a91f206cbf28e8a5f6f`.
+
+- On the slow room, Retry appeared after 35.607 and 31.142 s. In one attempt the adapter began closing 3.756 s after starting the load. Its four-second guard expired and the adapter finished about 5.21 s after the close request. A retry waited 751 ms on the previous teardown. In `5d09f44` initial live playlist requests account for the remaining per-line and total budgets, retry backoff and a 250 ms margin. After startup the normal request limits apply. Segment requests and cast playback keep their own limits. The new regression failed before the change. Host type checking and 13 + 62 + 16 tests passed afterward.
+- On a playing room, the ninth of ten background transitions coincided with an updating source buffer. Adapter cleanup reached the guard at 4.001 s. After foregrounding, the player reported playback in 776 ms. The other nine adapters finished in 1–4 ms. Eleven of twelve additional transitions yielded a readable sequence, all idle. An experimental Shaka build that canceled queues on source closure had eight readable idle sequences in ten returns. These live trials were insufficient to test the change.
+- For an adversarial test, a temporary hook triggered the same release entry point after appending to a buffer that was still updating. It then requested a new player for the same generated 1080p60 HLS stream. This runs in the foreground and does not represent the probability of a real Home press. With stock Shaka, four busy transitions were captured, three hit the four-second guard and the process became unresponsive on the next interruption. With the queue change, the first attempt also became unresponsive. After a relaunch, the native media library aborted during teardown. The last observed SDK event was entry into synchronous native release. This identifies an ordering hazard without proving which native instruction blocked. Neither report indicated a low-memory kill. The queue change was discarded.
+- `aa4c7c3` distinguishes native aborts in the anonymous incident counter. The new fixture first failed, then all six memory-tool tests passed. Replaying the second guest's local headers counted one ANR, one SIGABRT and no other causes.
+
+| Diagnostic build | Variation | SHA-256 |
+| --- | --- | --- |
+| 37 | Trial queue cancellation | `18cb92c22d0fbd72b599b733c50cd084782a9b5e6df660fdd919e99b90f1bffc` |
+| 38 | Forced overlap, stock | `e05761169b40f117d48bd8c01d7168701b184cd4388ada13b68bdfe3f85e1407` |
+| 39 | Forced overlap, queue cancellation | `f30b806693f13cad0257ab609653271b70c5db1324e68ec49178c5bb95dea9e8` |
+
+Next check the order of native and adapter release while a write is in progress, then repeat real background transitions and long sessions on an uninstrumented release.
