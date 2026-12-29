@@ -1,8 +1,6 @@
 import { Buffer } from 'buffer';
 import { record, str } from '../src/types';
-function ids(
-  obj: unknown,
-): {
+function ids(obj: unknown): {
   type: 'play';
   bvid?: string;
   aid?: number;

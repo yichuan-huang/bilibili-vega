@@ -1,7 +1,7 @@
 import type { Item } from './src/types';
 import Store from '@amazon-devices/react-native-async-storage__async-storage';
 const pending = new Map<string, Promise<void>>();
-export async function readSetting<T>(key: string, fallback: T) {
+export async function readSetting<T>(key: string, fallback: T): Promise<T> {
   const raw = await Store.getItem('bilitv.' + key);
   return raw === null ? fallback : JSON.parse(raw);
 }

@@ -1,5 +1,5 @@
-import type {KeplerTurboModule} from '@amazon-devices/keplerscript-turbomodule-api';
-import {TurboModuleRegistry} from '@amazon-devices/keplerscript-turbomodule-api';
+import type { KeplerTurboModule } from '@amazon-devices/keplerscript-turbomodule-api';
+import { TurboModuleRegistry } from '@amazon-devices/keplerscript-turbomodule-api';
 export interface Spec extends KeplerTurboModule {
   start(): string;
   stop(): void;

@@ -1,0 +1,51 @@
+import type { VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
+import type { Variant } from '../types';
+export interface Engine {
+  Player: new () => {
+    attach(media: VideoPlayer): Promise<void>;
+    configure(config: {
+      abr: { enabled: boolean };
+      streaming?: {
+        bufferingGoal: number;
+        bufferBehind: number;
+        rebufferingGoal: number;
+        segmentPrefetchLimit: number;
+      };
+      manifest?: { retryParameters: { maxAttempts: number } };
+    }): void;
+    getNetworkingEngine(): {
+      registerRequestFilter(
+        cb: (type: number, req: { headers: Record<string, string> }) => void,
+      ): void;
+    };
+    addEventListener(type: string, fn: (event: { detail?: { code?: number } }) => void): void;
+    load(uri: string, start: number | null, type: string): Promise<void>;
+    getVariantTracks(): Variant[];
+    selectVariantTrack(track: Variant, clearBuffer: boolean): void;
+    destroy(): Promise<void>;
+  };
+  polyfill: { installAll(): void };
+  net: { NetworkingEngine: { RequestType: { SEGMENT: number; MANIFEST: number } } };
+}
+export type Release = { destroy(): void | Promise<void> };
+export type Variants = {
+  choices: { key: string; label: string }[];
+  selected: string;
+  size: string;
+};
+export function loadEngine(): Engine {
+  const polyfills: { default: { install(): void } }[] = [
+    require('./polyfills/DocumentPolyfill'),
+    require('./polyfills/ElementPolyfill'),
+    require('./polyfills/TextDecoderPolyfill'),
+    require('./polyfills/W3CMediaPolyfill'),
+    require('./polyfills/MiscPolyfill'),
+  ];
+  for (const polyfill of polyfills) polyfill.default.install();
+  const module: Engine & { default?: Engine } = require('./shaka');
+  const engine = module.default || module;
+  if (typeof engine.Player !== 'function' || typeof engine.polyfill?.installAll !== 'function')
+    throw Error('Invalid Vega Shaka build');
+  engine.polyfill.installAll();
+  return engine;
+}

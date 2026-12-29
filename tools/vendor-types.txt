@@ -40,3 +40,5 @@ node_modules/@amazon-devices/react-native-kepler/types/index.d.ts(245,9): error 
 node_modules/@amazon-devices/react-native-kepler/types/index.d.ts(247,9): error TS2451: Cannot redeclare block-scoped variable 'HermesInternal'.
 node_modules/@types/node/module.d.ts(877,13): error TS2403: Subsequent variable declarations must have the same type.  Variable 'require' must be of type 'NodeRequire', but here has type 'Require'.
 node_modules/typescript/lib/lib.dom.d.ts(23,1): error TS6200: Definitions of the following identifiers conflict with those in another file: EndingType, BlobPart, BufferSource, FormData, RequestInfo, XMLHttpRequestResponseType, AbortSignal, AbortController
+node_modules/@amazon-devices/react-native-w3cmedia/dist/interface/MediaSource.d.ts(22,22): error TS2420: Class 'MediaSource' incorrectly implements interface 'Blob'.
+node_modules/@amazon-devices/react-native-w3cmedia/dist/mediacontrolhandler/MediaControlHandler.d.ts(179,5): error TS2416: Property 'handleGetSessionState' in type 'MediaControlHandler' is not assignable to the same property in base type 'IMediaControlHandlerAsync'.
