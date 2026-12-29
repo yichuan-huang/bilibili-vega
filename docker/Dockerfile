@@ -21,4 +21,9 @@ RUN curl -fsSL --retry 3 https://amzndevresources.com/vega/media-player/shaka-re
     git config --global user.name 'Vega build' && git config --global user.email 'build@localhost' && \
     bash setup.sh && test -s shaka-player/dist/shaka-player.compiled.js
 ENV SHAKA_REL_DIR=/opt/player/shaka-rel
+COPY tools/vega-shaka.cjs /opt/player/vega-shaka.cjs
+RUN cd "$SHAKA_REL_DIR/scripts/shaka-player" && \
+    node /opt/player/vega-shaka.cjs && \
+    python3 build/build.py --force --name compiled +@complete -@ui -@polyfillForUI && \
+    test -s dist/shaka-player.compiled.js
 WORKDIR /project

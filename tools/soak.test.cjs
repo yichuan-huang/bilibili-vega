@@ -6,6 +6,41 @@ const { createCommentSchedule } = require('../src/media/danmaku');
 const { useLiveChat } = require('../liveChat');
 const { cast, controls, startReceiver, stopReceiver } = require('../cast/receiver');
 const api = require('../api');
+test('Shaka releases only pending operations on a detached source during destruction', () => {
+  const { adapt, cancelOnClose } = require('./vega-shaka.cjs');
+  const calls = [];
+  const entry = (id) => ({ p: { reject: (error) => calls.push([id, error]) } });
+  const queues = new Map([
+    ['video', [entry('v')]],
+    ['audio', [entry('a')]],
+    ['text', []],
+  ]);
+  const failure = () => 'closed';
+  const source = { readyState: 'open' };
+  let close;
+  const events = {
+    listenOnce(object, type, listener) {
+      assert.equal(object, source);
+      assert.equal(type, 'sourceclose');
+      close = listener;
+    },
+  };
+  cancelOnClose(source, queues, events, failure);
+  assert.deepEqual(calls, []);
+  queues.set('audio', []);
+  close();
+  assert.deepEqual(calls, [['v', 'closed']]);
+  assert.equal(queues.get('video').length, 0);
+  queues.set('audio', [entry('new')]);
+  cancelOnClose(null, queues, events, failure);
+  assert.deepEqual(calls, [['v', 'closed']]);
+  cancelOnClose({ readyState: 'closed' }, queues, events, failure);
+  assert.deepEqual(calls, [
+    ['v', 'closed'],
+    ['new', 'closed'],
+  ]);
+  assert.throws(() => adapt('    await Promise.all(cleanup);'), /Unexpected Shaka/);
+});
 test('20 media mount, playback and exit cycles release all commands and native players', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   for (let i = 0; i < 20; i++) {

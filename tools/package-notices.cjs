@@ -3,6 +3,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(file, 'utf8');
 const notice = [read(path.join(root, 'LICENSE'))];
+notice.push(
+  'Shaka Player 4.16.13\n' +
+    'BiliTV Vega modified the media source engine to cancel pending operations on source closure during destruction. See Shaka-LICENSE for the license and notices.',
+);
 // Release Metro source map plus platform modules declared in manifest.toml.
 const packages = [
   '@amazon-devices/kepler-compatibility-metro-config',
