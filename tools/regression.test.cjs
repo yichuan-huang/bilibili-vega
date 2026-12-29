@@ -952,3 +952,95 @@ test('saved subtitles and active masks still fetch their metadata at startup', a
   }
   assert.equal(signed.mock.callCount(), 3);
 });
+
+test('quick episode changes reuse one short-lived directory and never reuse user state', async (t) => {
+  const signal = new AbortController().signal;
+  let reads = 0;
+  let logged = false;
+  let now = 10_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(global, 'fetch', async (url) => ({
+    ok: true,
+    json: async () => {
+      if (url.includes('/nav')) return { code: 0, data: { isLogin: logged, mid: 42 } };
+      reads++;
+      return {
+        code: 0,
+        result: {
+          episodes: [20, 21].map((id) => ({
+            id,
+            title: 'Part ' + id,
+            cid: id + 100,
+            aid: 1000 + id,
+            play_url: 'private',
+          })),
+          user_status: { progress: 60 },
+        },
+      };
+    },
+  }));
+  const first = await api.videoDetails({ title: 'Series', epid: 20, startAt: 8 }, signal);
+  assert.equal(first.cid, 120);
+  const second = await api.videoDetails({ title: 'Series', epid: 21, startAt: 17 }, signal);
+  assert.equal(reads, 1);
+  assert.equal(second.cid, 121);
+  assert.equal(second.startAt, 17);
+  assert.doesNotMatch(JSON.stringify(second), /private|user_status|progress/);
+  now += 121_000;
+  await api.videoDetails(first, signal);
+  assert.equal(reads, 2);
+  logged = true;
+  await api.confirmSession();
+  await api.videoDetails(first, signal);
+  assert.equal(reads, 3);
+  logged = false;
+  await api.logout();
+  await api.videoDetails(first, signal);
+  assert.equal(reads, 4);
+  api.dropEpisodeDirectory();
+  await api.videoDetails(first, signal);
+  assert.equal(reads, 5);
+  api.dropEpisodeDirectory();
+});
+
+test('large or canceled season responses cannot fill the episode directory', async (t) => {
+  let reads = 0;
+  let large = false;
+  const c = new AbortController();
+  t.mock.method(global, 'fetch', async () => ({
+    ok: true,
+    json: async () => {
+      reads++;
+      if (reads === 1) c.abort();
+      return {
+        code: 0,
+        result: {
+          episodes: Array.from({ length: large ? 256 : 1 }, (_, i) => ({
+            id: i + 55,
+            cid: i + 60,
+            title: 'Part',
+          })),
+        },
+      };
+    },
+  }));
+  const item = { title: 'Clip', epid: 55 };
+  await assert.rejects(api.videoDetails(item, c.signal), /已取消/);
+  large = true;
+  for (let i = 0; i < 2; i++) await api.videoDetails(item, new AbortController().signal);
+  assert.equal(reads, 3);
+  api.dropEpisodeDirectory();
+});
+
+test('Vega memory warnings and Home drop the directory and detach listeners on exit', async (t) => {
+  appFixture(t);
+  const drop = t.mock.method(api, 'dropEpisodeDirectory');
+  const tree = await mount(rn.App, {});
+  const calls = drop.mock.callCount();
+  await act(async () => events.emit('memoryWarning'));
+  assert.equal(drop.mock.callCount(), calls + 1);
+  await act(async () => events.emit('change', 'background'));
+  assert.equal(drop.mock.callCount(), calls + 2);
+  await unmount(tree);
+  assert.equal(events.listenerCount('memoryWarning'), 0);
+});

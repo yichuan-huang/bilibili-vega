@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { displayLanguage } from './src/i18n/language';
 import { name } from './app.json';
-import { account, restoreSession } from './api';
+import { account, dropEpisodeDirectory, restoreSession } from './api';
 import { Button, C } from './controls';
 import Library, { Search, homeView } from './Library';
 import Player from './Player';
@@ -39,6 +39,7 @@ function App() {
       if (state === 'background' && !hidden.current) {
         hidden.current = true;
         releaseForBackground();
+        dropEpisodeDirectory();
         const current = navigation.current;
         if (current.route === 'player' && current.item) {
           const point = snapshot.current
@@ -64,7 +65,14 @@ function App() {
         setForeground(true);
       }
     });
-    return () => sub.remove();
+    const warning = manager.addEventListener('memoryWarning', () => {
+      cache.current = null;
+      dropEpisodeDirectory();
+    });
+    return () => {
+      warning.remove();
+      sub.remove();
+    };
   }, [manager]);
   const { width, height } = useWindowDimensions(),
     s = Math.min(width / 1920, height / 1080);
@@ -79,6 +87,7 @@ function App() {
     navigation = useRef({ close, play, route, item, scope });
   const refreshAuth = useCallback(() => {
     cache.current = null;
+    dropEpisodeDirectory();
     setScope(String(account()?.mid || 'guest'));
   }, []);
   function close() {

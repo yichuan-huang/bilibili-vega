@@ -78,6 +78,7 @@ export function restoreSession() {
 
 export async function logout() {
   const scope = profile?.mid;
+  dropEpisodeDirectory();
   generation++;
   signedIn = false;
   profile = null;
@@ -272,9 +273,30 @@ export async function reportHistory(
     signal,
   );
 }
+// Keep only the public fields of one small season while navigating episodes.
+// Always resolve playback, access rights and viewing progress separately.
+let directory: { mid?: number; created: number; episodes: Item[] } | undefined;
+let directoryRequest = 0;
+export function dropEpisodeDirectory() {
+  directoryRequest++;
+  directory = undefined;
+}
 export async function videoDetails(item: Item, signal: AbortSignal): Promise<Item> {
   if (item.roomId || item.directUrl) return item;
   if (item.epid || item.seasonId) {
+    const mid = profile?.mid;
+    const now = Date.now();
+    if (signal.aborted) throw Error('已取消');
+    if (
+      directory &&
+      (directory.mid !== mid || now < directory.created || now - directory.created >= 120000)
+    )
+      dropEpisodeDirectory();
+    if (item.epid && directory) {
+      const ep = directory.episodes.find((row) => row.epid === item.epid);
+      if (ep) return { ...item, ...ep, episodes: directory.episodes };
+    }
+    const requestId = ++directoryRequest;
     const season = await data(
       '/pgc/view/web/season',
       item.epid ? { ep_id: item.epid } : { season_id: item.seasonId },
@@ -290,6 +312,20 @@ export async function videoDetails(item: Item, signal: AbortSignal): Promise<Ite
     }));
     const ep = eps.find((e) => e.epid === item.epid) || eps[0];
     if (!ep) throw Error('暂无可播放的剧集');
+    if (signal.aborted) throw Error('已取消');
+    if (
+      requestId === directoryRequest &&
+      mid === profile?.mid &&
+      eps.length <= 128 &&
+      eps.every(
+        (entry) =>
+          entry.epid &&
+          entry.title.length <= 256 &&
+          (entry.image?.length || 0) <= 512 &&
+          (entry.id?.length || 0) <= 16,
+      )
+    )
+      directory = { mid, created: now, episodes: eps };
     return { ...item, ...ep, episodes: eps };
   }
   const v = await data(
