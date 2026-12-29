@@ -110,6 +110,7 @@ export function attachProgressive(
     file = createFile(),
     tracks = new Map<number, Track>();
   let next = 0,
+    objectUrl: string | undefined,
     size = Infinity,
     eof = false,
     dead = false,
@@ -146,6 +147,15 @@ export function attachProgressive(
     file.stop();
     ms.removeEventListener('sourceopen', pump);
     media.removeEventListener('seeking', onSeek);
+    if (objectUrl) {
+      try {
+        media.removeAttribute('src');
+        media.load();
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = undefined;
+      }
+    }
   }
   register({ destroy });
   function push(track: Track) {
@@ -341,6 +351,16 @@ export function attachProgressive(
   }
   media.addEventListener('seeking', onSeek);
   ms.addEventListener('sourceopen', pump);
-  media.srcObject = ms;
+  // Vega takes the source out of its global registry when resolving a blob URL.
+  // Assigning srcObject directly leaves an entry behind on each cast.
+  try {
+    // The DOM declaration names the browser's MediaSource. The Vega overload
+    // consumes the SDK's MediaSource, which also implements the RN Blob API.
+    const urls = URL as typeof URL & { createObjectURL(source: MediaSource): string };
+    objectUrl = urls.createObjectURL(ms);
+    media.src = objectUrl;
+  } catch (e) {
+    error(e);
+  }
   return ready;
 }

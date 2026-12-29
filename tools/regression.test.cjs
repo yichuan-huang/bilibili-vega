@@ -679,12 +679,35 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   });
   const media = new EventTarget();
   media.currentTime = 36;
+  // Vega holds each MediaSource until assigning its blob URL to the video.
+  const registered = new Map();
+  const blob = 'blob:///1?offset=0&size=0';
+  const revoked = [];
+  t.mock.method(URL, 'createObjectURL', (source) => {
+    assert.equal(registered.get(blob), source);
+    return blob;
+  });
+  t.mock.method(URL, 'revokeObjectURL', (url) => revoked.push(url));
+  Object.defineProperty(media, 'src', {
+    set(url) {
+      this.srcObject = registered.get(url);
+      registered.delete(url);
+    },
+  });
+  media.removeAttribute = (name) => assert.equal(name, 'src');
+  media.load = () => {
+    media.srcObject = null;
+  };
   const buffer = new EventTarget();
   buffer.buffered = { length: 1, start: () => 30, end: () => 38 };
   buffer.updating = false;
   buffer.appendBuffer = () => {};
   buffer.remove = () => {};
   native.MediaSource = class extends EventTarget {
+    constructor() {
+      super();
+      registered.set(blob, this);
+    }
     static isTypeSupported() {
       return true;
     }
@@ -763,6 +786,7 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   );
   media.srcObject.dispatchEvent(new Event('sourceopen'));
   await started;
+  assert.equal(registered.size, 0);
   t.mock.timers.tick(1);
   assert.deepEqual(ranges, [0, 8]);
   reader.onSegment(1, {}, new ArrayBuffer(4), 960);
@@ -820,6 +844,9 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   assert.equal(ranges.length, cap, 'pause range reads with twelve seconds buffered');
   const count = ranges.length;
   release.destroy();
+  release.destroy();
+  assert.deepEqual(revoked, [blob]);
+  assert.equal(media.srcObject, null);
   await Promise.resolve();
   t.mock.timers.tick(5000);
   assert.equal(ranges.length, count);
