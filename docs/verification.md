@@ -31,3 +31,8 @@ A and B ARMv7 Release packages passed VPT third-party and ABI checks. A build 5 
 - C3. Added optional quick seek, held-speed restoration, remote preview and cancel, on-demand controls, comments and replies, creator navigation and DASH audio selection. Host 13 + 13 passed. SDK stub flags mark files retained in a stub package. All actual bytes are checked against the digest regardless of the flag. Next complete subtitle, comment and cast paths.
 
 - C4. Added independent chat sidebar, subtitle pair, opacity, duplicate merging, optional segment lookup and cast session ownership. The community primary bsb.prts.cc returned HTTP 200 and an empty array for a synthetic BV/CID. No real account or video identifiers were sent. Host 13 + 16 passed. Next verify stress and resource limits.
+
+## Offline and device checks
+
+- C4 build 8 passed VPT, native ABI, Hermes, license and all 14 entry checks. ARMv7 SHA-256 e24b923deb174b0a061cc326699c7f0b2005f34ddc56ba2f208f4afe051fb562. Negative checks rejected wrong target and version. No TV connected according to host Vega CLI 2.0.15159.
+- npm run test:soak passed six tests including 20 simulated exits, stale socket and receiver teardown, 54,000 synthetic messages across 30 virtual minutes and memory aggregation. These are offline results. Next compare scheduler work, validate the final packages and try the virtual device.

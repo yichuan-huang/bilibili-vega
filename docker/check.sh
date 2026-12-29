@@ -10,4 +10,5 @@ docker compose run --rm -T check sh -ec '
   npm run format:check --if-present
   npm test
   npm run test:client
+  npm run test:soak
 '
