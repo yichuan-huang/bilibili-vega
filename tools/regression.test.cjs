@@ -1296,3 +1296,38 @@ test('an immediate DLNA Play after ending and seeking retains the requested posi
   assert.equal(next.currentTime, 12);
   assert.equal(next.paused, false);
 });
+
+test('the selected rate returns on a fresh decoder after ending, without interrupting held speed', async (t) => {
+  appFixture(t);
+  const tree = await mount(Player, {
+    item: { id: 'BV1234567890', title: 'Track' },
+    s: 1,
+    play() {},
+    close() {},
+  });
+  t.after(() => unmount(tree));
+  const press = async (label) => {
+    const button = tree.root
+      .findAllByType('Pressable')
+      .find((node) => node.findAllByType('Text').some((text) => text.children.join('') === label));
+    assert.ok(button, label);
+    await act(async () => button.props.onPress());
+  };
+  const first = players.at(-1);
+  await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+  await press('倍速');
+  await press('1.5×');
+  assert.equal(first.playbackRate, 1.5);
+  await act(async () => first.dispatchEvent(new Event('ended')));
+  await act(async () => tree.root.findByType('Pressable').props.onPress());
+  const second = players.at(-1);
+  assert.notEqual(first, second);
+  await act(async () => second.dispatchEvent(new Event('loadedmetadata')));
+  assert.equal(second.playbackRate, 1.5);
+  const surface = tree.root.findByType('Pressable');
+  await act(async () => surface.props.onLongPress());
+  await act(async () => second.dispatchEvent(new Event('playing')));
+  assert.equal(second.playbackRate, 2);
+  await act(async () => surface.props.onPressOut());
+  assert.equal(second.playbackRate, 1.5);
+});

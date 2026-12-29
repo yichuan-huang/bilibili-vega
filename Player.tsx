@@ -645,6 +645,9 @@ export default function Player({
       resize: measure,
       loadedmetadata: () => {
         measure();
+        // Vega resets playbackRate on load. Apply the menu choice once per source,
+        // leaving a temporary OK hold alone when playback resumes after buffering.
+        if (speed.current !== 1) v.playbackRate = speed.current;
         if (pending.current) {
           v.currentTime = pending.current;
         }
@@ -1639,10 +1642,8 @@ export default function Player({
                     preferred={!i}
                     scale={s}
                     onPress={() => {
-                      if (ref.current) {
-                        ref.current.playbackRate = rate;
-                        speed.current = rate;
-                      }
+                      if (ref.current) ref.current.playbackRate = rate;
+                      speed.current = rate;
                       setMenu('');
                     }}
                   >
