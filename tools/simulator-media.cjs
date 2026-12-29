@@ -201,4 +201,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { byteRange, createPlan };
+module.exports = { byteRange, createPlan, generate };

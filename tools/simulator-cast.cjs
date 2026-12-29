@@ -164,4 +164,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { commands, report, run, checkSeeks };
+module.exports = { commands, report, run, checkSeeks, seekGroups };

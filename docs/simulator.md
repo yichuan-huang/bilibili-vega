@@ -101,6 +101,16 @@ cast_fixture play /tv.m3u8 wait 4 seek 52 wait 14 status seek 12 resume wait 5 s
 
 After a natural finish expect STOPPED and no active playback flags. Play should start again, a single Seek should wait at the requested time, and Seek immediately followed by Play should advance from there. Test the TV remote separately by pressing OK on the end screen. After an explicit Stop, expect NO_MEDIA_PRESENT with zero time and duration.
 
+### Offline MP4 integration
+
+With the same FFmpeg requirements and the lockfile installed, run this optional test from the project root. It generates media in a temporary directory and does not require the Vega SDK, an emulator or a network connection.
+
+```sh
+node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs
+```
+
+The production reader and MP4Box process the same 140 varied targets for each of the three MP4 resolutions. The test checks each emitted sample byte for byte against the source. It estimates buffered intervals from composition timestamps, merges gaps up to 40 ms, and requires coverage for both tracks at each jump and four seconds later. Each summary gives a sample count, total requested MiB including rereads and the largest source input retained just before reindexing. These metrics describe the demuxer. Measure decoder behavior, asynchronous removal and process memory separately on the simulator.
+
 ### Repeated 4K seeks
 
 Use the same subshell with a fresh idle receiver. Replace the playback commands with the following line to run 35 groups without restarting the decoder.
