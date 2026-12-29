@@ -1,0 +1,93 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+const { createHash } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+
+// All CLI calls stay in a private fixture, including the initial connection probe.
+function smoke(t, scenario, target = 'aarch64') {
+  const work = fs.mkdtempSync(join(tmpdir(), 'vega-smoke-'));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+  const pkg = 'bilibili-vega-1.0.1-1-' + target + '.vpkg';
+  const digest = createHash('sha256').update('example').digest('hex');
+  fs.writeFileSync(join(work, pkg), scenario === 'changed' ? 'other' : 'example');
+  fs.writeFileSync(join(work, pkg + '.sha256'), digest + '  ' + pkg + '\n');
+  fs.writeFileSync(join(work, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  const fake = `#!/bin/sh
+set -eu
+echo "$*" >> calls
+case "$1 $2" in
+  "virtual-device status")
+    case "$SCENARIO" in
+      starting) echo '{"running":true}' ;;
+      invalid) echo '{}' ;;
+      *) echo '{"running":false}' ;;
+    esac ;;
+  "virtual-device start") touch started ;;
+  "virtual-device stop") echo stopped ;;
+  "device is-connected") test "$SCENARIO" = active || test -f started ;;
+  "device is-app-installed")
+    case "$SCENARIO" in
+      existing) echo 'app is installed' ;;
+      unknown) echo 'unknown' ;;
+      *) echo 'app is not installed' ;;
+    esac ;;
+  "device install-app") test "$SCENARIO" != failed ;;
+  "device launch-app") echo launch ;;
+  "device is-app-running") echo 'app is running on Simulator' ;;
+  *) exit 8 ;;
+esac
+`;
+  const cli = join(work, 'vega');
+  fs.writeFileSync(cli, fake, { mode: 0o700 });
+  const result = spawnSync('sh', [join(__dirname, 'simulator.sh'), pkg], {
+    cwd: work,
+    env: {
+      PATH: work + ':' + process.env.PATH,
+      VEGA_CLI: cli,
+      VVD_PATH: join(work, 'guest'),
+      SCENARIO: scenario,
+    },
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  const calls = fs.existsSync(join(work, 'calls'))
+    ? fs.readFileSync(join(work, 'calls'), 'utf8')
+    : '';
+  return { status: result.status, calls, stderr: result.stderr };
+}
+
+test('smoke test leaves an existing guest and unsuitable packages alone', (t) => {
+  for (const run of [
+    smoke(t, 'active'),
+    smoke(t, 'starting'),
+    smoke(t, 'invalid'),
+    smoke(t, 'changed'),
+    smoke(t, 'ok', 'armv7'),
+  ]) {
+    assert.notEqual(run.status, 0);
+    assert.doesNotMatch(run.calls, /virtual-device (start|stop)|device (install|launch)-app/);
+  }
+});
+
+test('smoke test installs only an absent app and never enumerates other devices', (t) => {
+  for (const scenario of ['absent', 'existing', 'unknown', 'failed']) {
+    const run = smoke(t, scenario);
+    const success = scenario === 'absent' || scenario === 'existing';
+    assert.equal(run.status === 0, success, run.stderr);
+    assert.equal(
+      run.calls.includes('device install-app'),
+      scenario === 'absent' || scenario === 'failed',
+    );
+    assert.equal(run.calls.includes('device launch-app'), success);
+    assert.equal(run.calls.match(/device is-app-running/g)?.length ?? 0, success ? 2 : 0);
+    assert.doesNotMatch(run.calls, /device list/);
+    for (const line of run.calls.split('\n').filter((s) => s.startsWith('device '))) {
+      assert.match(line, / -d Simulator( |$)/);
+    }
+    assert.equal(run.calls.match(/virtual-device stop/g)?.length, 1);
+  }
+});

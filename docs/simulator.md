@@ -1,6 +1,6 @@
 # Simulator regression guide
 
-Use a separate Vega Virtual Device data directory for each measured run. Keep the same SDK image, Release target, language, network, guest state and input sequence. Check the SHA-256 file in `dist/` before launching. Use `vega device is-app-installed -d Simulator` and install the AArch64 package only when absent. The simulator smoke test in `tools/simulator.sh` reuses an existing installation and cannot establish which binary is installed in that case.
+Use a separate Vega Virtual Device data directory for each measured run. Keep the same SDK image, Release target, language, network, guest state and input sequence. Check the SHA-256 file in `dist/` before launching. Use `vega device is-app-installed -d Simulator` and install the AArch64 package only when absent. The smoke test in `tools/simulator.sh` checks the AArch64 filename and adjacent SHA-256 file, then checks both the virtual device status and the Simulator connection. A custom guest can be connected while the status reports no running instance. The smoke test leaves a connected guest alone. If the dedicated directory contains an earlier app installation, the smoke test launches it without replacement and cannot establish which binary is installed.
 
 ## Read-only sampling
 

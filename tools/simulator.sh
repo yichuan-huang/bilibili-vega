@@ -5,9 +5,25 @@ set -eu
 package=${1:?Provide the AArch64 package}
 app=com.yichuanhuang.bilibilivega.main
 test -s "$package"
+node - "$package" <<'NODE'
+const fs = require('node:fs');
+const { createHash } = require('node:crypto');
+const file = process.argv[2];
+if (!file.endsWith('-aarch64.vpkg')) throw Error('Expected the AArch64 build output');
+const expected = fs.readFileSync(file + '.sha256', 'utf8').trim().split(/\s+/)[0];
+const actual = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+if (actual !== expected) throw Error('Simulator package SHA-256 mismatch');
+NODE
+
+# A custom guest can be connected even when the CLI reports running=false.
+status=$("$VEGA_CLI" virtual-device status)
+if ! node -e 'if (JSON.parse(process.argv[1]).running !== false) process.exit(1)' "$status" ||
+   "$VEGA_CLI" device is-connected -d Simulator > /dev/null 2>&1; then
+  echo 'Cannot start a new simulator safely. Check existing instances.' >&2
+  exit 1
+fi
 "$VEGA_CLI" virtual-device start -p "$VVD_PATH" -t 55
 trap '"$VEGA_CLI" virtual-device stop -p "$VVD_PATH"' EXIT
-"$VEGA_CLI" device list
 "$VEGA_CLI" device is-connected -d Simulator
 status=$("$VEGA_CLI" device is-app-installed -d Simulator -a "$app")
 case "$status" in
@@ -19,4 +35,3 @@ esac
 "$VEGA_CLI" device is-app-running -d Simulator -a "$app"
 sleep 10
 "$VEGA_CLI" device is-app-running -d Simulator -a "$app"
-"$VEGA_CLI" device run-cmd -d Simulator -c 'ps -A' | grep bilibilivega | cut -c1-100 || true
