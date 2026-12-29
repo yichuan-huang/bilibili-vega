@@ -43,6 +43,7 @@ function App() {
   const [confirmResume, setConfirmResume] = useState(false);
   const snapshot = useRef<(() => ResumePoint | null) | null>(null);
   const hidden = useRef(!foreground);
+  const trimOnExit = useRef(false);
   useEffect(() => {
     const sub = manager.addEventListener('change', (state) => {
       if (state === 'background' && !hidden.current) {
@@ -66,6 +67,7 @@ function App() {
         }
         setForeground(false);
         // Return free allocator pages after native media has relinquished its buffers.
+        trimOnExit.current = false;
         releaseFreePages();
       } else if (state === 'active' && hidden.current) {
         hidden.current = false;
@@ -91,6 +93,21 @@ function App() {
   const [route, setRoute] = useState('library'),
     [view, setView] = useState<ViewState>(homeView),
     [item, setItem] = useState<Item | null>(null);
+  useEffect(() => {
+    if (!foreground || confirmResume) return;
+    if (route === 'player') {
+      trimOnExit.current = true;
+      return;
+    }
+    if (!trimOnExit.current) return;
+    // Give the native decoder time to close and skip rapid switches and replays.
+    const timer = setTimeout(() => {
+      if (!trimOnExit.current || hidden.current) return;
+      trimOnExit.current = false;
+      releaseFreePages();
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [foreground, confirmResume, route]);
   const [ready, setReady] = useState(false),
     [scope, setScope] = useState('guest'),
     [cols, setCols] = useState(3),

@@ -1567,6 +1567,39 @@ test('Vega memory warnings and Home drop the directory and detach listeners on e
   assert.equal(trim.mock.callCount(), 2);
 });
 
+test('an idle page trim runs once after exit and stays out of quick replays and Home', async (t) => {
+  appFixture(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  const trim = t.mock.method(memory, 'releaseFreePages');
+  const tree = await mount(rn.App, {});
+  const tick = (ms) => act(async () => t.mock.timers.tick(ms));
+  const play = () => act(async () => events.emit('url', { url: link }));
+  const back = () => act(async () => events.emit('hardwareBackPress'));
+  await tick(6000);
+  await play();
+  await back();
+  await tick(4999);
+  await play();
+  await tick(6000);
+  assert.equal(trim.mock.callCount(), 0);
+  await back();
+  await tick(5000);
+  await tick(6000);
+  assert.equal(trim.mock.callCount(), 1);
+  await play();
+  await back();
+  await act(async () => events.emit('change', 'background'));
+  await act(async () => events.emit('change', 'active'));
+  await tick(6000);
+  assert.equal(trim.mock.callCount(), 2);
+  await play();
+  await back();
+  await unmount(tree);
+  await tick(6000);
+  assert.equal(trim.mock.callCount(), 2);
+});
+
 test('a memory hint failure cannot prevent a VOD resume prompt or expose native details', async (t) => {
   appFixture(t);
   const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
