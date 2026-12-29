@@ -580,8 +580,12 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
       this.onabort();
     }
   };
-  const segments = [];
+  const segments = [],
+    releases = [];
   const reader = {
+    releaseUsedSamples(id, sample) {
+      releases.push([id, sample]);
+    },
     setSegmentOptions(id, track, options) {
       segments.push([id, options.nbSamples]);
     },
@@ -598,14 +602,14 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
         this.onReady({
           duration: 90,
           timescale: 1,
-          audioTracks: [],
+          audioTracks: [{ id: 2, codec: 'mp4a' }],
           videoTracks: [{ id: 1, codec: 'avc1', video: { width: 1280, height: 720 } }],
         });
       return data.fileStart + 8;
     },
     seek(target) {
       targets.push(target);
-      return { offset: target * 100 };
+      return { offset: target === 4 ? 400 : 210, time: 2.1 };
     },
   };
   t.mock.method(mp4, 'createFile', () => reader);
@@ -622,6 +626,7 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   await started;
   t.mock.timers.tick(1);
   assert.deepEqual(ranges, [0, 8]);
+  reader.onSegment(1, {}, new ArrayBuffer(4), 960);
   buffer.updating = true;
   for (const to of [8, 4]) {
     media.currentTime = to;
@@ -632,17 +637,35 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   buffer.updating = false;
   buffer.dispatchEvent(new Event('updateend'));
   t.mock.timers.tick(500);
-  assert.deepEqual(targets, [4]);
+  assert.equal(targets.length, 2);
+  assert.equal(targets[0], 4);
+  assert.ok(
+    targets[1] >= 2.1 && targets[1] < 2.101,
+    'align interleaved tracks to the video keyframe',
+  );
   assert.deepEqual(
     segments,
     [
       [1, 48],
+      [2, 95],
       [1, 0],
       [1, 48],
+      [2, 0],
+      [2, 95],
     ],
     'discard unfinished fragments before a discontinuity',
   );
-  assert.equal(ranges.at(-1), 400);
+  assert.equal(ranges.at(-1), 210);
+  reader.onSegment(1, {}, new ArrayBuffer(4), 144);
+  assert.deepEqual(
+    releases,
+    [
+      [1, 960],
+      [1, 96],
+      [1, 144],
+    ],
+    'release the first fragment after a backward seek',
+  );
   media.currentTime = 55;
   media.dispatchEvent(new Event('seeking'));
   media.currentTime = 35;

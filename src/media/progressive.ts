@@ -6,6 +6,7 @@ type Track = {
   queue: ArrayBuffer[];
   bytes: number;
   samples: number;
+  released: number;
   dispose: () => void;
 };
 // Vega's native URL player can stall before issuing a cleartext LAN request.
@@ -191,6 +192,7 @@ export function attachProgressive(
             queue: [],
             bytes: 0,
             samples: t.video ? 48 : 95,
+            released: 0,
             dispose: () => {},
           };
         tracks.set(t.id, track);
@@ -236,7 +238,12 @@ export function attachProgressive(
     }
     target.bytes += bytes.byteLength;
     target.queue.push(bytes);
+    // MP4Box only releases samples above its last cursor. Rewind that cursor
+    // before releasing the first new fragment on a backwards jump.
+    if (sample <= target.released)
+      file.releaseUsedSamples(id, Math.max(0, sample - target.samples));
     file.releaseUsedSamples(id, sample);
+    target.released = sample;
     push(target);
   };
   function onSeek() {
@@ -276,7 +283,16 @@ export function attachProgressive(
           file.unsetSegmentOptions(id);
           file.setSegmentOptions(id, track, { nbSamples: track.samples, rapAlignement: false });
         }
-        next = file.seek(pendingSeek, true).offset;
+        const keyframe = file.seek(pendingSeek, true);
+        const gap = pendingSeek - keyframe.time;
+        // Seeking each track independently can skip interleaved audio before the
+        // target. Then MP4Box retains ranges whose audio bytes were never read.
+        // Start at the earlier random access point on both tracks. One microsecond
+        // avoids rounding down to the previous keyframe on timescale conversion.
+        next =
+          tracks.size > 1 && gap > 0.1 && gap <= FORWARD_SECONDS && keyframe.time >= 0
+            ? file.seek(keyframe.time + 0.000001, true).offset
+            : keyframe.offset;
         if (!Number.isSafeInteger(next) || next < 0) throw Error('Invalid MP4 seek offset');
         pendingSeek = undefined;
         for (const track of tracks.values()) {

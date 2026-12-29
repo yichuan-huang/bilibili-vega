@@ -22,7 +22,7 @@ declare module 'mp4box' {
     unsetSegmentOptions(id: number): void;
     initializeSegmentation(): { id: number; buffer: ArrayBuffer }[];
     appendBuffer(buffer: ArrayBuffer & { fileStart: number }): number;
-    seek(time: number, rap: boolean): { offset: number };
+    seek(time: number, rap: boolean): { offset: number; time: number };
     releaseUsedSamples(id: number, sample: number): void;
     start(): void;
     stop(): void;
