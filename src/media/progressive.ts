@@ -9,6 +9,9 @@ import { createFile } from 'mp4box';
 
 const CHUNK = 256 * 1024,
   MAX_WHOLE = 8 * 1024 * 1024;
+const FORWARD_SECONDS = 10;
+const TRIM_AFTER_SECONDS = 12;
+const KEEP_BEHIND_SECONDS = 5;
 function range(url: string, start: number, rangeOnly = false) {
   const xhr = new XMLHttpRequest();
   const promise = new Promise<{ content: ArrayBuffer; size: number }>((resolve, reject) => {
@@ -269,12 +272,12 @@ export function attachProgressive(
     }
     for (const t of tracks.values()) {
       const b = t.buffer.buffered;
-      if (!t.buffer.updating && b.length && media.currentTime - b.start(0) > 20) {
-        t.buffer.remove(b.start(0), media.currentTime - 8);
+      if (!t.buffer.updating && b.length && media.currentTime - b.start(0) > TRIM_AFTER_SECONDS) {
+        t.buffer.remove(b.start(0), media.currentTime - KEEP_BEHIND_SECONDS);
         schedule(250);
         return;
       }
-      if (t.queue.length > 1 || ahead(t, media.currentTime) > 16) {
+      if (t.queue.length > 1 || ahead(t, media.currentTime) > FORWARD_SECONDS) {
         schedule(300);
         return;
       }

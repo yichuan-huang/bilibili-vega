@@ -478,6 +478,8 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   assert.equal(global.gmedia, null);
   await start({}, source);
   const retry = configs.at(-1).streaming.retryParameters;
+  assert.ok(configs.at(-1).streaming.bufferingGoal <= 12);
+  assert.equal(configs.at(-1).streaming.rebufferingGoal, 2);
   assert.ok(retry.stallTimeout > 16000);
   assert.ok(retry.connectionTimeout > 16000);
   assert.ok(retry.timeout >= retry.stallTimeout);
@@ -485,6 +487,9 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   await resource.destroy();
   await start({}, liveSource(250));
   assert.ok((configs.at(-1).streaming.retryParameters?.stallTimeout || 10000) <= 10000);
+  assert.ok(configs.at(-1).streaming.bufferingGoal <= 8);
+  assert.ok(configs.at(-1).streaming.bufferBehind <= 4);
+  assert.equal(configs.at(-1).streaming.segmentPrefetchLimit, 0);
   await resource.destroy();
   assert.equal(global.gmedia, null);
 });
@@ -630,6 +635,12 @@ test('a progressive cast seeks to the newest target during an in-flight range, e
   await Promise.resolve();
   t.mock.timers.tick(20);
   assert.deepEqual(failures, []);
+  buffer.buffered = { length: 1, start: () => 32, end: () => 47 };
+  const cap = ranges.length;
+  outstanding.complete();
+  await Promise.resolve();
+  t.mock.timers.tick(500);
+  assert.equal(ranges.length, cap, 'pause range reads with twelve seconds buffered');
   const count = ranges.length;
   release.destroy();
   await Promise.resolve();

@@ -115,8 +115,9 @@ export async function attachAdaptive(
   player.configure({
     abr: { enabled: !!source.manifest },
     streaming: {
-      bufferingGoal: 15,
-      bufferBehind: 5,
+      // Leave room for a full segment beyond the goal, especially on higher bitrate streams.
+      bufferingGoal: source.live ? 8 : source.manifest ? 12 : 9,
+      bufferBehind: 4,
       rebufferingGoal: 2,
       segmentPrefetchLimit: 0,
       // Let a slow sender finish its segment. Room playback uses its own shorter recovery budget.
