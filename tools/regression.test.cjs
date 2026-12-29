@@ -609,6 +609,7 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   assert.equal(global.gmedia, null);
   await start({}, source);
   const retry = configs.at(-1).streaming.retryParameters;
+  assert.equal(configs.at(-1).manifest.retryParameters.timeout, undefined);
   assert.ok(configs.at(-1).streaming.bufferingGoal <= 12);
   assert.equal(configs.at(-1).streaming.rebufferingGoal, 2);
   assert.ok(retry.stallTimeout > 16000);
@@ -617,6 +618,11 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   assert.ok(retry.maxAttempts <= 3);
   await resource.destroy();
   await start({}, liveSource(250));
+  const playlist = configs.at(-1).manifest.retryParameters;
+  assert.equal(playlist.maxAttempts, 2);
+  assert.ok(playlist.timeout * playlist.maxAttempts + 1500 < 12000);
+  assert.ok(playlist.connectionTimeout > 0 && playlist.connectionTimeout <= playlist.timeout);
+  assert.ok(playlist.stallTimeout > 0 && playlist.stallTimeout <= playlist.timeout);
   assert.ok((configs.at(-1).streaming.retryParameters?.stallTimeout || 10000) <= 10000);
   assert.ok(configs.at(-1).streaming.bufferingGoal <= 8);
   assert.ok(configs.at(-1).streaming.bufferBehind <= 4);

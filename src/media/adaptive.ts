@@ -136,7 +136,11 @@ export async function attachAdaptive(
         : {}),
     },
     manifest: {
-      retryParameters: { maxAttempts: 2 },
+      // A pending live playlist can otherwise outlast the twelve-second line
+      // watchdog and keep the adapter busy throughout its release deadline.
+      retryParameters: source.live
+        ? { maxAttempts: 2, connectionTimeout: 4000, stallTimeout: 4500, timeout: 5000 }
+        : { maxAttempts: 2 },
       ...(source.live?.recovering ? { hls: { liveSegmentsDelay: 5 } } : {}),
     },
   });

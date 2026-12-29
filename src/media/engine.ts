@@ -20,7 +20,12 @@ export interface Engine {
         };
       };
       manifest?: {
-        retryParameters: { maxAttempts: number };
+        retryParameters: {
+          maxAttempts: number;
+          connectionTimeout?: number;
+          stallTimeout?: number;
+          timeout?: number;
+        };
         hls?: { liveSegmentsDelay: number };
       };
     }): void;
