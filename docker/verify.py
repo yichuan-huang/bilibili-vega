@@ -47,7 +47,9 @@ require(read("bundle/index.hermes.bundle").startswith(bytes.fromhex("c61fbc03c10
 lib = read("lib/" + target + "/libbilicast.so")
 elf_class, machine = {"armv7": (1, 40), "aarch64": (2, 183)}[target]
 require(lib[:6] == b"\x7fELF" + bytes([elf_class, 1]) and int.from_bytes(lib[18:20], "little") == machine, "Wrong ELF target")
-require(any("Cast" in x["turbomodules"] and x["libraryName"] == "libbilicast.so" for x in config["appLibraries"]), "Missing Cast")
+for module in ("Cast", "BiliMemory"):
+    require(any(module in x["turbomodules"] and x["libraryName"] == "libbilicast.so"
+                for x in config["appLibraries"]), "Missing " + module)
 for name in ("BiliTV-LICENSE", "Shaka-LICENSE", "MP4Box-LICENSE", "Dependency-notices.txt"):
     path = "assets/raw/" + name
     require(read(path) and read(path) == pathlib.Path(path).read_bytes(), "Invalid notice " + name)

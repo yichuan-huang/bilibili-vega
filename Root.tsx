@@ -26,6 +26,15 @@ import { readSetting, saveSetting } from './preferences';
 import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume';
 import { releaseForBackground } from './src/media/lifetime';
 import type { ResumePoint } from './src/media/resume';
+import BiliMemory from './src/NativeBiliMemory';
+
+function releaseFreePages() {
+  try {
+    BiliMemory.releaseFreePages();
+  } catch {
+    console.warn('Memory trim unavailable');
+  }
+}
 
 function App() {
   const t = useMessage();
@@ -56,6 +65,8 @@ function App() {
           }
         }
         setForeground(false);
+        // Return free allocator pages after native media has relinquished its buffers.
+        releaseFreePages();
       } else if (state === 'active' && hidden.current) {
         hidden.current = false;
         if (navigation.current.route === 'player')
@@ -68,6 +79,7 @@ function App() {
     const warning = manager.addEventListener('memoryWarning', () => {
       cache.current = null;
       dropEpisodeDirectory();
+      releaseFreePages();
     });
     return () => {
       warning.remove();

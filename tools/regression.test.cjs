@@ -32,6 +32,8 @@ test('Home releases native media before returning from the background callback',
   const media = players.at(-1);
   const asyncRelease = t.mock.method(media, 'deinitialize');
   const calls = [];
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  t.mock.method(memory, 'releaseFreePages', () => calls.push('trim'));
   const surface = tree.root.findByType('Surface');
   await act(async () => surface.props.onSurfaceViewCreated('fixture'));
   t.mock.method(media, 'clearSurfaceHandle', (id) => calls.push('surface ' + id));
@@ -52,7 +54,7 @@ test('Home releases native media before returning from the background callback',
   assert.equal(activeAtReturn, false);
   assert.equal(syncRelease.mock.callCount(), 1);
   assert.equal(asyncRelease.mock.callCount(), 0);
-  assert.deepEqual(calls, ['surface fixture', 'remove src', 'detach', 'release']);
+  assert.deepEqual(calls, ['surface fixture', 'remove src', 'detach', 'release', 'trim']);
   await act(async () => events.emit('change', 'active'));
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
 });
@@ -1552,6 +1554,8 @@ test('large or canceled season responses cannot fill the episode directory', asy
 test('Vega memory warnings and Home drop the directory and detach listeners on exit', async (t) => {
   appFixture(t);
   const drop = t.mock.method(api, 'dropEpisodeDirectory');
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  const trim = t.mock.method(memory, 'releaseFreePages', () => false);
   const tree = await mount(rn.App, {});
   const calls = drop.mock.callCount();
   await act(async () => events.emit('memoryWarning'));
@@ -1560,6 +1564,26 @@ test('Vega memory warnings and Home drop the directory and detach listeners on e
   assert.equal(drop.mock.callCount(), calls + 2);
   await unmount(tree);
   assert.equal(events.listenerCount('memoryWarning'), 0);
+  assert.equal(trim.mock.callCount(), 2);
+});
+
+test('a memory hint failure cannot prevent a VOD resume prompt or expose native details', async (t) => {
+  appFixture(t);
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  t.mock.method(memory, 'releaseFreePages', () => {
+    throw Error('private details');
+  });
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => events.emit('change', 'background'));
+  await act(async () => events.emit('change', 'active'));
+  assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
+  assert.deepEqual(
+    warnings.mock.calls.map((c) => c.arguments.join(' ')),
+    ['Memory trim unavailable'],
+  );
 });
 
 test('a timed-out adapter never prevents native release or leaks error contents', async (t) => {

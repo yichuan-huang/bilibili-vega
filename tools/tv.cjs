@@ -103,6 +103,7 @@ const native = {
   poll: () => '',
 };
 const mocks = {
+  './src/NativeBiliMemory': { releaseFreePages: () => true },
   'react-native': rn,
   '@amazon-devices/react-native-async-storage__async-storage': store,
   '@amazon-devices/react-native-cookies__cookies': {

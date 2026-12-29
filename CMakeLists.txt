@@ -3,5 +3,9 @@ project(bilicast LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 find_package(turbomoduleAPI CONFIG REQUIRED)
 find_package(Kepler REQUIRED)
-kepler_add_turbo_module_library(bilicast native/AutoLinkInit.cpp native/Cast.cpp native/generated/CastSpec.cpp)
+kepler_add_turbo_module_library(bilicast
+  native/AutoLinkInit.cpp
+  native/Cast.cpp
+  native/generated/BiliMemorySpec.cpp
+  native/generated/CastSpec.cpp)
 install(TARGETS bilicast)
