@@ -266,10 +266,6 @@ export default function Library({
   const t = useMessage();
   const { prefs } = React.useContext(Display);
   const { width, height } = useWindowDimensions();
-  const [side, setSide] = useState(false),
-    [result, setResult] = useState<Results>({ rows: [], more: false }),
-    [state, setState] = useState('loading'),
-    [refresh, bump] = useState(0);
   const lastFocus = useRef(view.focus || 0),
     displayed = useRef<string | null>(null);
   const gridWidth = width - 100 * s,
@@ -286,21 +282,31 @@ export default function Library({
     view.category,
     view.mid,
   ]);
+  // Mount the preferred card with the header. Waiting for an effect gives
+  // the TV a separate layout pass with only the header available for focus.
+  const [side, setSide] = useState(false),
+    [result, setResult] = useState<Results>(() => {
+      const hit = cache.current;
+      return hit?.key === key ? hit.result : { rows: [], more: false };
+    }),
+    [state, setState] = useState(() => (cache.current?.key === key ? 'ok' : 'loading')),
+    [refresh, bump] = useState(0);
   const scroll = useRef<ScrollView>(null);
   const identity = (v: Item) =>
     [v.id, v.cid, v.roomId, v.epid, v.seasonId, v.target?.kind, v.target?.id, v.title].join(':');
   const found = view.focusKey ? result.rows.findIndex((v) => identity(v) === view.focusKey) : -1;
   const preferred = found >= 0 ? found : Math.min(view.focus || 0, result.rows.length - 1);
   useEffect(() => {
-    let live = true;
-    const c = new AbortController();
     const hit = cache.current;
+    const listKey = JSON.stringify([view.kind, view.term, view.id, cols, scope]);
     if (hit?.key === key && !refresh) {
+      displayed.current = listKey;
       setResult(hit.result);
       setState('ok');
       return;
     }
-    const listKey = JSON.stringify([view.kind, view.term, view.id, cols, scope]);
+    let live = true;
+    const c = new AbortController();
     setState(displayed.current === listKey ? 'paging' : 'loading');
     listVideos(view, view.page, count, view.cursors?.[view.page - 1], c.signal, scope)
       .then((r) => {

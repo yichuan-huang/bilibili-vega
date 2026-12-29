@@ -88,6 +88,41 @@ test('return to the focused card on the same page', async () => {
   );
   await unmount(back);
 });
+test('Back mounts the preferred cached card before a direction key can reach the header', async () => {
+  const { create } = require('react-test-renderer');
+  const view = { kind: 'popular', page: 2, title: 'Popular', focus: 1 };
+  const rows = [
+    { title: 'First', id: 'a' },
+    { title: 'Saved', id: 'b' },
+  ];
+  const cache = {
+    current: {
+      key: JSON.stringify(['popular', null, null, 2, 3, 'guest', null, null, null]),
+      result: { rows, more: false },
+    },
+  };
+  const snapshot = async (scope) => {
+    let tree;
+    const commits = [];
+    const onRender = () => {
+      const cards = tree.root.findAllByType('Pressable').filter((p) => p.props.onLongPress);
+      commits.push(cards.map((p) => Boolean(p.props.hasTVPreferredFocus)));
+    };
+    await act(async () => {
+      tree = create(
+        React.createElement(
+          React.Profiler,
+          { id: 'grid', onRender },
+          React.createElement(Library, { s: 1, view, cols: 3, scope, cache }),
+        ),
+      );
+    });
+    await unmount(tree);
+    return commits;
+  };
+  assert.deepEqual((await snapshot('guest'))[0], [false, true]);
+  assert.deepEqual((await snapshot('other'))[0], []);
+});
 test('DASH prioritizes compatible tracks and preserves the high quality choice', () => {
   const rep = { baseUrl: 'https://example.invalid', codecs: 'avc1', width: 1920, height: 1080 };
   const result = representations({
