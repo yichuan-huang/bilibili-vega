@@ -743,3 +743,32 @@ test('a cached Continue Watching card resumes the latest saved time after backin
   await act(async () => media.dispatchEvent(new Event('loadedmetadata')));
   assert.equal(media.currentTime, 70);
 });
+
+test('repeated live starvation triggers recovery even if the media clock jumps ahead', () => {
+  const { LiveRecovery } = require('../src/media/liveRecovery');
+  function run(waiting, paused = false) {
+    const recovery = new LiveRecovery();
+    recovery.reset(10000);
+    recovery.received(liveSource(10000).live, 0);
+    for (let i = 1; i <= 30; i++) {
+      const starving = waiting(i);
+      const status = recovery.tick(1000 * i, i, paused, !starving, starving);
+      if (status === 'stalled') return i;
+    }
+    return null;
+  }
+  assert.equal(
+    run((i) => i >= 6 && i < 10),
+    null,
+  );
+  assert.equal(
+    run((i) => i % 2 === 0, true),
+    null,
+  );
+  assert.equal(
+    run((i) => i % 4 === 0),
+    null,
+  );
+  const time = run((i) => i % 4 !== 0);
+  assert.ok(time >= 12 && time <= 22, 'sustained frequent buffering should rotate a line');
+});

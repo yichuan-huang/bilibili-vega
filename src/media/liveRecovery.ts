@@ -13,6 +13,7 @@ export class LiveRecovery {
   private stableAt = 0;
   private position = 0;
   private movedAt = 0;
+  private recentWaits: boolean[] = [];
   private restoredAt = 0;
   private cooldown = 45000;
   private fallback = 0;
@@ -40,6 +41,7 @@ export class LiveRecovery {
     );
     this.stableAt = now;
     this.movedAt = now;
+    this.recentWaits.length = 0;
     this.position = 0;
     if (!this.preferred) this.preferred = live.qn;
     if (!this.target) this.target = live.qn;
@@ -84,10 +86,11 @@ export class LiveRecovery {
     }
     return Math.min(8000, 500 * 2 ** (this.failures - 1));
   }
-  tick(now: number, time: number, paused: boolean, buffered: boolean) {
+  tick(now: number, time: number, paused: boolean, buffered: boolean, buffering = false) {
     if (paused || !Number.isFinite(time)) {
       this.stableAt = now;
       this.movedAt = now;
+      this.recentWaits.length = 0;
       return 'idle';
     }
     if (Math.abs(this.position - time) >= 0.05) {
@@ -95,7 +98,14 @@ export class LiveRecovery {
       this.movedAt = now;
     }
     if (now - this.movedAt >= 10000) return 'stalled';
-    if (!buffered || now - this.movedAt > 2000) this.stableAt = now;
+    // A live playhead may jump ahead between short freezes. Count the last
+    // sixteen one-second observations, ignoring a single short interruption.
+    const waiting = buffering || (!buffered && now - this.movedAt >= 900);
+    this.recentWaits.push(waiting);
+    if (this.recentWaits.length > 16) this.recentWaits.shift();
+    if (this.recentWaits.length === 16 && this.recentWaits.filter(Boolean).length >= 9)
+      return 'stalled';
+    if (!buffered || buffering || now - this.movedAt > 2000) this.stableAt = now;
     if (now - this.stableAt >= 30000) this.failures = 0;
     if (
       this.actual > 0 &&

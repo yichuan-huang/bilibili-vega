@@ -26,6 +26,7 @@ export interface Engine {
     };
     addEventListener(type: string, fn: (event: { detail?: { code?: number } }) => void): void;
     load(uri: string, start: number | null, type: string): Promise<void>;
+    isBuffering(): boolean;
     getVariantTracks(): Variant[];
     selectVariantTrack(track: Variant, clearBuffer: boolean): void;
     destroy(): Promise<void>;

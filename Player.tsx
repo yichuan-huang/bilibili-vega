@@ -887,11 +887,13 @@ export default function Player({
             checkRoom.current = verifyRoom;
             monitor = setInterval(() => {
               if (!alive || reconnect) return;
+              const buffering = result.player?.isBuffering() ?? false;
               const status = recovery.tick(
                 Date.now(),
                 v.currentTime,
-                v.paused || v.seeking,
+                v.paused || (v.seeking && !buffering),
                 v.readyState >= 3,
+                buffering,
               );
               if (status === 'stalled') retryLive();
               if (status === 'probe') void probe(info);
