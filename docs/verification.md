@@ -1175,3 +1175,36 @@ Sent Home after each half hour, stayed away 60 s and relaunched. Both processes 
 The search room displayed a static broadcaster holding image during the return probe. Three audio windows contained signal but none of the four image pairs established moving gameplay. The category room showed motion in all four pairs and signal in all three windows. Both were set to Auto. The service returned a different tier on the second return.
 
 Both Back actions restored the original card. All observations from two seconds onward had zero flags. Main PSS at about 4, 6 and 60 s after Back was 259.2, 216.2 and 216.2 MiB for the search result, and 209.0, 186.9 and 186.8 MiB for the category. The drop coincided with the deferred allocator request. After the minute, separately issued the SDK warning `vlcm trim-app --pid <guest-app-pid> --resource memory --level warn --action trim` only to the test app. PSS fell from 216.3 to 191.6 and from 187.0 to 168.6 MiB by 0.4 s and stayed there for 15 s. This measures a combined response to a system signal. It is outside ordinary app behavior. Both long-run background readings remain above the [published 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq). Next isolate the graphics cache contribution and compare rapid returns with the original release.
+
+### Back immediately followed by a direction
+
+Repeated the [Back test](#direction-keys-immediately-after-back) on the original build 9 and the release package from `b8da749`. Used separate virtual devices, one 720p MP4 over loopback and the same first Popular card. Sent Back after three seconds of playback. Each of six rounds had one plain Back and five with Right at 30, 80, 120, 200 and 350 ms **after the Back command returned**. Timings from dispatch include input transport and tree sampling. Tuples are median / nearest-rank P95 / maximum.
+
+| 36 exits per build | 9 | 64 |
+| --- | ---: | ---: |
+| Expected card at two seconds | 36/36 | 36/36 |
+| Back command duration, ms | 298 / 315 / 318 | 297.5 / 320 / 347 |
+| First observed focus on either card, ms | 523 / 559 / 563 | 531.5 / 564 / 567 |
+| Main PSS at two seconds, MiB | 179.7 / 186.3 / 189.2 | 181.45 / 189.4 / 192.2 |
+| Empty transport with zero position and duration | 0/36 | 36/36 |
+
+All exits cleared the three media flags. The first driver stopped at the old transport assertion on build 9. Repeated with observation enabled on both. Every build 9 exit still reported STOPPED at 3 of 56 seconds. The intermediate build 50 lost eleven Right commands. Build 64 preserves the original accuracy and clears stale media. The short-window memory figures precede the delayed allocator hint.
+
+On 64 also played 16 real Popular videos, walking a rectangle with Right, Down, Left and Up. Rotated the delay from the Back command's return through 0, 30, 80 and 120 ms for each direction. All 16 showed motion, moved exactly one card and cleared the flags. First observed picture took 2,876.5 / 3,922 / 3,922 ms. Target focus from Back dispatch took 550 / 600 / 600 ms. Main PSS at two seconds was 234.65 / 239.5 / 239.5 MiB. These results do not measure the physical remote.
+
+### Home during and immediately after casting
+
+After the 36 exits on each guest, alternated three pairs of 4K30 MP4 and 1080p60 HLS. Required playback with three flags at five seconds and clock progress by seven seconds. Pressed Home, took eight scheduled readings through 9.7 s and relaunched at ten seconds. Counted a missing app as an interrupted visit. Never use its missing reading as zero PSS. A launch identifier alone can survive app loss. The new driver also checks process identity across the visit.
+
+| Six Home visits | 9 | 64 |
+| --- | ---: | ---: |
+| Present throughout background polls | 4/6 | 6/6 |
+| Last background PSS, survivors only, MiB | 209.14 / 217.16 / 217.16 | 202.12 / 209.46 / 209.46 |
+| MP4 median at last poll, MiB | 210.36 (3) | 206.66 (3) |
+| HLS median at last poll, MiB | 193.58 (1) | 201.82 (3) |
+| First observed zero flags among survivors, s | 0.54 / 1.026 / 1.026 | 0.56 / 1.526 / 1.526 |
+| First card on relaunch, all visits, ms | 217 / 1,691 / 1,691 | 332.5 / 366 / 366 |
+
+Two HLS visits on 9 lost the process near one second. Found two matching `ReclaimMediaResource` reports. On 64 all six visits kept the process, emptied transport and returned to the expected card. No matching incident. Median return was slower and the two long cold returns disappeared. The unequal surviving populations preclude a paired memory claim. All last background PSS readings still exceeded 150 MB.
+
+On 64 followed four local Back and four controller Stop commands immediately with Home. Used 720p and 4K MP4, two of each for each command. All eight returned to the card with zero media flags, position and duration and no active transport. Last background PSS near 6.1 s was 222.42 / 236.71 / 236.71 MiB. Return to focus took 330 / 349 / 349 ms. No matching incident in the guest history or SDK export. Next repeat the UI cache experiment alongside the allocator hint.
