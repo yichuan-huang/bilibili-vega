@@ -50,6 +50,13 @@ Set the revision to the package source if it differs from HEAD. The sampler take
 - Use local synthetic media for deterministic cast and outage tests. Check 720p, 1080p60, 4K30 and two-second HLS segments. Include Stop and immediate replay, one 503, a 16-second outage, a 16-second delay on every attempt and Stop while a 24-second response is pending. A stopped sender must see zero position and duration.
 - On exit remove only the test reverse mapping, end the Appium session, restore the previous automation flag, stop the isolated simulator and remove temporary samples. Never publish screenshots, sender addresses, signed links, raw device output or account data.
 
+### Focus and memory after leaving playback
+
+1. For real video, start at the top left of Popular in the three-column layout. Play, verify motion, press Back, then send Right. Repeat with Down, Left and Up to return to the start. Use four circuits, rotating a 0, 30, 80 or 120 ms delay after the Back command returns. Verify each first picture, the final card at two seconds, media flags and PSS. A focus change on a header or a second key to recover focus counts as a miss.
+2. To compare Home during casting, run the 36 quick exits first. Alternate three pairs of `large.mp4` and `tv.m3u8`. Check for PLAYING and three media flags at five seconds, then an advancing clock at seven seconds. Press Home and sample app state, flags, PSS and USS after 0.48, 0.95, 1.45, 1.95, 2.45, 3.9, 5.6 and 9.7 seconds. At ten seconds launch the app again. Time the return to the first card. Verify empty transport, zero position and duration and no active player.
+3. For a second interruption test, alternate Back and sender Stop four seconds into a cast. Immediately follow each with Home. Use one 4K pair followed by one 720p pair, then repeat. Repeat the checks after six seconds in the background.
+4. Compare process identity locally across a visit and check for missing observations during the visit. A reused application instance identifier can hide a cold return. Count process loss separately, exclude missing PSS from statistics and include cold launch times in the overall return distribution. Report warm-only timings separately. Keep process identifiers and SDK exports private.
+
 ### Live quality and media errors
 
 1. From the upper left of the three-column live page, visit the top row from left to right, then the lower row from right to left. On each visit allow 39 seconds for a picture. Check motion, quality, line and clock separately. Note Retry or offline even if no picture appears. Return and verify both card identity and media release. Treat changed recommendation lists as different samples.

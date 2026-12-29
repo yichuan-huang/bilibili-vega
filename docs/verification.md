@@ -1208,3 +1208,20 @@ After the 36 exits on each guest, alternated three pairs of 4K30 MP4 and 1080p60
 Two HLS visits on 9 lost the process near one second. Found two matching `ReclaimMediaResource` reports. On 64 all six visits kept the process, emptied transport and returned to the expected card. No matching incident. Median return was slower and the two long cold returns disappeared. The unequal surviving populations preclude a paired memory claim. All last background PSS readings still exceeded 150 MB.
 
 On 64 followed four local Back and four controller Stop commands immediately with Home. Used 720p and 4K MP4, two of each for each command. All eight returned to the card with zero media flags, position and duration and no active transport. Last background PSS near 6.1 s was 222.42 / 236.71 / 236.71 MiB. Return to focus took 330 / 349 / 349 ms. No matching incident in the guest history or SDK export. Next repeat the UI cache experiment alongside the allocator hint.
+
+### UI cache control with the allocator hint
+
+A private AArch64 pilot 65 from `b8da749` called [IMemoryCacheManager](https://developer.amazon.com/docs/vega-native-api/2.0/interfaces.IMemoryCacheManager.com_amazon_kepler_uitoolkit_graphics) on the UI thread after the normal Home cleanup. Built with the same Docker target in an isolated copy. SHA-256 `03c4d53bbabbfadc8cde8798fa45cbd68d0827632a1b38b4cdd9ef410067675c`. The initial link lacked the graphics IDL dependency. The instrumented package passed after linking it. The first observation showed a two-column grid with focus on the second card. Restored three columns in Settings and checked the first card before warming up. All 36 quick exits selected the expected card and cleared transport.
+
+Repeated the cast interruption procedure for eight MP4/HLS pairs in the same process. Scheduled a UI task on every Home. Within each block of four pairs the first and last were controls and the two middle pairs called `clearCache()`. Recorded task results when returning to the foreground. All 16 tasks ran, all eight calls returned, all 16 process checks matched and all final media flags were zero. No matching incident in the guest history. The SDK export was empty.
+
+| Eight visits per arm | Control | Additional graphics clear |
+| --- | ---: | ---: |
+| Last background PSS for 4K, MiB (4) | 185.59 / 198.53 / 198.53 | 196.29 / 207.74 / 207.74 |
+| Last background PSS for HLS, MiB (4) | 178.49 / 181.37 / 181.37 | 177.49 / 183.67 / 183.67 |
+| Combined PSS, MiB | 179.95 / 198.53 / 198.53 | 180.91 / 207.74 / 207.74 |
+| Return to the first card, ms | 95 / 318 / 318 | 315 / 330 / 330 |
+
+The clear took 14.04 / 23.02 / 23.02 ms. Adjacent differences in 4K PSS ranged from −8.17 to +21.07 MiB. HLS ranged from −1.42 to +2.30 MiB. Excluded the change because the memory benefit did not repeat and median return took longer. Next check whether a different cache holding catalog images matters after paging.
+
+`0002b1b` corrected both installation guides, which still named build 35. A new test first failed on those names and passed against 64. `npm run test:soak` passed 20/20 including that check. `c99165b` carries forward the removal of the superseded model assignment. Neither change alters an installed package.
