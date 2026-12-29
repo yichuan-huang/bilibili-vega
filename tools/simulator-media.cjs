@@ -10,6 +10,22 @@ function createPlan() {
   const starts = new Map();
   return (url, method, now) => {
     if (method !== 'GET' && method !== 'HEAD') return { status: 405 };
+    const paced = /^\/p([038])\d{1,2}\/large\.mp4$/.exec(url);
+    if (paced) {
+      const file = 'large.mp4';
+      if (method === 'HEAD') return { file, delay: 0 };
+      return {
+        file,
+        rangeDelay(start, end, size) {
+          // Budget 25 megabits per second per sequential range. Apply the
+          // interruption only on the first valid read starting at or past 48%.
+          const transfer = Math.ceil(((end - start + 1) * 8) / 25000);
+          if (start < size * 0.48 || starts.has(url)) return transfer;
+          starts.set(url, now);
+          return transfer + 1000 * Number(paced[1]);
+        },
+      };
+    }
     const match =
       /^\/(?:(once|hold|slow|late)(\d{1,2})\/)?((?:init|flash|large|small)\.mp4|chunk(?:\d|1\d|2[0-7])\.m4s|tv\.m3u8)$/.exec(
         url,
@@ -62,8 +78,9 @@ function serve(directory) {
       // Closing a request during a seek is expected. Drop the file stream with it.
       pipeline(fs.createReadStream(file, { start, end }), res, () => {});
     };
-    if (!step.delay) return send();
-    const timer = setTimeout(send, step.delay);
+    const delay = step.rangeDelay ? step.rangeDelay(start, end, size) : step.delay;
+    if (!delay) return send();
+    const timer = setTimeout(send, delay);
     res.once('close', () => clearTimeout(timer));
   });
 }

@@ -125,6 +125,21 @@ test('loopback media scenarios isolate retries and keep HEAD side effect free', 
   assert.equal(run('/tv.m3u8', 0, 'POST').status, 405);
 });
 
+test('paced 4K ranges pause once at 48 percent and isolate repeated trials', () => {
+  const { createPlan } = require('./simulator-media.cjs');
+  const plan = createPlan();
+  const get = (group) => plan('/p' + group + '/large.mp4', 'GET', 0);
+  assert.equal(plan('/p81/large.mp4', 'HEAD', 0).delay, 0);
+  assert.equal(get('01').rangeDelay(0, 262143, 1000000), 84);
+  assert.equal(get('81').rangeDelay(479999, 504998, 1000000), 8);
+  assert.equal(get('81').rangeDelay(480000, 504999, 1000000), 8008);
+  assert.equal(get('81').rangeDelay(480000, 504999, 1000000), 8);
+  assert.equal(get('82').rangeDelay(700000, 724999, 1000000), 8008);
+  assert.equal(get('31').rangeDelay(600000, 624999, 1000000), 3008);
+  assert.equal(get('91').status, 404);
+  assert.equal(plan('/p31/flash.mp4', 'GET', 0).status, 404);
+});
+
 test('fixture reads only the requested byte range and rejects malformed offsets', () => {
   const { byteRange } = require('./simulator-media.cjs');
   assert.deepEqual(byteRange(undefined, 25), { status: 200, start: 0, end: 24 });

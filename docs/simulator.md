@@ -101,6 +101,18 @@ cast_fixture play /tv.m3u8 wait 4 seek 52 wait 14 status seek 12 resume wait 5 s
 
 After a natural finish expect STOPPED and no active playback flags. Play should start again, a single Seek should wait at the requested time, and Seek immediately followed by Play should advance from there. Test the TV remote separately by pressing OK on the end screen. After an explicit Stop, expect NO_MEDIA_PRESENT with zero time and duration.
 
+### Paced 4K reads
+
+To check a shorter prefetch window, use the same subshell and replace the playback lines with these three runs. Each response waits for its byte count at 25 Mbit/s before transmission. Real throughput also includes request, file and transport overhead. The first range starting at or beyond 48% of the file waits an additional zero, three or eight seconds, indicated by the digit after `p`. Change the final run number on each repeat with the same server.
+
+```sh
+cast_fixture play /p01/large.mp4 wait 51 status stop wait 5 status
+cast_fixture play /p31/large.mp4 wait 51 status stop wait 5 status
+cast_fixture play /p81/large.mp4 wait 51 status stop wait 5 status
+```
+
+For the full check, read status and playback flags in a second terminal once per second. Record clock stalls and delayed startup separately. Sample pairs of pictures at seconds 5–6, 32–33 and 47–48. Where window-scoped audio capture is available, measure tone spacing from seconds 18 through 38. A typical gap on the source is two seconds. Stop after 51 seconds, check the idle state after five seconds and compare versions with the same warm-up.
+
 ### Low-frequency video comparison
 
 Use a fresh guest for each build and run. Wait on the first Popular card with the receiver active. Sample the main app at 0, 5, …, 55 seconds. Then play `small.mp4`, `flash.mp4`, `large.mp4` and `tv.m3u8` in that order. Start one every 56 seconds. Inspect the transport, media flags, process continuity, PSS, USS and guest pressure 5, 10, …, 45 seconds after each start. Send Stop at 47 seconds and check again 1.3 and 4 seconds after its acknowledgment. Finish with twelve more idle samples at five-second intervals.
