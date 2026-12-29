@@ -135,6 +135,8 @@ test('only matching Vega incident headers contribute to public counts', () => {
   assert.equal(classify(process + '\r\nCrashReason: AppNotResponding\r\n'), 'AppNotResponding');
   assert.equal(classify(process + '\nCrashReason:LowMemoryKiller'), 'LowMemoryKiller');
   assert.equal(classify(process + '\nCrashLang:Native\nCrashReason:SIGSEGV'), 'SIGSEGV');
+  assert.equal(classify(process + '\nCrashLang:Native\nCrashReason:SIGABRT'), 'SIGABRT');
+  assert.equal(classify(process + '\nCrashReason:SIGABRT untrusted text'), 'other');
   assert.equal(classify(process + '\nCrashReason:SIGSEGV untrusted text'), 'other');
   assert.equal(classify(process + '\nCrashReason:secret account information'), 'other');
   assert.equal(classify(process), 'other');

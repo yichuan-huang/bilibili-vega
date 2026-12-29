@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const known = ['ReclaimMediaResource', 'AppNotResponding', 'LowMemoryKiller', 'SIGSEGV'];
+const known = ['ReclaimMediaResource', 'AppNotResponding', 'LowMemoryKiller', 'SIGSEGV', 'SIGABRT'];
 function classify(header) {
   const processName = header.match(/^Process:[ \t]*([^\r\n]+)/m)?.[1].trim();
   if (!/^com\.yichuanhuang\.bilibilivega(?:\.main)?$/.test(processName || '')) return null;
