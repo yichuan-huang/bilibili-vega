@@ -16,7 +16,14 @@ function errorCode(error: unknown) {
   return error instanceof Error ? error.name : 'media';
 }
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, Display, useMessage, statusMessage, qualityLabel } from './presentation';
+import {
+  Text,
+  Display,
+  useMessage,
+  statusMessage,
+  qualityLabel,
+  restrictionCode,
+} from './presentation';
 import { useExtras } from './playbackExtras';
 import Overlay from './Overlay';
 import { useMask } from './MaskedComments';
@@ -119,6 +126,7 @@ export default function Player({
     forceMP4 = useRef(false),
     attempts = useRef(0),
     liveRecovery = useRef(new LiveRecovery()),
+    liveDeadline = useRef<number | null>(null),
     upgrade = useRef<Source | null>(null),
     checkRoom = useRef<(() => void) | null>(null),
     speed = useRef(1);
@@ -145,6 +153,7 @@ export default function Player({
     if (item.roomId) {
       upgrade.current = null;
       liveRecovery.current.reset(q);
+      liveDeadline.current = null;
     }
     setQuality(q);
     setRetry((n) => n + 1);
@@ -463,7 +472,7 @@ export default function Player({
       const requested = recovery.preferred;
       cancel.signal.addEventListener('abort', abort);
       try {
-        const next = await playback(info, request.signal, requested);
+        const next = await playback(info, request.signal, requested, false, [], recovery.format);
         if (!alive || reconnect || recovery.preferred !== requested) return;
         if (
           request.signal.aborted ||
@@ -495,7 +504,12 @@ export default function Player({
       clearInterval(monitor);
       clearTimeout(watchdog);
       const delay = recovery.retry(decode);
-      if (delay === null) {
+      // Do not replace a slow source with one that would have less than
+      // three seconds to fetch its playlist and first media segment.
+      if (
+        delay === null ||
+        (liveDeadline.current !== null && liveDeadline.current - Date.now() - delay < 3000)
+      ) {
         fail('timeout');
         return;
       }
@@ -504,6 +518,27 @@ export default function Player({
       reconnect = setTimeout(() => {
         if (alive) setRetry((n) => n + 1);
       }, delay);
+    }
+    // A fresh address or an alternate container must not restart the whole
+    // startup budget. Begin a new window after playback or explicit user input.
+    let budget: ReturnType<typeof setTimeout> | undefined;
+    if (item.roomId) {
+      liveDeadline.current ??= Date.now() + 35000;
+      budget = setTimeout(
+        () => {
+          if (!alive || started) return;
+          clearTimeout(reconnect);
+          clearTimeout(watchdog);
+          fail('timeout');
+        },
+        Math.max(0, liveDeadline.current - Date.now()),
+      );
+    }
+    function markStarted() {
+      started = true;
+      clearTimeout(watchdog);
+      clearTimeout(budget);
+      liveDeadline.current = null;
     }
     const watchdog = setTimeout(
       () => {
@@ -597,8 +632,7 @@ export default function Player({
         measure();
         if (stayPaused.current) {
           stayPaused.current = false;
-          started = true;
-          clearTimeout(watchdog);
+          markStarted();
           setMessage('');
           v.pause();
           return;
@@ -621,8 +655,7 @@ export default function Player({
         const t = v.currentTime;
         if (!Number.isFinite(t)) return;
         if (t > 0 && !started) {
-          started = true;
-          clearTimeout(watchdog);
+          markStarted();
           setBroken(false);
           setMessage('');
           show();
@@ -771,7 +804,15 @@ export default function Player({
       let source: Source | undefined;
       try {
         source =
-          candidate ?? (await playback(info, cancel.signal, q, forceMP4.current, recovery.hosts));
+          candidate ??
+          (await playback(
+            info,
+            cancel.signal,
+            q,
+            forceMP4.current,
+            recovery.hosts,
+            recovery.format,
+          ));
         if (!alive) return;
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
@@ -886,9 +927,9 @@ export default function Player({
           return;
         }
         if (info.roomId) {
-          if (e instanceof LiveEnded) {
+          if (e instanceof LiveEnded || restrictionCode(errorText(e))) {
             clearTimeout(watchdog);
-            fail('offline');
+            fail(e instanceof LiveEnded ? 'offline' : errorText(e));
           } else retryLive();
           return;
         }
@@ -945,6 +986,7 @@ export default function Player({
       clearTimeout(reconnect);
       clearInterval(monitor);
       clearTimeout(watchdog);
+      clearTimeout(budget);
       clearTimeout(hide.current);
       ready.current = false;
       handlers.forEach(([k, h]) => v.removeEventListener(k, h));
@@ -1126,6 +1168,7 @@ export default function Player({
                 preferred
                 onPress={() => {
                   liveRecovery.current.reset(quality);
+                  liveDeadline.current = null;
                   upgrade.current = null;
                   setBroken(false);
                   setRetry((a) => a + 1);
@@ -1279,6 +1322,7 @@ export default function Player({
                           () => {
                             setMenu('');
                             liveRecovery.current.target = liveRecovery.current.actual;
+                            liveDeadline.current = null;
                             stayPaused.current = isPaused.current;
                             upgrade.current = null;
                             setRetry((n) => n + 1);

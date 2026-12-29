@@ -6,6 +6,8 @@ export class LiveRecovery {
   target = 0;
   actual = 0;
   hosts: string[] = [];
+  format: 'fmp4' | 'ts' = 'fmp4';
+  private lineCount = 2;
   private ladder: number[] = [];
   private failures = 0;
   private stableAt = 0;
@@ -22,6 +24,8 @@ export class LiveRecovery {
     this.actual = 0;
     this.failures = 0;
     this.hosts = [];
+    this.format = 'fmp4';
+    this.lineCount = 2;
     this.ladder = [];
     this.cooldown = 45000;
     this.fallback = 0;
@@ -29,6 +33,8 @@ export class LiveRecovery {
   }
   received(live: Live, now: number) {
     this.actual = live.qn;
+    this.lineCount = live.lines || 2;
+    this.format = live.format === 'ts' ? 'ts' : 'fmp4';
     this.ladder = [...new Set(live.accept.map((x) => x.qn).filter((q) => q > 0))].sort(
       (a, b) => b - a,
     );
@@ -60,7 +66,14 @@ export class LiveRecovery {
       this.fallback = 0;
       this.cooldown = Math.min(300000, this.cooldown * 2);
       this.hosts = [];
-    } else if (decode || this.hosts.length >= 2 || this.failures % 3 === 0) {
+    } else if (
+      decode ||
+      this.hosts.length >= Math.min(2, this.lineCount) ||
+      this.failures % 3 === 0
+    ) {
+      // After exhausting the first lines, try the other HLS container on the
+      // next fresh response. The API may offer only one of them.
+      this.format = this.format === 'fmp4' ? 'ts' : 'fmp4';
       const lower = this.ladder.find(
         (q) => q < (this.actual || this.target) && !this.unsupported.has(q),
       );

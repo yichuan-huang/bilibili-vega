@@ -409,6 +409,7 @@ export async function playback(
   qn = 0,
   compat = false,
   avoided: string[] = [],
+  liveFormat: 'fmp4' | 'ts' = 'fmp4',
 ): Promise<Source> {
   if (item.directUrl) {
     let format = item.format || formatOf(item.directUrl);
@@ -456,7 +457,7 @@ export async function playback(
     );
     if (res.live_status !== undefined && num(res.live_status) !== 1) throw new LiveEnded();
     return {
-      live: selectLivePlayback({ data: res }, 'fmp4', avoided, (codec) => {
+      live: selectLivePlayback({ data: res }, liveFormat, avoided, (codec) => {
         const supported =
           codec === 'hevc' ? 'hvc1.1.6.L120.B0' : codec === 'av1' ? 'av01.0.08M.08' : '';
         if (!supported) return false;

@@ -160,10 +160,13 @@ export function message(value: string, lang: string) {
   if (typeof translated === 'string') return marker + translated;
   return value;
 }
+export function restrictionCode(value: string) {
+  return /^哔哩哔哩返回 (HTTP 412|HTTP 429|-352|-412)(?: |$)/.exec(value)?.[1];
+}
 // Status text comes from the app or the service. Only translate known app prefixes.
 export function statusMessage(value: string, lang: string): string {
-  const restricted = /^哔哩哔哩返回 (HTTP 412|HTTP 429|-352|-412)(?: |$)/.exec(value);
-  if (restricted) return message('restricted', lang) + ' (' + restricted[1] + ')';
+  const restricted = restrictionCode(value);
+  if (restricted) return message('restricted', lang) + ' (' + restricted + ')';
   if (lang !== 'en' || typeof value !== 'string') return value;
   const found = '已找到 · ';
   if (value.startsWith(found)) return message('已找到', lang) + ' · ' + value.slice(found.length);

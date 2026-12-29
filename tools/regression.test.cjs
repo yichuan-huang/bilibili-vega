@@ -110,6 +110,7 @@ function liveSource(qn, host = 'primary') {
       qn,
       line: 1,
       lines: 2,
+      format: 'fmp4',
       accept: [10000, 250, 150].map((qn) => ({ qn, label: String(qn) })),
     },
   };
@@ -122,8 +123,8 @@ async function liveFixture(t, fetchSource, preference = 10000) {
   t.mock.method(api, 'roomOffline', async () => false);
   t.mock.method(api, 'signed', async () => ({}));
   const requests = [];
-  t.mock.method(api, 'playback', async (item, signal, q, compat, hosts = []) => {
-    requests.push({ q, hosts: [...hosts], signal });
+  t.mock.method(api, 'playback', async (item, signal, q, compat, hosts = [], format) => {
+    requests.push({ q, hosts: [...hosts], signal, format });
     return fetchSource(requests.length, signal);
   });
   const loads = [];
@@ -258,6 +259,40 @@ test('a live startup that never reaches a frame rotates within 13 seconds', asyn
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[1].hosts, ['primary.invalid']);
   assert.equal(storage.get('bilitv.quality.live'), '0');
+});
+
+test('live startup shares a 35 second limit across hosts and tries TS before giving up', async (t) => {
+  const { requests, tree } = await liveFixture(t, (n) => liveSource(10000, 'edge' + n));
+  const tick = (ms) => act(async () => t.mock.timers.tick(ms));
+  for (let i = 0; i < 70; i++) await tick(500);
+  assert.deepEqual(
+    requests.map(({ format }) => format),
+    ['fmp4', 'fmp4', 'ts'],
+  );
+  assert.equal(requests[2].q, 250);
+  assert.equal(requests[2].signal.aborted, true);
+  assert.equal(players.filter((p) => p.active).length, 0);
+  assert.match(JSON.stringify(tree.toJSON()), /播放超时/);
+  await tick(60000);
+  assert.equal(requests.length, 3);
+  const retry = tree.root
+    .findAllByType('Pressable')
+    .find((el) => el.findAllByType('Text').some((label) => label.children.includes('重试')));
+  await act(async () => retry.props.onPress());
+  assert.equal(requests.length, 4);
+  assert.equal(requests[3].format, 'fmp4');
+  assert.equal(requests[3].q, 10000);
+  await tick(2000);
+  assert.equal(players.at(-1).active, true);
+});
+test('a live service restriction stops automatic retries', async (t) => {
+  const { requests, tree } = await liveFixture(t, () => {
+    throw Error('哔哩哔哩返回 HTTP 412');
+  });
+  await act(async () => t.mock.timers.tick(13000));
+  assert.equal(requests.length, 1);
+  assert.equal(players.at(-1).active, false);
+  assert.match(JSON.stringify(tree.toJSON()), /HTTP 412/);
 });
 
 test('DLNA coalesces SetURI plus Play but immediately accepts the same URI after Stop', (t) => {
