@@ -266,6 +266,20 @@ For the order control use another fresh profile with the same timing. Play `tv.m
 
 Rapid repeated simulator screenshots can increase guest shared memory by hundreds of MiB. In that case, stop intensive captures and check the available memory and full pressure counter. A simultaneous fall in application PSS may reflect system reclamation. Repeat the comparison without the pressure spike before drawing a performance conclusion.
 
+### Repeating a live memory test
+
+For a network-independent check, use the [two live origins](#two-live-origins) with Auto, no chat and no comments. Put the six synthetic rooms on the first page in the private copy so each run starts in the same place. Generate the usual fixtures in a private temporary directory. In a separate empty folder remux the 1080p60 sample with continuous timestamps. The command needs about 1.5 GB of temporary storage.
+
+```sh
+ffmpeg -nostdin -stream_loop 40 -i "$FIXTURES/flash.mp4" -map 0:v -map 0:a -c copy \
+  -hls_time 2 -hls_playlist_type vod -hls_segment_type fmp4 \
+  -hls_segment_filename 'seg%d.m4s' base.m3u8
+```
+
+Serve only the generated init file, numbered fragments and a moving playlist on loopback. Map the two ports into the guest as above. At each open or return, reset elapsed time to zero. For either tier's `tv.m3u8`, send the version, target duration and init mapping from the base playlist. Set the media sequence to elapsed whole two-second intervals and return the eight corresponding `EXTINF` and segment pairs. Omit the VOD type and end marker. Use `Cache-Control: no-store`. Stop before reaching the end of the underlying recording.
+
+Begin sampling six seconds after readiness. Check flags once a second, memory every fifth sample and motion twice per minute. After 180 seconds press Home for 12 seconds. Check background memory at ten seconds. Launch the same app, repeat, then confirm a final return and Back. For the mixed-media test, wait for the library and run HLS, 4K MP4, HLS and 4K MP4 using the [cast schedule](#comparing-background-reclamation). Use a separate mapping for the cast server. Keep failed starts out of memory comparisons and record them separately. Repeat with an empty profile for each build.
+
 ### Audio timing control
 
 The generated `timing.mp4` keeps the 60 fps video bitstream from `flash.mp4` and adds a quiet 220 Hz tone between the two-second markers. Keep the original files for the memory comparison. To listen for continued sound after Pause, use the same test-only sender and port mapping. This shorter manual sequence uses whole seconds.

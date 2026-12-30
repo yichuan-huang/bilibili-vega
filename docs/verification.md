@@ -2042,3 +2042,22 @@ Built AArch64 diagnostic 107 from `df27724` using the same inputs and procedure 
 A warm hint can also outlive the outage. Changed the [loopback profile](simulator.md#two-live-origins) immediately before launch for these three additional visits. On 105, the two reversals of line health took 0.500 and 0.503 s. On 107 a slow secondary playlist took 7.759 s and slow secondary segments took 9.760 s. The first request reached the second line, followed eventually by the healthy first line. Restoring both tiers on return took 0.504 s on 105 and 0.508 s on 107. The latter resumed at 250. The seven-second samples do not cover the later upgrade. All ten returns on 107 showed motion and retained the same process. After return eight, the first Back assertion for focus and cleared flags at about 1.4 s failed. A separate read confirmed the first card with no flags. Continued the last two trials in that same process with bounded rechecks. No matching incident.
 
 Two focused assertions initially failed on 107. The app did not distinguish a remembered backup and the networking layer still allowed two attempts. `72c54b8` limits connection attempts during loading only for the remembered backup with an untried alternative. Includes coverage for a host promoted to primary, retries, post-load requests and the ordinary deadlines. All 13 + 97 + 26 host tests passed with strict types and formatting. Added the two reversal profiles to the simulator harness after reproducing the missing-profile error.
+
+### Where memory remains after live playback
+
+Followed the [rolling live protocol](simulator.md#repeating-a-live-memory-test) in an isolated Apple Silicon Vega 2.0.15159 guest. Diagnostic AArch64 106 was built from `c08dc16` with the same offline responses as 105. SHA-256 `42fe5abed1947f6a7a62ac1588e7756870ce74ba5504424e7006b85bfc50578d`. The private copy sampled the process's own `smaps` and [allocator counters](https://man7.org/linux/man-pages/man3/mallinfo.3.html) via a generated C++ binding. Kept only numeric totals. The probe adds work and log sampling missed some internal events. Used external process PSS for comparisons. Main swap PSS and DRM were zero. Application-wide memory on a TV remains unverified.
+
+| Build 106 interval | Playback PSS median / P95 / max (MiB) | PSS after Home (MiB) | Allocator used / free after cleanup (MiB) |
+| --- | --- | ---: | --- |
+| First 180 seconds | 158.38 / 159.54 / 159.92 | 129.20 | 25.4 / 26.9 |
+| Next 180 seconds | 159.73 / 162.90 / 162.94 | 133.64 | 25.7 / 43.0 |
+| HLS cast | 170.41 / 174.35 / 174.35 | 141.43 | 26.9 / 65.3 |
+| 4K MP4 cast | 218.09 / 229.94 / 229.94 | 144.56 | 27.8 / 89.0 |
+| HLS cast | 176.37 / 179.28 / 179.28 | 144.64 | 28.6 / 101.1 |
+| 4K MP4 cast | 218.98 / 228.25 / 228.25 | 146.93 | 29.3 / 136.7 |
+
+The room had all three flags on 360/360 reads and six changing picture pairs per interval. The same process resumed in 0.502 and 0.500 s. Back restored the card. PSS after 5.8 more seconds in the library was 154.57 MiB. All four casts reached 14–15 s and passed all 36 flag checks from 3 s. Each return had empty transport. The last readings were at ten seconds for the room and 7.8 seconds for casts. No matching incident. Playback PSS includes startup for casts.
+
+The second room exit had 161.9 MiB before release, 154.5 after native detach, 144.4 after the first [allocator trim](https://man7.org/linux/man-pages/man3/malloc_trim.3.html) and 133.6 about 1.2 seconds after the remaining cleanup. This shows a contribution from the existing C++ call. Allocator free space grew by about 110 MiB from the first return to the last. PSS grew by about 18 MiB. Free space includes pages already returned to the operating system. It cannot be added to PSS or treated as potential savings. Neither the loaded Hermes library size nor a group of anonymous mappings measures the JS heap.
+
+All diagnostic packages in this section used the [same build command](#how-a-warm-return-repeated-a-live-outage), strict application checks, ABI, VPT, 14 package entries and verified SHA-256 sidecars. The Vega scanner flagged missing compatibility entries for the pinned Async Storage and W3C Media versions in these builds. This pre-existing SDK diagnostic did not prevent module registration, package validation or playback. Kept the vendor files unchanged.
