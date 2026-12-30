@@ -64,6 +64,42 @@ Set the revision to the package source if it differs from HEAD. The sampler take
 3. If a room ends, verify the offline label, zero flags and no automatic reopen. A user Retry should recheck availability. If playback fails with error 3, compare a known local clip in the same guest with a video-only copy. For a generated MP4, use `ffmpeg -i input.mp4 -map 0:v:0 -c copy silent.mp4` in a private directory and compare packet hashes with `ffmpeg -i input.mp4 -map 0:v:0 -c copy -f hash -` on both files. Use the same sender and path for both runs. Keep any system audio measurements local and retain only aggregate counts.
 4. Run `npm run test:client` for deterministic recovery cases. The fixtures drive native error callbacks, an unavailable higher tier, a confirmed upgrade and a second failure. Check that a late event from the retired player cannot trigger an extra retry.
 
+### Two live origins
+
+Use this optional experiment for a controlled outage. It requires a private AArch64 diagnostic package. Keep the release checkout and both distribution packages unchanged. The fixture uses the same 56-second H.264/AAC HLS recording for both tiers. It exercises real HTTP, startup, the decoder, line selection and the quality menu. It cannot measure a bitrate change or how far playback is behind a live event.
+
+1. Extract the chosen revision with `git archive` into an empty directory. In that copy return six synthetic rooms from the `live` branch of `listVideos` with numeric IDs 1–6 and short titles. Have `roomOffline` return false. Leave chat off. In `playback` replace only the `getRoomPlayInfo` request and its assignment with the following response. Keep `selectLivePlayback` and the production player intact.
+
+   ```ts
+   const tier = qn && qn < 10000 ? 250 : 10000;
+   const codec = {
+     codec_name: 'avc', current_qn: tier, accept_qn: [10000, 250],
+     base_url: '/tier' + tier + '/tv.m3u8',
+     url_info: [43879, 43880].map(port => ({host: 'http://127.0.0.1:' + port, extra: ''})),
+   };
+   const res: Fields = {
+     live_status: 1,
+     playurl_info: {playurl: {
+       stream: [{format: [{format_name: 'fmp4', codec: [codec]}]}],
+       g_qn_desc: [{qn: 10000, desc: 'Original'}, {qn: 250, desc: '250'}],
+     }},
+   };
+   ```
+
+2. Build in that directory with `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Record the source, local changes and diagnostic digest. Use a new empty guest. Return to the original checkout and run `node tools/simulator-media.cjs --rooms` in an interactive terminal. It prints two loopback ports. Follow the emulator and port checks below, mapping guest 43879 to line 1 and 43880 to line 2 with separate `reverse --no-rebind` calls. Remove only successful mappings at the end. Stop the server with Ctrl+C.
+3. Enter one profile name in the server terminal before pressing OK on the first room. Each selection resets the first failure. Start timing at the OK command. Poll every 250 ms until two successive three-flag observations, a terminal prompt or 42 seconds. Check picture changes 1.55 seconds apart and inspect quality and line. Press Back and verify the original card and zero flags after two seconds. Repeat the same order on both packages.
+
+| Profile | Playlist response unless otherwise noted |
+| --- | --- |
+| `normal`, `wait` | Immediate on both origins, or two seconds on the primary |
+| `once`, `down` | HTTP 503 on the primary for one request or every request |
+| `unsuitable`, `jitter` | One primary 503 or 17-second delay, then success. Secondary delayed by 17 seconds |
+| `slow`, `chunks` | Primary delayed by 17 seconds for playlists or for media segments only |
+| `onlylow`, `tier` | Both high-tier origins return 503 or take 17 seconds. The low tier works |
+| `offline`, `allslow` | All playlists return 503 or take 17 seconds. Select `normal` before manual Retry |
+
+Also use `allslow` and press Back at two seconds. Check again after the late reply. Repeat with immediate replay on `normal`. Record any cleanup timeouts separately from the final media flags. Discard the instrumented copy and test only unmodified releases against public rooms.
+
 ## Reproduce the cast checks
 
 The following optional host tools use Node, FFmpeg with libx264 and drawtext, and the SDK's VDA. Start with a dedicated guest, the app visible and the receiver enabled. Use a private network. The host serves generated media only on loopback. Leave the first command running in a separate terminal until testing ends.

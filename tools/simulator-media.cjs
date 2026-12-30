@@ -45,6 +45,55 @@ function createPlan() {
   };
 }
 
+const profiles = [
+  'normal',
+  'wait',
+  'once',
+  'down',
+  'unsuitable',
+  'jitter',
+  'slow',
+  'onlylow',
+  'tier',
+  'chunks',
+  'allslow',
+  'offline',
+];
+
+// Only the private two-origin fixture uses these paths. Each selection
+// resets the first failure so a new attempt does not inherit prior traffic.
+function roomPlan(profile) {
+  if (!profiles.includes(profile)) throw Error('Unknown live profile');
+  let failed = false;
+  return (line, url, method) => {
+    if (method !== 'GET' && method !== 'HEAD') return { status: 405 };
+    const match = /^\/tier(10000|250)\/(init\.mp4|chunk(?:\d|1\d|2[0-7])\.m4s|tv\.m3u8)$/.exec(url);
+    if (!match) return { status: 404 };
+    const [, quality, file] = match;
+    const ok = { file, delay: 0 };
+    if (method === 'HEAD') return ok;
+    const primary = line === 1;
+    const high = quality === '10000';
+    const slow = { file, delay: 17000 };
+    if (file !== 'tv.m3u8')
+      return primary && profile === 'chunks' && file.endsWith('.m4s') ? slow : ok;
+    const down = { status: 503 };
+    if (profile === 'offline' || (profile === 'onlylow' && high) || (profile === 'down' && primary))
+      return down;
+    if (profile === 'allslow' || (profile === 'tier' && high) || (profile === 'slow' && primary))
+      return slow;
+    if (profile === 'wait' && primary) return { file, delay: 2000 };
+    if (profile === 'once' || profile === 'unsuitable' || profile === 'jitter') {
+      if (!primary) return profile === 'once' ? ok : slow;
+      if (!failed) {
+        failed = true;
+        return profile === 'jitter' ? slow : down;
+      }
+    }
+    return ok;
+  };
+}
+
 function byteRange(header, size) {
   if (header === undefined) return { status: 200, start: 0, end: size - 1 };
   const m = /^bytes=(\d+)-(\d*)$/.exec(header);
@@ -55,8 +104,7 @@ function byteRange(header, size) {
   return { status: 206, start, end };
 }
 
-function serve(directory) {
-  const plan = createPlan();
+function serve(directory, plan = createPlan()) {
   return http.createServer((req, res) => {
     const step = plan(req.url, req.method, performance.now());
     res.setHeader('Cache-Control', 'no-store');
@@ -190,15 +238,38 @@ function generate(directory) {
   );
 }
 
+function serveRooms(directory) {
+  let plan = roomPlan('normal');
+  for (const line of [1, 2]) {
+    const server = serve(directory, (url, method) => plan(line, url, method));
+    server.listen(0, '127.0.0.1', () => {
+      console.log('Live line ' + line + ' on loopback port ' + server.address().port);
+    });
+  }
+  const input = require('node:readline').createInterface({ input: process.stdin });
+  console.log('Select a profile before pressing OK. Options include ' + profiles.join(', '));
+  input.on('line', (name) => {
+    if (!profiles.includes(name)) return console.error('Unknown live profile');
+    plan = roomPlan(name);
+    console.log('Live profile ' + name);
+  });
+  input.on('close', () => process.exit(0));
+}
+
 if (require.main === module) {
+  if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--rooms'))
+    throw Error('Usage: node tools/simulator-media.cjs [--rooms]');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bili-simulator-'));
   process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit(0));
   generate(directory);
-  const server = serve(directory);
-  server.listen(0, '127.0.0.1', () => {
-    console.log('Synthetic media ready on loopback port ' + server.address().port);
-  });
+  if (process.argv[2] === '--rooms') serveRooms(directory);
+  else {
+    const server = serve(directory);
+    server.listen(0, '127.0.0.1', () => {
+      console.log('Synthetic media ready on loopback port ' + server.address().port);
+    });
+  }
 }
 
-module.exports = { byteRange, createPlan, generate };
+module.exports = { byteRange, createPlan, generate, roomPlan };

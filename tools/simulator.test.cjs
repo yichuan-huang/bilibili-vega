@@ -5,6 +5,46 @@ const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { roomPlan } = require('./simulator-media.cjs');
+
+test('loopback live faults target only the selected route, tier and request', () => {
+  const top = '/tier10000/tv.m3u8';
+  const low = '/tier250/tv.m3u8';
+  const segment = '/tier10000/chunk4.m4s';
+  const delays = (name) => {
+    const plan = roomPlan(name);
+    return [
+      plan(1, top, 'GET'),
+      plan(1, top, 'GET'),
+      plan(2, top, 'GET'),
+      plan(1, low, 'GET'),
+      plan(2, low, 'GET'),
+      plan(1, segment, 'GET'),
+      plan(2, segment, 'GET'),
+    ].map((result) => result.status ?? result.delay);
+  };
+  assert.deepEqual(delays('normal'), [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(delays('wait'), [2000, 2000, 0, 2000, 0, 0, 0]);
+  assert.deepEqual(delays('once'), [503, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(delays('down'), [503, 503, 0, 503, 0, 0, 0]);
+  assert.deepEqual(delays('unsuitable'), [503, 0, 17000, 0, 17000, 0, 0]);
+  assert.deepEqual(delays('jitter'), [17000, 0, 17000, 0, 17000, 0, 0]);
+  assert.deepEqual(delays('slow'), [17000, 17000, 0, 17000, 0, 0, 0]);
+  assert.deepEqual(delays('onlylow'), [503, 503, 503, 0, 0, 0, 0]);
+  assert.deepEqual(delays('tier'), [17000, 17000, 17000, 0, 0, 0, 0]);
+  assert.deepEqual(delays('chunks'), [0, 0, 0, 0, 0, 17000, 0]);
+  assert.deepEqual(delays('allslow'), [17000, 17000, 17000, 17000, 17000, 0, 0]);
+  assert.deepEqual(delays('offline'), [503, 503, 503, 503, 503, 0, 0]);
+  assert.throws(() => roomPlan('unknown'));
+  const once = roomPlan('once');
+  assert.equal(once(1, top, 'POST').status, 405);
+  for (const invalid of ['/tv.m3u8', top + '?query', '/tier250/../tv.m3u8', '/tier250/chunk28.m4s'])
+    assert.equal(once(1, invalid, 'GET').status, 404);
+  assert.equal(once(1, top, 'HEAD').file, 'tv.m3u8');
+  assert.equal(once(1, '/tier250/init.mp4', 'GET').file, 'init.mp4');
+  assert.equal(once(1, top, 'GET').status, 503);
+  assert.equal(once(1, top, 'GET').delay, 0);
+});
 
 test('both installation guides use the default release package names', () => {
   const read = (name) => fs.readFileSync(join(__dirname, '..', name), 'utf8');
