@@ -46,13 +46,16 @@ export function selectLivePlayback(
             infos.find((item) => !avoidedHosts.includes(item.host)) ||
             avoidedHosts.map((host) => infos.find((item) => item.host === host)).find(Boolean) ||
             infos[0];
-          const info = candidate?.info;
-          if (!info) continue;
+          if (!candidate) continue;
+          const { info } = candidate;
           return {
             url: str(info.host) + str(codec.base_url) + str(info.extra),
             format,
-            line: infos.indexOf(candidate!) + 1,
+            line: infos.indexOf(candidate) + 1,
             lines: infos.length,
+            hasUntriedLine: infos.some(
+              ({ host }) => host !== candidate.host && !avoidedHosts.includes(host),
+            ),
             qn: num(codec.current_qn),
             accept: (Array.isArray(codec.accept_qn) ? codec.accept_qn.map(num) : [])
               .sort((a, b) => b - a)

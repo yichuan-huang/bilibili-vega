@@ -4,7 +4,7 @@ import { mediaHeaders } from '../../api';
 
 import { variantChoices, pixels } from './quality';
 import { loadEngine } from './engine';
-import type { Engine, Release, Variants } from './engine';
+import type { Engine, NetworkRetry, Release, Variants } from './engine';
 import type { VideoPlayer } from '@amazon-devices/react-native-w3cmedia';
 import type { Track, Dash, Source } from '../types';
 declare global {
@@ -145,7 +145,9 @@ export async function attachAdaptive(
     },
   });
   let loaded = false;
-  player.getNetworkingEngine().registerRequestFilter((type, req) => {
+  const network = player.getNetworkingEngine();
+  let shortenRetry: (() => void) | undefined;
+  network.registerRequestFilter((type, req) => {
     const deadline = source.live?.startupDeadline;
     if (
       !loaded &&
@@ -162,6 +164,17 @@ export async function attachAdaptive(
       retry.timeout = Math.min(retry.timeout, limit);
       retry.connectionTimeout = Math.min(retry.connectionTimeout, retry.timeout);
       retry.stallTimeout = Math.min(retry.stallTimeout, retry.timeout);
+      if (
+        source.live?.hasUntriedLine &&
+        retry.maxAttempts > 1 &&
+        req.uris.includes(source.live.url)
+      ) {
+        // Shaka reuses this request on retry. Give the primary one more
+        // connection after a timeout before moving to a fresh signed line.
+        shortenRetry = () => {
+          retry.connectionTimeout = Math.min(1500, retry.connectionTimeout);
+        };
+      }
     }
     if (
       [
@@ -195,7 +208,25 @@ export async function attachAdaptive(
     type = 'application/dash+xml';
   }
   if (!uri) throw Error('Missing stream');
-  await player.load(uri, start || null, type);
+  const onRetry = ({ error }: NetworkRetry) => {
+    // TIMEOUT carries the failed URI and request type. Leave HTTP errors,
+    // child playlists and media segments on their original retry policy.
+    if (
+      !disposal &&
+      error?.code === 1003 &&
+      error.data?.[0] === uri &&
+      error.data?.[1] === api.net.NetworkingEngine.RequestType.MANIFEST
+    )
+      shortenRetry?.();
+  };
+  const alternate = source.live?.hasUntriedLine;
+  if (alternate) network.addEventListener('retry', onRetry);
+  try {
+    await player.load(uri, start || null, type);
+  } finally {
+    if (alternate) network.removeEventListener('retry', onRetry);
+    shortenRetry = undefined;
+  }
   if (disposal) throw Error('Playback canceled');
   loaded = true;
   const selectedTrack = () => player.getVariantTracks().find((track) => track.active);

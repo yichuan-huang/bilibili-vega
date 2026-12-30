@@ -340,9 +340,20 @@ test('live source keeps signatures paired and rejects unsupported codecs', () =>
       },
     },
   };
+  assert.equal(selectLivePlayback({ data }).hasUntriedLine, true);
   const choice = selectLivePlayback({ data }, 'fmp4', ['a.invalid']);
   assert.equal(choice.url, 'https://b.invalid/v?b');
   assert.equal(choice.line, 2);
+  assert.equal(choice.hasUntriedLine, false);
+  const [first, second] = codec.url_info;
+  codec.url_info = [first, { ...first, extra: '?different' }, { ...second, host: 'invalid' }];
+  assert.equal(selectLivePlayback({ data }).hasUntriedLine, false);
+  codec.url_info.push(second);
+  assert.equal(selectLivePlayback({ data }).hasUntriedLine, true);
+  assert.equal(
+    selectLivePlayback({ data }, 'fmp4', ['b.invalid', 'a.invalid']).hasUntriedLine,
+    false,
+  );
   assert.deepEqual(
     choice.accept.map((x) => x.qn),
     [80, 64],

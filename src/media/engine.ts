@@ -7,9 +7,11 @@ type Retry = {
   timeout: number;
 };
 type Request = {
+  uris: string[];
   headers: Record<string, string>;
   retryParameters: Retry & { baseDelay: number; fuzzFactor: number };
 };
+export type NetworkRetry = { error?: { code?: number; data?: unknown[] } };
 export interface Engine {
   Player: new () => {
     attach(media: VideoPlayer): Promise<void>;
@@ -36,6 +38,8 @@ export interface Engine {
     }): void;
     getNetworkingEngine(): {
       registerRequestFilter(cb: (type: number, req: Request) => void): void;
+      addEventListener(name: 'retry', cb: (event: NetworkRetry) => void): void;
+      removeEventListener(name: 'retry', cb: (event: NetworkRetry) => void): void;
     };
     addEventListener(type: string, fn: (event: { detail?: { code?: number } }) => void): void;
     load(uri: string, start: number | null, type: string): Promise<void>;

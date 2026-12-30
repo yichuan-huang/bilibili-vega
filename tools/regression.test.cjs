@@ -858,6 +858,8 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   const configs = [];
   const filters = [];
   const startupRequests = [];
+  const listeners = new Set();
+  let duringLoad;
   const retryConfig = () => ({
     headers: {},
     retryParameters: {
@@ -880,17 +882,28 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
       configs.push(c);
     }
     getNetworkingEngine() {
-      return { registerRequestFilter: (filter) => filters.push(filter) };
+      return {
+        registerRequestFilter: (filter) => filters.push(filter),
+        addEventListener: (name, fn) => {
+          assert.equal(name, 'retry');
+          listeners.add(fn);
+        },
+        removeEventListener: (name, fn) => {
+          assert.equal(name, 'retry');
+          assert.ok(listeners.delete(fn));
+        },
+      };
     }
     addEventListener() {}
     getVariantTracks() {
       return [];
     }
-    async load() {
+    async load(url) {
       loads++;
-      const requests = [retryConfig(), retryConfig()];
+      const requests = [{ ...retryConfig(), uris: [url] }, retryConfig()];
       requests.forEach((req, type) => filters.at(-1)(type, req));
       startupRequests.push(requests);
+      await duringLoad?.(requests, url);
     }
     async destroy() {
       disposals++;
@@ -954,6 +967,43 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   t.mock.timers.enable({ apis: ['Date'], now: 200000 });
   const prior = retryConfig().retryParameters;
   assert.ok(startupRequests.flat().every((request) => request.retryParameters.timeout === 5000));
+  for (const hasUntriedLine of [true, false]) {
+    const source = liveSource(10000);
+    source.live.startupDeadline = Date.now() + 12000;
+    source.live.hasUntriedLine = hasUntriedLine;
+    duringLoad = ([manifest, segment], url) => {
+      const emit = (code, ...data) => {
+        for (const listener of listeners) listener({ error: { code, data } });
+      };
+      const other = { ...retryConfig(), uris: [url + '?variant'] };
+      filters.at(-1)(0, other);
+      emit(1001, url, 503);
+      emit(1003, url, 1);
+      emit(1003, other.uris[0], 0);
+      emit(1003);
+      assert.deepEqual(manifest.retryParameters, prior);
+      emit(1003, url, 0);
+      assert.deepEqual(manifest.retryParameters, {
+        ...prior,
+        connectionTimeout: hasUntriedLine ? 1500 : prior.connectionTimeout,
+      });
+      assert.deepEqual(other.retryParameters, prior);
+      assert.deepEqual(segment.retryParameters, prior);
+    };
+    await start({}, source);
+    assert.equal(listeners.size, 0);
+    const refresh = retryConfig();
+    filters.at(-1)(0, refresh);
+    assert.deepEqual(refresh.retryParameters, prior);
+    await resource.destroy();
+    duringLoad = () => {
+      throw Error('Failed to load');
+    };
+    await assert.rejects(start({}, source), /Failed to load/);
+    assert.equal(listeners.size, 0);
+    await resource.destroy();
+  }
+  duringLoad = undefined;
   for (const [ms, attempts] of [
     [12000, 2],
     [10400, 2],

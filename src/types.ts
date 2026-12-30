@@ -99,6 +99,7 @@ export type Dash = {
 export type Live = {
   recovering?: boolean;
   startupDeadline?: number;
+  hasUntriedLine?: boolean;
   line: number;
   lines: number;
   url: string;
