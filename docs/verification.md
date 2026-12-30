@@ -1762,3 +1762,19 @@ Verified the [historical JavaScript build 5](#historical-aarch64-migration-contr
 The original release input reported two media flags at 0.40–0.41 s in the background. The main container was absent at 0.85–0.86 s each time. All three matching incidents were `ReclaimMediaResource` with `onBackground:media-playback`. The initial readings exceeded the [background budget](https://developer.amazon.com/docs/vega/2.0/faq). There is no stable post-release PSS comparison against the original. A new process starts cold. The reports identify media ownership as the reason for termination.
 
 Build 90 first reported background state with zero media flags at 0.405, 1.900 and 0.405 s. It retained its original process with zero media flags at each last observation, an empty transport on every return and no matching ACR record. All six casts had a running clock at the last check. The short synthetic cast does not reproduce a half-hour live session. Next measure the cost of native release and the existing allocator hint.
+
+### Locating retained memory after Home
+
+From separate archives of `4ffa2de`, built three private AArch64 packages with `docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.sh`. The only changes were the local build number, the same diagnostic hooks and the interventions below. All passed strict types, VPT, ABI and package verification. A temporary binding read only aggregate counts from the app's own `/proc/self/smaps` and `mallinfo2`. It sampled around native release, allocator trim and React unmount. Each scan adds work. Hermes supported `globalThis.gc` on this image. Heap counters were unavailable. The diagnostic changes stay outside the repository and release packages.
+
+Reused the cast protocol above with three consecutive 1080p60 HLS inputs followed by one 4K30 MP4 (`/large.mp4`). All four successful plays per profile reached 14–15 s at the last position check. All 108 checks from 3 s onward had three media flags. All 12 returns retained the process, cleared transport and media flags and had no matching ACR incident. The table uses external main-process PSS in MiB at about 7.8 s after Home.
+
+| Private build and SHA-256 | HLS in order | 4K |
+| --- | --- | --- |
+| 96, published policy · `becbe5d4455c2d94f1c91043c2a6dd1be2c1724feab6194c2efbd919e351ccf9` | 145.75, 151.39, 152.67 | 172.60 |
+| 97, collect before the existing trim · `00e0784ef4bd829a1fd36e80bb62b1e94a393fcc1b044f7150ac3b0c98b1c9eb` | 142.08, 152.21, 153.89 | 157.05 |
+| 98, collect and trim again after React unmount · `1f0e74feaa40c5303d1e06cb87fb9e35e61970d72d406171c4f8c462ffd3d8d8` | 139.82, 143.57, 149.11 | 149.23 |
+
+On 96, the existing trim released about 13–14 MiB after native HLS teardown. On 97, early collection took 1.97–3.21 ms but the second and third HLS outcomes were no better. On 98, the two complete post-unmount samples dropped from 146.5 to 140.2 and 147.4 to 143.7 MiB in 2.42 and 2.50 ms. The second trim released about 0.4 and 0.1 MiB. The other two transitions lack intermediate readings. External sampling continued.
+
+The first 98 profile had 24 audio sink error callbacks, two media errors and final positions of 0, 5, 5 and 8 s. The first failure preceded Home and any collection. Excluded this whole profile and reran the identical package on a new simulator, shown above. The cause is unresolved. Next compare the post-unmount policy against the shipped binary in both orders without the diagnostic hooks. Keep synchronous native teardown and the initial trim even if React never gets another turn.
