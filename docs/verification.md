@@ -1739,3 +1739,26 @@ On 2026-12-30, used the same AArch64 guest after the targeted trial. Searched fo
 - Back returned to the original card and cleared the flags. The process stayed the same. Main PSS was 163.9 MiB before the episode, 164.8 / 169.9 / 171.8 MiB at the three picture checks and 172.2 MiB after resume. The first read after Back was 172.6 MiB and the next six seconds later was 163.3 MiB, 0.6 MiB below the starting point. These are short spot checks, not a long-run memory bound.
 - No physical installation, real account or social write. Keep TypeScript and C++. Device evaluation remains pending. The next cycle should prioritize background memory, 120 fps playback, TS source availability and the isolated replay miss. Defer fresh repetitions of the extended seek, rapid switching, browsing, migration and suspension comparisons. Their historical results apply to the builds named in each section.
 - For release, run `sh docker/check.sh`, check both sidecar hashes, inspect the outgoing history, push only the reviewed main commit and verify its Checks run. Publish the two build 90 packages and their checksums on [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.1). Verify the public tag and downloads against the local files. SDKs, test builds and raw measurements stay out of the repository.
+
+## Background memory follow-up · 2026-12-30
+
+Starting point `4ffa2de` on `perf/background-memory`, the published 1.0.1 build 90. The release used `c157714` with identical runtime code. Fetched the user and upstream branches independently. User main matched the release, and upstream main was still `425a121`. Work in local checkpoints, using only disposable AArch64 Vega simulators on Apple Silicon with SDK 2.0.15159. Keep physical installation and the Rust decision deferred.
+
+1. Measure Home on the original JavaScript release input and build 90 with the same HLS media. Check that each process survives before comparing memory at later times.
+2. Locate the largest remaining cost during playback and after suspension. Test one change at a time in private packages. Compare matched workloads and reverse order when evaluating the candidate.
+3. Retain a change only with a repeatable improvement, stable media release, advancing playback and working navigation on return. Repeat real live playback separately, check VOD and run the project checks. Track the earlier high frame rate, playlist reachability and rare cast timeout cases separately.
+
+### Home during the same 1080p60 cast
+
+Verified the [historical JavaScript build 5](#historical-aarch64-migration-controls) and [build 90](#delivery-verification--101-build-90) against their recorded AArch64 digests before installing each on its own empty profile. Started `node tools/simulator-media.cjs` once. Used the [same loopback mapping and sender](simulator.md#reproduce-the-cast-checks), changing only the foreground app check and observation filter to `com.iori.bilibilitv.main` for the JavaScript control. Sent `play /tv.m3u8`, checked transport near 3 and 15.25 s and dispatched `inputd-cli button_press KEY_HOMEPAGE` at 16 s. Checked the main container in `vlcm dump-state rm` at 0.4, 0.85, 1.3, 1.9, 2.55, 3.8, 5.9 and 7.8 s until absent. Relaunched with `vlcm launch-app` after nine seconds. Repeated three times per profile. Measured visibility and compared process identity locally. Inspected the SDK ACR export for the matching app only.
+
+| Main PSS in MiB, chronological | JavaScript 0.8.7 build 5 | 1.0.1 build 90 |
+| --- | --- | --- |
+| Immediately before Home | 168.52, 158.58, 157.59 | 166.56, 172.99, 187.75 |
+| First background sample | 169.75, 160.03, 158.92 | 145.26, 151.69, 158.47 |
+| Last sample near 7.8 s | No process on any attempt | 145.14, 151.69, 158.36 |
+| Same process on return | 0/3 | 3/3 |
+
+The original release input reported two media flags at 0.40–0.41 s in the background. The main container was absent at 0.85–0.86 s each time. All three matching incidents were `ReclaimMediaResource` with `onBackground:media-playback`. The initial readings exceeded the [background budget](https://developer.amazon.com/docs/vega/2.0/faq). There is no stable post-release PSS comparison against the original. A new process starts cold. The reports identify media ownership as the reason for termination.
+
+Build 90 first reported background state with zero media flags at 0.405, 1.900 and 0.405 s. It retained its original process with zero media flags at each last observation, an empty transport on every return and no matching ACR record. All six casts had a running clock at the last check. The short synthetic cast does not reproduce a half-hour live session. Next measure the cost of native release and the existing allocator hint.
