@@ -2560,3 +2560,13 @@ Repeated the 132 schedule using only React Native Image on the `ebe88fc` grid. B
 | No clear | No call | 10.49 / 10.84 | 74.30 | 146.44 / 121.39 |
 
 The UI task ran both times. Neither call changed the directly mapped byte count or reduced private dirty memory below 74 MiB. The no-clear control had fewer file pages. It had two failed cover callbacks through Back and a third when switching lists. All three runs selected fMP4 tier 10000 with overlays off, passed 24/24 full polls and three motion checks each, cleared the flags within 1.91 s and returned automatically within 2.51 s. The first timed focus reads after Back were empty. In each case a repeat without input found the first search card. On the control the next six vertical moves visited all four rows in order and retraced them. Three more covers loaded on each of the first two downward moves, with no reloads on the way up. No filtered player warnings or incident files. Keep the native calls out of the application.
+
+### Releasing decoded covers in the app
+
+Committed the cover path as `d36551e`. Use the web cache policy and preserve the original image size. [Clearing the cache with the matching view](#which-cover-cache-was-released) recovered a measurable part of the anonymous footprint. [Delayed UI toolkit calls alone](#does-a-later-native-image-purge-work-by-itself) did not. The player effect cancels on quick Back. Handle memory warnings and the hidden tree too. Catch both a missing native call and a rejected promise. No new disk cache management. The diagnostic selector and native probes are absent.
+
+Pinned the working package. Its transitive `react-native-tscodegen-types` 0.66.0 package is deprecated and declares React Native 0.60. A trial lock added 520 package entries. Scoped the override to that type package so it resolves to the existing 0.83.0. The resulting lock adds two entries and changes no existing package versions. The production view requires the existing React Native module. Recheck on an image package upgrade.
+
+On macOS with Node 24.24.0 and npm 11.21.3, the four focused tests failed before implementation and passed afterward. Ran `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak`. All 151 tests passed (13 + 105 + 33), none skipped. The application type check passed with the 44 known vendor diagnostics.
+
+Validated an unpacked 132 against the new native library checks using a private copy of its notices. Separate negative controls rejected a wrong view alias, missing view, missing cache module, missing BiliMemory and wrong image library ELF class. Still require both clean target builds and playback on the uninstrumented AArch64 package.
