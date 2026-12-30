@@ -39,12 +39,12 @@ Install and activate the host Vega SDK. Pair an authorized device in developer m
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.1-64-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.1-64-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.1-72-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.1-72-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.1-64-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
+For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.1-72-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
 
 If several otherwise playable clips lose sound and show error 3 on one simulator, try another clip, then restart the virtual device. Keep the existing profile intact. In [one simulator trial](docs/verification.md#interrupted-order-control-and-audio-isolation) the audio output failed across two app versions. The error code alone cannot identify the cause.
 
