@@ -24,7 +24,7 @@ import Settings from './Settings';
 import useReceiver from './cast/useReceiver';
 import { readSetting, saveSetting } from './preferences';
 import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume';
-import { releaseForBackground } from './src/media/lifetime';
+import { pendingMediaRelease, releaseForBackground } from './src/media/lifetime';
 import type { ResumePoint } from './src/media/resume';
 import BiliMemory from './src/NativeBiliMemory';
 
@@ -108,7 +108,14 @@ function App() {
       // The player has unmounted. Skip collection if Vega already brought the app back.
       if (hidden.current && mediaCleanup.current !== 'idle') {
         mediaCleanup.current = 'idle';
-        collectReleasedMedia();
+        // Adapter cleanup can retain the last segment after the surface is gone.
+        let canceled = false;
+        void pendingMediaRelease().then(() => {
+          if (!canceled && hidden.current) collectReleasedMedia();
+        });
+        return () => {
+          canceled = true;
+        };
       }
       return;
     }

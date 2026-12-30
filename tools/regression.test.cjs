@@ -1872,6 +1872,33 @@ test('an idle trim after Back leaves collection pending until the next Home', as
   assert.equal(collect.mock.callCount(), 1);
 });
 
+test('a late adapter can only trigger collection during its own background visit', async (t) => {
+  const collect = t.mock.fn();
+  appFixture(t, collect);
+  const visits = [];
+  t.mock.method(
+    require('../src/media/lifetime'),
+    'pendingMediaRelease',
+    () => new Promise((resolve) => visits.push(resolve)),
+  );
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  const play = () => act(async () => events.emit('url', { url: link }));
+  const change = (state) => act(async () => events.emit('change', state));
+  await play();
+  await change('background');
+  assert.equal(collect.mock.callCount(), 0);
+  await change('active');
+  await act(async () => events.emit('hardwareBackPress'));
+  await play();
+  await change('background');
+  assert.equal(visits.length, 2);
+  await act(async () => visits[0]());
+  assert.equal(collect.mock.callCount(), 0);
+  await act(async () => visits[1]());
+  assert.equal(collect.mock.callCount(), 1);
+});
+
 test('a quick return skips collection while the app is visible', async (t) => {
   const collect = t.mock.fn();
   appFixture(t, collect);

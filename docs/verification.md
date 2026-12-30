@@ -1873,3 +1873,29 @@ Opened the same public first episode via Search. During 45 s of DASH playback wi
 Moved to Live, searched for CS2 and opened the first result. The driver initially misread the full-screen quality label as an open panel and sent an extra Back. Updated the private driver to check focus bounds. Reopened the same card. Automatic quality delivered 250 on HLS line 1 of 2 at both checks. Ran 45 s each with overlays off, danmaku on, then chat only. All 135 one-second samples showed three flags and the three picture pairs changed. The clock advanced 46 → 210 s including menu interaction. Observed drops stayed at zero. One chat check indicated a connection and visible messages. No message content was retained.
 
 PSS medians from nine five-second samples per phase were 187.25, 187.10 and 189.37 MiB. Across 27 samples PSS was 187.49 / 189.91 / 190.23 MiB and USS 163.11 / 165.54 / 165.85 MiB. Sent Home for one minute. Flags cleared by 0.41 s. PSS was 174.98 MiB at 58 s. The same process automatically resumed with three flags at 3.14 s, motion and a running clock. Back restored the search result. No matching incident. Closed the automation session and the isolated simulator. No audio capture or device test in this comparison.
+
+### Guest playlist availability
+
+On the same host, loaded the project modules with `tools/register.cjs` and synthetic storage. Used guest GETs only with the app's normal headers, no credentials. Queried `listVideos` for the first six CS2 live search results and `playback` for each. For the returned HLS manifests, read only the playlist text with a 20 s deadline and checked the HLS header and segment count. Discarded the contents and addresses. These host checks did not request media fragments.
+
+All six selected fMP4 at tier 250 with two lines. All six first-line playlists arrived in 323–673 ms with 6–10 segments. For the first result a TS fallback failed to return its playlist within 20 s. Repeating the first-result comparison gave a valid fMP4 playlist in 417 ms and timeouts at 20 s on two distinct TS hosts. Both requests used the selection logic in `upstream/liveStream.ts`. The present first page had no TS-only room. It cannot establish availability for the earlier room or another network. Keep fMP4 first and retain the existing timeout and failover policy. The [single-tier 120 fps limitation](#high-frame-rate-case-and-a-ts-only-room) remains open. No new 120 fps claim follows from these playlist checks.
+
+### One collection after adapter release
+
+Private build 102 used the build 100 source with the pending changes to `Root.tsx` and `src/media/lifetime.ts`. Verified both files and `liveChat.ts` byte for byte against the working tree. Same SDK and [cast procedure](simulator.md#comparing-background-reclamation), no probe. Strict type, ABI, VPT, 14 package checks and SHA-256 passed. AArch64 digest `c315d017042662295449ec950fe0ede03e156401f07b3e84f06fe0ea99c86c63`.
+
+Ran three fresh profiles. The first and third completed the entire sequence. Direct Home results below use those two profiles with median / P95 / sampled maximum in MiB. Compare [build 100](#combined-cast-results-on-build-100) and [the release](#reversed-cast-comparison-and-build-100). This is a sequential comparison on one host. No random allocation of builds to trials.
+
+| Build 102 | HLS | 4K MP4 |
+| --- | --- | --- |
+| Playback PSS, 96 or 48 reads | 174.38 / 191.93 / 193.67 | 226.82 / 240.88 / 245.49 |
+| Direct Home PSS, 8 or 4 reads | 144.86 / 153.79 / 153.79 | 156.90 / 161.69 / 161.69 |
+| Direct Home USS | 117.51 / 125.21 / 125.21 | 128.91 / 135.49 / 135.49 |
+
+Compared by visit position in chronological profile order, all 12 final PSS readings were lower than 100 and 90. The 4K reductions against 100 were 6.48–13.48 MiB. First HLS Home gave 137.84 and 140.03 MiB. After 4K the next HLS exits gave 150.43 and 153.79 MiB. Sixth exits were 63.06 and 58.64 MiB over the initial library. All 108 scheduled samples from 3 s on had three flags. The app cleared media by 1.91 s and was visible again by 0.14 s. In the two delayed-Home pairs, 4K went from 188.60 to 179.80 and 181.44 to 164.31 MiB. HLS went from 195.04 to 185.89 and 176.69 to 165.00 MiB. Delayed exit remains variable and above budget.
+
+**Startup miss.** In the second profile the third HLS trial reported PLAYING with zero position and duration at 3 and 15.25 s. All 12 flag samples showed one flag. Home at 16 s ended the observation before the 35 s startup deadline. Count this as a failed start. The following 4K, HLS and 4K all passed. A six-play repeat in the same process and the third fresh profile both passed without needing the added 40 s observation window. No matching incident, media error marker or failed cleanup in these profiles. Cause unresolved. The evidence cannot rule out a regression. Recheck HLS starts after Home on the final package.
+
+Across all three fresh profiles, 17/18 direct starts passed. Excluding only the failed start gives background PSS medians of 144.92 MiB for 11 HLS and 154.51 for six MP4 plays. The six extra same-process trials and four delayed exits also passed. The decision is to keep one optional collection after the existing cleanup promise. Synchronous media teardown and the immediate allocator hint still run first. A late completion must belong to the current hidden visit. The new assertion failed on the earlier policy and the 14 focused tests passed after the change.
+
+Host `npm test`, `npm run test:client`, `npm run test:soak`, strict types and Prettier passed. `sh docker/check.sh` also passed 13 + 86 + 26 tests with no skips and the same 44 vendor diagnostics. Next build both targets from the committed snapshot and repeat the guest controls.

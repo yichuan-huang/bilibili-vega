@@ -52,7 +52,9 @@ The entry `index.js` imports `Root.tsx`. The registered interactive component is
 
 Entering a player marks cleanup pending. After a foreground exit the library waits five seconds before asking the allocator to trim. Entering a player, closing the app or going Home cancels that timer. The idle trim leaves the session eligible for collection on the next Home.
 
-Once React has unmounted the foreground tree, a hidden app consumes that pending work once. If the runtime exposes `globalThis.gc`, the app requests collection and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Opening the library without playback, a visible app, a repeat Home or a resume prompt alone cannot trigger collection. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and the [timing experiment](docs/verification.md#locating-retained-memory-after-home).
+After React unmounts the foreground tree, the hidden app waits for the same release promise that gates the next player. This gives the adapter time to drop references to media buffers. The effect cancels its callback when the app returns. A late completion from a previous visit cannot run collection during a later one.
+
+If the app is still hidden and the runtime exposes `globalThis.gc`, it requests collection once and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Browsing without playback, a repeat Home or a resume prompt alone cannot trigger collection. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and [adapter timing measurements](docs/verification.md#adapter-timing-experiment).
 
 ## Build and testing
 

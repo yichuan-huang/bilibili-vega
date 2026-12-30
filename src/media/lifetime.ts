@@ -41,6 +41,10 @@ let owner: MediaLifetime | undefined;
 let releasing = Promise.resolve();
 let generation = 0;
 
+export function pendingMediaRelease() {
+  return releasing;
+}
+
 export function releaseForBackground() {
   generation++;
   owner?.suspend();
