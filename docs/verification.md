@@ -2069,3 +2069,24 @@ Built private AArch64 109 from the 106 inputs. SHA-256 `12a2ecb5aa8e1ef98061f7b7
 Reran the identical package on a fresh guest without concurrent builds. All 360 room observations, 12 picture pairs, four casts and 36 late cast observations passed. No corresponding error or incident. Both automatic returns worked at 0.508 and 1.503 seconds. The six final background readings were 131.47, 138.07, 150.67, 152.01, 151.98 and 154.48 MiB. All exceeded their respective 106 observations.
 
 Measured main-process PSS immediately before and after each collection plus trim in this second profile. The existing post-unmount operation returned 5.65–18.98 MiB, median 8.99. The extra operation returned 0.12–0.37 MiB, median 0.29. This is much smaller than the variation between profiles. Rejected the extra timer and second collection. The original release path remains in place.
+
+### Return with a stale backup
+
+Diagnostic 108 used `72c54b8` and the same Apple Silicon AArch64 build and fixture as 107. SHA-256 `ebf4e55193cd31066cc1d4d447c1c2f85f19e1b9d9005e5ff01aebebd7192ead`. Ran all ten visits in order. Readiness in seconds uses the first of two consecutive full media samples at 250 ms intervals. Full results include the cost of taking a bad hint.
+
+| Conditions before Home and on return | 105 (103 policy) | 107 (remember route) | 108 (limit backup wait) |
+| --- | ---: | ---: | ---: |
+| Healthy | 0.504 | 0.500 | 0.510 |
+| Slow primary playlist | 7.502 | 0.500 | 0.255 |
+| Primary 503 | 1.754 | 0.505 | 0.503 |
+| Slow primary segments | 10.009 | 0.500 | 0.510 |
+| Slow primary playlist again | 7.254 | 0.503 | 0.507 |
+| Both high-tier playlists slow | 17.503 | 0.502 | 0.507 |
+| Healthy | 0.510 | 0.503 | 0.504 |
+| Slow primary playlist → slow backup playlist | 0.500 | 7.759 | 3.505 |
+| Slow primary segments → slow backup segments | 0.503 | 9.760 | 3.505 |
+| Both high tiers slow → healthy | 0.504 | 0.508 | 0.501 |
+
+On 108 all ten returns kept the process, restored the three media flags and had changing picture samples. Visibility took at most 0.257 s, and background with no flags was observed by 1.91 s. Each Back restored the starting card with no flags on the first read. In the reversed cases the first working playlist request reached the primary at 3.077 and 3.130 s. This tradeoff affects only recent failover where the backup has now degraded. Cold starts still traverse the original failure path. The initial open with both high tiers slow took 18.258 s. The 0.255 s sample is near the polling resolution.
+
+Repeated the tier-to-healthy test on 108 with a longer watch. Initial open took 18.004 s. After nine seconds on Home, readiness took 0.503 s at 250. The local server received a new high-tier playlist request at 46.311 s and a 10000 segment request at 46.315 s. Of 205 quarter-second polls after the initial seven-second hold, 200 were full, four partial and one empty. The final picture pair changed and Back restored the card. The source change briefly interrupted the media flags. Both synthetic tiers have the same bytes. This checks the selection and recovery path only. No matching incident in the guest.
