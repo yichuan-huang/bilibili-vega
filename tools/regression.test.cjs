@@ -2016,7 +2016,7 @@ test('Home collects only after the player unmounts, once per playback', async (t
   assert.deepEqual(calls.slice(3), ['hidden', 'trim', 'trim']);
 });
 
-test('an idle trim after Back leaves collection pending until the next Home', async (t) => {
+test('a quiet library collects once after Back and defers while the remote is in use', async (t) => {
   const collect = t.mock.fn();
   appFixture(t, collect);
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -2026,9 +2026,15 @@ test('an idle trim after Back leaves collection pending until the next Home', as
   t.after(() => unmount(tree));
   await act(async () => events.emit('url', { url: link }));
   await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(4500));
+  await act(async () => events.emit('remote', { eventType: 'right', eventKeyAction: 0 }));
+  await act(async () => t.mock.timers.tick(4999));
+  assert.equal(collect.mock.callCount(), 0);
+  assert.equal(trim.mock.callCount(), 0);
+  await act(async () => t.mock.timers.tick(1));
   await act(async () => t.mock.timers.tick(11000));
   assert.equal(trim.mock.callCount(), 1);
-  assert.equal(collect.mock.callCount(), 0);
+  assert.equal(collect.mock.callCount(), 1);
   await act(async () => events.emit('change', 'background'));
   assert.equal(collect.mock.callCount(), 1);
   await act(async () => events.emit('change', 'active'));
@@ -2037,15 +2043,95 @@ test('an idle trim after Back leaves collection pending until the next Home', as
   assert.equal(collect.mock.callCount(), 1);
 });
 
-test('a late adapter can only trigger collection during its own background visit', async (t) => {
-  const collect = t.mock.fn();
-  appFixture(t, collect);
+function delayMediaRelease(t) {
   const visits = [];
   t.mock.method(
     require('../src/media/lifetime'),
     'pendingMediaRelease',
     () => new Promise((resolve) => visits.push(resolve)),
   );
+  return visits;
+}
+
+test('late adapter release cannot collect during input, another route or a replay', async (t) => {
+  const collect = t.mock.fn();
+  appFixture(t, collect);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { default: Library } = require('../Library');
+  const visits = delayMediaRelease(t);
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  const play = () => act(async () => events.emit('url', { url: link }));
+  const back = () => act(async () => events.emit('hardwareBackPress'));
+  const wait = () => act(async () => t.mock.timers.tick(5000));
+  await play();
+  await back();
+  await wait();
+  assert.equal(visits.length, 1);
+  await act(async () => events.emit('remote', { eventType: 'select' }));
+  await act(async () => visits[0]());
+  await wait();
+  await act(async () => tree.root.findByType(Library).props.open('settings'));
+  await act(async () => visits[1]());
+  await wait();
+  assert.equal(visits.length, 2);
+  await back();
+  await wait();
+  await play();
+  await act(async () => visits[2]());
+  assert.equal(collect.mock.callCount(), 0);
+  await back();
+  await wait();
+  await act(async () => visits[3]());
+  assert.equal(collect.mock.callCount(), 1);
+});
+
+test('Home takes over cleanup if the library is still waiting on the adapter', async (t) => {
+  const collect = t.mock.fn();
+  appFixture(t, collect);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const visits = delayMediaRelease(t);
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(5000));
+  await act(async () => events.emit('change', 'background'));
+  assert.equal(visits.length, 2);
+  await act(async () => visits[0]());
+  assert.equal(collect.mock.callCount(), 0);
+  await act(async () => visits[1]());
+  await act(async () => events.emit('change', 'active'));
+  await act(async () => t.mock.timers.tick(9000));
+  assert.equal(collect.mock.callCount(), 1);
+});
+
+test('the library still trims when optional collection fails', async (t) => {
+  appFixture(t, () => {
+    throw Error('private runtime details');
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const trim = t.mock.method(
+    require('./tv.cjs').mocks['./src/NativeBiliMemory'],
+    'releaseFreePages',
+  );
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(5000));
+  assert.equal(trim.mock.callCount(), 1);
+  assert.deepEqual(
+    warnings.mock.calls.map((c) => c.arguments.join(' ')),
+    ['Media collection unavailable'],
+  );
+});
+
+test('a late adapter can only trigger collection during its own background visit', async (t) => {
+  const collect = t.mock.fn();
+  appFixture(t, collect);
+  const visits = delayMediaRelease(t);
   const tree = await mount(rn.App, {});
   t.after(() => unmount(tree));
   const play = () => act(async () => events.emit('url', { url: link }));
@@ -2095,7 +2181,7 @@ test('a memory hint failure cannot prevent a VOD resume prompt or expose native 
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
   assert.deepEqual(
     warnings.mock.calls.map((c) => c.arguments.join(' ')),
-    ['Memory trim unavailable', 'Background collection unavailable'],
+    ['Memory trim unavailable', 'Media collection unavailable'],
   );
 });
 

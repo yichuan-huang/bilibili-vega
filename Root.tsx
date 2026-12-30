@@ -9,6 +9,7 @@ import {
   BackHandler,
   I18nManager,
   Linking,
+  useTVEventHandler,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -39,11 +40,12 @@ function releaseFreePages() {
 function collectReleasedMedia() {
   try {
     const runtime = globalThis as { gc?: () => void };
-    if (typeof runtime.gc !== 'function') return;
+    if (typeof runtime.gc !== 'function') return false;
     runtime.gc();
-    releaseFreePages();
+    return true;
   } catch {
-    console.warn('Background collection unavailable');
+    console.warn('Media collection unavailable');
+    return false;
   }
 }
 
@@ -55,7 +57,9 @@ function App() {
   const [liveReturn, setLiveReturn] = useState<ResumePoint['live']>();
   const snapshot = useRef<(() => ResumePoint | null) | null>(null);
   const hidden = useRef(!foreground);
-  const mediaCleanup = useRef<'idle' | 'pending' | 'trimmed'>('idle');
+  const mediaPending = useRef(false);
+  const postponeCleanup = useRef<(() => void) | null>(null);
+  useTVEventHandler(useCallback(() => postponeCleanup.current?.(), []));
   useEffect(() => {
     const sub = manager.addEventListener('change', (state) => {
       if (state === 'background' && !hidden.current) {
@@ -108,12 +112,12 @@ function App() {
   useEffect(() => {
     if (!foreground) {
       // The player has unmounted. Skip collection if Vega already brought the app back.
-      if (hidden.current && mediaCleanup.current !== 'idle') {
-        mediaCleanup.current = 'idle';
+      if (hidden.current && mediaPending.current) {
+        mediaPending.current = false;
         // Adapter cleanup can retain the last segment after the surface is gone.
         let canceled = false;
         void pendingMediaRelease().then(() => {
-          if (!canceled && hidden.current) collectReleasedMedia();
+          if (!canceled && hidden.current && collectReleasedMedia()) releaseFreePages();
         });
         return () => {
           canceled = true;
@@ -123,18 +127,35 @@ function App() {
     }
     if (confirmResume) return;
     if (route === 'player') {
-      mediaCleanup.current = 'pending';
+      mediaPending.current = true;
       return;
     }
-    if (mediaCleanup.current !== 'pending') return;
-    // Give the native decoder time to close and skip rapid switches and replays.
-    const timer = setTimeout(() => {
-      if (mediaCleanup.current !== 'pending' || hidden.current) return;
-      // Leave JavaScript collection for Home, even after a long stay in the library.
-      mediaCleanup.current = 'trimmed';
-      releaseFreePages();
-    }, 5000);
-    return () => clearTimeout(timer);
+    if (!mediaPending.current || route !== 'library') return;
+    // Give the decoder time to close and wait for a quiet library. Input or
+    // navigation can invalidate the wait even after the timer has fired.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    function schedule() {
+      clearTimeout(timer);
+      const visit = ++generation;
+      timer = setTimeout(() => {
+        void pendingMediaRelease().then(() => {
+          if (visit !== generation || hidden.current || navigation.current.route !== 'library')
+            return;
+          postponeCleanup.current = null;
+          mediaPending.current = false;
+          collectReleasedMedia();
+          releaseFreePages();
+        });
+      }, 5000);
+    }
+    postponeCleanup.current = schedule;
+    schedule();
+    return () => {
+      generation++;
+      clearTimeout(timer);
+      postponeCleanup.current = null;
+    };
   }, [foreground, confirmResume, route]);
   const [ready, setReady] = useState(false),
     [scope, setScope] = useState('guest'),
