@@ -60,6 +60,18 @@ After React unmounts the foreground tree, the hidden app waits for the same rele
 
 If the app is still hidden and the runtime exposes `globalThis.gc`, it requests collection once and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Browsing without playback, a repeat Home or a resume prompt alone cannot trigger collection. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and [adapter timing measurements](docs/verification.md#adapter-timing-experiment).
 
+### Language choice for memory work
+
+Keep the TypeScript session policy and the existing C++ socket and allocator modules. The [rolling HLS measurements](docs/verification.md#where-memory-remains-after-live-playback) show separate savings from media detach and returning free pages. In the [repeat experiment](docs/verification.md#does-a-second-collection-help-after-home) the first post-unmount collection and trim reduced main PSS by a median 8.99 MiB. One more pass saved 0.29 MiB. The measurements do not assign the remaining pages to a specific JS object, decoder or native buffer.
+
+| Option | Decision |
+| --- | --- |
+| C++ | Reuse the [Vega TurboModule](https://developer.amazon.com/docs/vega/2.0/create-turbo-module) boundary if a profile identifies a large app-owned buffer that can stay native from creation to release. Include the JS handoff and peak copy cost in the experiment. |
+| Go | Defer. A [Go memory limit](https://pkg.go.dev/runtime/debug#SetMemoryLimit) controls a separate runtime. It would leave Hermes, C++ allocations and external mappings outside its control. |
+| Rust | Defer. [Ownership](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html) can bound storage managed by a Rust component. Moving control logic alone would leave the same media and UI lifetimes. |
+
+Before changing languages, measure one repeatable hotspot on the target TV when device tests are authorized. Compare both orders on the same media and include [PSS, swap PSS, DRM and private memory](https://developer.amazon.com/docs/vega/2.0/monitor-record-app-memory), start and return latency, playback interruptions, input and package size. Retain only a repeatable advantage beyond normal variation, with equivalent behavior and no material regression.
+
 ## Build and testing
 
 The Docker check service mounts sources read-only and installs the lockfile in its own volume. The build service copies sources into a fresh temporary tree for each target. VPT validates and unpacks the result. The verifier checks the normalized manifest, app ID, build metadata, Hermes bytecode, native ELF header, registration of both `Cast` and `BiliMemory` in `libbilicast.so`, licenses and every SHA-384 entry. A successful package and its external SHA-256 go to `dist/`.
