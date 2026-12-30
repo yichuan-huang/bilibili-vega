@@ -2090,3 +2090,40 @@ Diagnostic 108 used `72c54b8` and the same Apple Silicon AArch64 build and fixtu
 On 108 all ten returns kept the process, restored the three media flags and had changing picture samples. Visibility took at most 0.257 s, and background with no flags was observed by 1.91 s. Each Back restored the starting card with no flags on the first read. In the reversed cases the first working playlist request reached the primary at 3.077 and 3.130 s. This tradeoff affects only recent failover where the backup has now degraded. Cold starts still traverse the original failure path. The initial open with both high tiers slow took 18.258 s. The 0.255 s sample is near the polling resolution.
 
 Repeated the tier-to-healthy test on 108 with a longer watch. Initial open took 18.004 s. After nine seconds on Home, readiness took 0.503 s at 250. The local server received a new high-tier playlist request at 46.311 s and a 10000 segment request at 46.315 s. Of 205 quarter-second polls after the initial seven-second hold, 200 were full, four partial and one empty. The final picture pair changed and Back restored the card. The source change briefly interrupted the media flags. Both synthetic tiers have the same bytes. This checks the selection and recovery path only. No matching incident in the guest.
+
+### Quiet library measurements
+
+Ran the [Back and delayed Home schedule](simulator.md#quiet-library-after-back) under SDK 2.0.15159 on separate Apple Silicon simulator profiles. Each sequence has a 180-second rolling room and four casts in the same process. Each cast lasts 16 seconds. Measured main PSS before the old five-second trim, at ten seconds after Back and at 7.8 seconds after the later Home. Kept the [same local media and package checks](#how-a-warm-return-repeated-a-live-outage). No accounts, device installs or remote writes.
+
+| Private AArch64 build | Source and local additions | SHA-256 |
+| --- | --- | --- |
+| 110 | 106 input with one process-wide allocator setting | `90e5cc11b5126c74410931eb118d2b19eaaee9546dbc3309ed53bd8706b66e6b` |
+| 111 | 106 input with a timed library collection before the trim | `9ac291f13ae3232b8e968a672fc04a352711e51dc405d8dfaf9c3597de9597e2` |
+| 112 | `4802d4b` with the same room data as 105, no memory instrumentation | `ce7a8f5b7f9a5ae5223be65676522a022575717a764450e48aae756cfe78a942` |
+| 114 | 106 input with read-only thread counts, default allocator | `b3714bb619bc59bb959a14402c692b56040c3b2dc5b86e259ba87f850f6f0a1c` |
+
+On 111, the diagnostic waited for the retired media adapter after five seconds in the library. It measured the optional runtime collection and the existing C++ free-page hint together. These took 3.78, 6.12, 5.74, 7.79 and 9.91 ms, median 6.12 ms. PSS dropped by 24.21, 21.75, 78.34, 30.29 and 53.66 MiB during those operations. These combined drops include the old trim. This pilot still allowed a later Home collection. The second 4K exit left 183.37 MiB in the background. Passing all 216 flag checks did not imply that the process met the memory budget.
+
+Three new lifecycle regressions covered delayed adapter release, input and invalidation. After reproducing the missing behavior, `4802d4b` moved the one optional collection to the first quiet library or hidden visit after playback. The native Home hint remains synchronous. Ran `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak`. Application types, formatting and 13 + 100 + 26 tests passed with 44 known vendor diagnostics.
+
+On 112, played the room again for 24 seconds and pressed Back. Right and Left moved the focus from x = 50 to 662 and back to 50. The first changed bounds were observed in 348 and 350 ms including automation. Main PSS held near 176.55 MiB through 13.6 seconds after Back and reached 145.77 MiB at 14.2 seconds, about five seconds after the last input. The media flags stayed empty. This agrees with the timer guard tested offline.
+
+Repeated the slow playlist, reversed segment outage and two slow high-tier cases on 112. Automatic return took 0.500, 3.501 and 0.504 seconds with changing pictures in all three. The reversed case requested the healthy line at 3.130 seconds. All three Home visits cleared media. No matching crash report.
+
+### Process-wide allocation policy
+
+The last two exits on 111 left 158.98 and 183.37 MiB of PSS in the background. Internal samples showed allocator bytes in use of 28.7 and 28.8 MiB. The PSS of anonymous ranges at least 8 MiB in size rose from 42.3 to 66.8 MiB. The mapping size alone cannot identify ownership. This motivated testing when the C library returns larger allocations.
+
+Only in a disposable copy, 110 requested a 256 KiB `M_MMAP_THRESHOLD` during native module registration. The call was experimental and its return value was not recorded. On 114, [the C library's single-thread indicator](https://sourceware.org/glibc/manual/2.41/html_node/Single_002dThreaded.html) was zero both at static initialization and registration. The process reported 31 threads at registration. The [GNU allocator documentation](https://sourceware.org/glibc/manual/2.41/html_node/Malloc-Tunable-Parameters.html) flags initialization and multi-thread safety concerns. A fixed threshold also disables automatic tuning for the whole process. Excluded this change and all probes from the product. Reconsider only if a supported setting before process startup becomes available.
+
+The two private profiles both passed 180 room polls, six motion pairs and 36 cast flag checks from three seconds onward. All four cast clocks advanced and the transport was empty on return. The current thread probe on 114 is read-only. Neither build used the new quiet-library policy.
+
+| Playback order | Median playback PSS on 114 / 110 (MiB) | Background PSS on 114 / 110 (MiB) |
+| --- | --- | --- |
+| Rolling HLS | 156.72 / 146.87 | 129.11 / 127.24 |
+| HLS cast 1 | 158.21 / 153.11 | 130.13 / 129.63 |
+| 4K cast 1 | 211.53 / 198.88 | 139.20 / 131.38 |
+| HLS cast 2 | 173.97 / 164.66 | 152.15 / 132.18 |
+| 4K cast 2 | 230.05 / 199.26 | 164.45 / 132.93 |
+
+One sequence per setting. The last allocator samples showed 28.9 and 29.3 MiB in use, respectively. Main PSS differed by 31.52 MiB. These results make allocation patterns worth investigating. They cannot establish the effect of a language rewrite, safe concurrent initialization or repeatable savings on the TV. See the [language decision](../Architecture.md#language-choice-for-memory-work).

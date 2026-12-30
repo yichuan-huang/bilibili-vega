@@ -280,6 +280,14 @@ Serve only the generated init file, numbered fragments and a moving playlist on 
 
 Begin sampling six seconds after readiness. Check flags once a second, memory every fifth sample and motion twice per minute. After 180 seconds press Home for 12 seconds. Check background memory at ten seconds. Launch the same app, repeat, then confirm a final return and Back. For the mixed-media test, wait for the library and run HLS, 4K MP4, HLS and 4K MP4 using the [cast schedule](#comparing-background-reclamation). Use a separate mapping for the cast server. Keep failed starts out of memory comparisons and record them separately. Repeat with an empty profile for each build.
 
+### Quiet library after Back
+
+Use a fresh guest and the [rolling stream](#repeating-a-live-memory-test). After the first 180 seconds, press Back instead of Home. Record the first card, media flags and PSS at 0.8, 1.9, 3.2, 4.5, 5.5, 6, 7, 8, 9 and 10 seconds. Stay on that card without input. At 11 seconds send Home, read the background at 7.8 seconds and relaunch after nine seconds. Confirm the same process and no player. In that guest, alternate HLS, 4K MP4, HLS and 4K MP4. Follow the [cast timing](#comparing-background-reclamation) with Back at 16 seconds. Check at 4.5 and 10 seconds after Back and use the same Home timing for each clip.
+
+For the input check, play the room again for 24 seconds. Press Back, then Right near four seconds and Left near eight seconds. Verify each focus move, record the time from the key to the first changed bounds and check memory through 15.5 seconds. The cleanup should follow the **last** input by at least five quiet seconds. A change in PSS alone cannot identify a collection. Check cancellation during a pending release in the offline regression suite as well.
+
+Compare the two library readings and background independently. A drop within a single visit includes the existing allocator trim. Measure against the previous player on identical media in both orders before assigning a benefit to the new policy. Keep memory instrumentation and concurrent builds out of the final comparison.
+
 ### Audio timing control
 
 The generated `timing.mp4` keeps the 60 fps video bitstream from `flash.mp4` and adds a quiet 220 Hz tone between the two-second markers. Keep the original files for the memory comparison. To listen for continued sound after Pause, use the same test-only sender and port mapping. This shorter manual sequence uses whole seconds.

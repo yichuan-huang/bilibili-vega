@@ -56,11 +56,11 @@ If the preferred host is still a backup and the response offers an untried line,
 
 `Root.tsx` immediately issues the hint on a Vega memory warning and after the Home callback starts media cleanup and checkpoints the current session. The native release and first hint run even if Vega suspends JavaScript before React can unmount the player.
 
-Entering a player marks cleanup pending. After a foreground exit the library waits five seconds before asking the allocator to trim. Entering a player, closing the app or going Home cancels that timer. The idle trim leaves the session eligible for collection on the next Home.
+Entering the player marks a single cleanup pending. After Back, the library waits for five seconds without a remote event and for the retired player's release promise to settle. A key press restarts the wait. Navigation, replay and unmount cancel it, even when the timer fired before teardown finished. At a quiet library the app asks the runtime to collect retired media and then returns unused whole pages. A missing or failing collector still permits this trim.
 
-After React unmounts the foreground tree, the hidden app waits for the same release promise that gates the next player. This gives the adapter time to drop references to media buffers. The effect cancels its callback when the app returns. A late completion from a previous visit cannot run collection during a later one.
+If Home arrives first, the hidden app takes over pending cleanup after React unmounts the foreground tree. It waits for the same release promise that gates the next player. This gives the adapter time to drop references to media buffers. The effect cancels its callback when the app returns. A late completion from a previous visit cannot run collection during a later one.
 
-If the app is still hidden and the runtime exposes `globalThis.gc`, it requests collection once and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Browsing without playback, a repeat Home or a resume prompt alone cannot trigger collection. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and [adapter timing measurements](docs/verification.md#adapter-timing-experiment).
+If the app is still hidden and the runtime exposes `globalThis.gc`, a pending session requests collection once and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Browsing without playback, a repeat Home, a resume prompt alone or Home after a completed library collection cannot trigger another collection. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and [adapter timing measurements](docs/verification.md#adapter-timing-experiment).
 
 ### Language choice for memory work
 
@@ -71,6 +71,8 @@ Keep the TypeScript session policy and the existing C++ socket and allocator mod
 | C++ | Reuse the [Vega TurboModule](https://developer.amazon.com/docs/vega/2.0/create-turbo-module) boundary if a profile identifies a large app-owned buffer that can stay native from creation to release. Include the JS handoff and peak copy cost in the experiment. |
 | Go | Defer. A [Go memory limit](https://pkg.go.dev/runtime/debug#SetMemoryLimit) controls a separate runtime. It would leave Hermes, C++ allocations and external mappings outside its control. |
 | Rust | Defer. [Ownership](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html) can bound storage managed by a Rust component. Moving control logic alone would leave the same media and UI lifetimes. |
+
+Do not change the process-wide allocator from module registration. In the [simulator experiment](docs/verification.md#process-wide-allocation-policy) the host already had 31 threads at registration. GNU documents [initialization and concurrency constraints](https://sourceware.org/glibc/manual/2.41/html_node/Malloc-Tunable-Parameters.html) on this interface. A supported process-start option would warrant a separate experiment.
 
 Before changing languages, measure one repeatable hotspot on the target TV when device tests are authorized. Compare both orders on the same media and include [PSS, swap PSS, DRM and private memory](https://developer.amazon.com/docs/vega/2.0/monitor-record-app-memory), start and return latency, playback interruptions, input and package size. Retain only a repeatable advantage beyond normal variation, with equivalent behavior and no material regression.
 
