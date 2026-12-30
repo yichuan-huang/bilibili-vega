@@ -39,6 +39,7 @@ function Poster({
   width,
   height,
   preferred,
+  loadCover,
   open,
   focus,
   menu,
@@ -48,6 +49,7 @@ function Poster({
   width: number;
   height: number;
   preferred: boolean;
+  loadCover: boolean;
   open: () => void;
   focus: () => void;
   menu: () => void;
@@ -102,11 +104,13 @@ function Poster({
         }}
       >
         {img ? (
-          <Image
-            source={{ uri: img.includes('/bfs/') ? img + '@480w_267h_1c.jpg' : img }}
-            style={{ width: '100%', height: '100%' }}
-            resizeMode="cover"
-          />
+          loadCover && (
+            <Image
+              source={{ uri: img.includes('/bfs/') ? img + '@480w_267h_1c.jpg' : img }}
+              style={{ width: '100%', height: '100%' }}
+              resizeMode="cover"
+            />
+          )
         ) : (
           <Text style={{ fontSize: 32 * s, color: C.muted }}>{item.target ? '▤' : '▶'}</Text>
         )}
@@ -266,8 +270,7 @@ export default function Library({
   const t = useMessage();
   const { prefs } = React.useContext(Display);
   const { width, height } = useWindowDimensions();
-  const lastFocus = useRef(view.focus || 0),
-    displayed = useRef<string | null>(null);
+  const displayed = useRef<string | null>(null);
   const gridWidth = width - 100 * s,
     gap = 16 * s,
     count = cols * 2;
@@ -304,11 +307,23 @@ export default function Library({
     [v.id, v.cid, v.roomId, v.epid, v.seasonId, v.target?.kind, v.target?.id, v.title].join(':');
   const found = view.focusKey ? result.rows.findIndex((v) => identity(v) === view.focusKey) : -1;
   const preferred = found >= 0 ? found : Math.min(view.focus || 0, result.rows.length - 1);
+  // Some feeds return more rows than requested. Keep all focus targets mounted
+  // but only fetch covers through the viewport and one row beyond focus.
+  const rowStride = Math.max(1, coverHeight + caption + gap);
+  const rowsAt = (y: number) => Math.ceil((Math.max(0, y) + 2 * (rowHeight + gap)) / rowStride);
+  const [revealedRows, setRevealedRows] = useState(() => rowsAt(view.scrollY || 0));
+  const throughFocus = (i: number) => Math.floor(i / cols) + 2;
+  const coverRows = Math.max(revealedRows, rowsAt(0), throughFocus(preferred));
+  function reveal(rows: number) {
+    if (rows > coverRows && coverRows * cols < result.rows.length)
+      setRevealedRows((previous) => Math.max(previous, rows));
+  }
   useEffect(() => {
     const hit = cache.current;
     const listKey = JSON.stringify([view.kind, view.term, view.id, cols, scope]);
     if (hit?.key === key && !refresh) {
       displayed.current = listKey;
+      setRevealedRows(rowsAt(view.scrollY || 0));
       setResult(hit.result);
       setState('ok');
       return;
@@ -320,6 +335,7 @@ export default function Library({
       .then((r) => {
         if (!live) return;
         displayed.current = listKey;
+        setRevealedRows(rowsAt(view.scrollY || 0));
         setResult(r);
         cache.current = { key, result: r };
         setState('ok');
@@ -353,13 +369,11 @@ export default function Library({
   }, [view, side, result]);
   function select(next: ViewKey, parent: ViewState | null) {
     setSide(false);
-    lastFocus.current = 0;
     setView({ ...next, page: 1, cursors: [null], focus: 0, parent });
   }
   function move(delta: number) {
     const cursors = (view.cursors || [null]).slice();
     if (delta > 0) cursors[view.page] = result.next || null;
-    lastFocus.current = 0;
     setView({
       ...view,
       page: view.page + delta,
@@ -490,6 +504,7 @@ export default function Library({
               }
               onScroll={(e) => {
                 view.scrollY = e.nativeEvent.contentOffset.y;
+                reveal(rowsAt(view.scrollY));
               }}
               scrollEventThrottle={100}
             >
@@ -502,9 +517,8 @@ export default function Library({
                     width={(gridWidth - gap * (cols - 1)) / cols}
                     height={coverHeight}
                     preferred={i === preferred}
-                    focus={() => {
-                      lastFocus.current = i;
-                    }}
+                    loadCover={i < coverRows * cols}
+                    focus={() => reveal(throughFocus(i))}
                     open={() => {
                       if (state !== 'paging') choose(v, i);
                     }}

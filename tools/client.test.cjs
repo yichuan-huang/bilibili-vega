@@ -88,6 +88,76 @@ test('return to the focused card on the same page', async () => {
   );
   await unmount(back);
 });
+function liveGrid(page = 1, focus = 0, cols = 3) {
+  const rows = Array.from({ length: 4 * cols }, (_, i) => ({
+    title: 'Room ' + i,
+    roomId: i + 1,
+    image: 'https://example.invalid/bfs/' + page + '/' + i,
+  }));
+  return {
+    s: 1,
+    cols,
+    scope: 'guest',
+    view: { kind: 'live', page, title: 'Live', focus },
+    setView() {},
+    cache: {
+      current: {
+        key: JSON.stringify(['live', null, null, page, cols, 'guest', null, null, null]),
+        result: { rows, more: true },
+      },
+    },
+  };
+}
+
+test('oversized live pages keep every focus target but load covers as rows are reached', async () => {
+  const tree = await mount(Library, liveGrid());
+  const cards = () => tree.root.findAllByType('Pressable').filter((p) => p.props.onLongPress);
+  const covers = () => tree.root.findAllByType('Image');
+  try {
+    assert.equal(cards().length, 12);
+    assert.equal(covers().length, 6);
+    const first = cards()[0];
+    const cover = covers()[0];
+    await act(async () => cards()[3].props.onFocus());
+    assert.equal(covers().length, 9);
+    await act(async () => cards()[6].props.onFocus());
+    assert.equal(covers().length, 12);
+    await act(async () => cards()[0].props.onFocus());
+    assert.equal(covers().length, 12);
+    assert.equal(cards()[0], first);
+    assert.equal(covers()[0], cover);
+    await act(async () => tree.update(React.createElement(Library, liveGrid(2))));
+    assert.equal(covers().length, 6);
+    assert.ok(covers().every((p) => p.props.source.uri.includes('/bfs/2/')));
+  } finally {
+    await unmount(tree);
+  }
+});
+
+test('restored focus and scrolling can reveal covers beyond the initial two rows', async () => {
+  const tree = await mount(Library, liveGrid(1, 7));
+  try {
+    const active = tree.root.findAllByType('Pressable').find((p) => p.props.hasTVPreferredFocus);
+    assert.ok(active.findByType('Image').props.source.uri.includes('/bfs/1/7@'));
+    await act(async () => tree.update(React.createElement(Library, liveGrid(2, 0, 2))));
+    assert.equal(tree.root.findAllByType('Image').length, 4);
+    await act(async () =>
+      tree.root
+        .findByType('ScrollView')
+        .props.onScroll({ nativeEvent: { contentOffset: { y: 824 } } }),
+    );
+    assert.equal(tree.root.findAllByType('Image').length, 8);
+    await act(async () => tree.update(React.createElement(Library, liveGrid(3, 0, 4))));
+    assert.equal(tree.root.findAllByType('Image').length, 12);
+    const scrolled = liveGrid(4);
+    scrolled.view.scrollY = 412;
+    await act(async () => tree.update(React.createElement(Library, scrolled)));
+    assert.equal(tree.root.findAllByType('Image').length, 9);
+  } finally {
+    await unmount(tree);
+  }
+});
+
 test('two rows of cards leave room for focus movement with live controls and larger text', async () => {
   const { Display, defaults } = require('../presentation');
   async function coverHeight(kind, cols, ui) {
