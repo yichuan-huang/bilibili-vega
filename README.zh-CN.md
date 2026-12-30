@@ -9,6 +9,7 @@
 **已知限制**
 
 - 已发布的 1.0.1 build 90 在模拟器上播放两次各半小时的直播后切到后台，[主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)，均超过 [Amazon 公布的 150 MB 后台预算](https://developer.amazon.com/docs/vega/2.0/faq)。[本地 build 103](docs/verification.md#build-103-cast-comparison) 降低了投屏后的内存占用，离开应用期间系统仍可能结束进程。
+- 在[本地 build 103 的半小时直播测试](docs/verification.md#build-103-long-cs2-session)中，播放短暂中断后自动换线。按 Home 再返回时，有一次约 21 秒才恢复，随后两次复测均不到 3 秒。
 - [一路 1440p120 直播](docs/verification.md#high-frame-rate-case-and-a-ts-only-room)在模拟器上有卡顿。如果房间提供其他档位，可尝试较低帧率或画质。部分 TS 播放列表在两条线路上均超时，可换房间或稍后重试。
 
 ## 遥控器操作

@@ -9,6 +9,7 @@ Playback and remote checks use the AArch64 Vega simulator. The ARMv7 TV package 
 **Known limitations**
 
 - On the published 1.0.1 build 90, the simulator's main process used [179 and 205 MiB of PSS in the background](docs/verification.md#build-90-cs2-category-and-home) after two half-hour live sessions. Both exceeded [Amazon's 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq). [Local build 103](docs/verification.md#build-103-cast-comparison) reduced memory after casting, but the system may still stop the app while you are away.
+- In a [30-minute live test on local build 103](docs/verification.md#build-103-long-cs2-session), playback briefly stopped and the player changed lines automatically. Returning from Home took about 21 seconds once and under 3 seconds on two repeats.
 - A [1440p120 live stream](docs/verification.md#high-frame-rate-case-and-a-ts-only-room) stuttered on the simulator. Choose a lower frame rate or quality if the room offers one. Some TS playlists timed out on both lines. Try another room or retry later.
 
 ## Using the remote
