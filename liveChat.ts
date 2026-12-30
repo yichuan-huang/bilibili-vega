@@ -5,6 +5,12 @@ import { Buffer } from 'buffer';
 import { Inflate } from 'pako';
 import { account, data, signed, LIVE } from './api';
 
+class IncompleteChatPacket extends Error {
+  constructor() {
+    super('直播聊天数据不完整');
+  }
+}
+
 function packet(op: number, body = '') {
   const payload = Buffer.from(body),
     b = Buffer.alloc(16 + payload.length);
@@ -18,12 +24,13 @@ function packet(op: number, body = '') {
 }
 function packets(b: Buffer, accept: (op: number, msg: Fields) => void, depth = 0) {
   if (b.length > 1024 * 1024 || depth > 1) throw Error('直播聊天数据过大');
-  for (let i = 0; i + 16 <= b.length; ) {
+  for (let i = 0; i < b.length; ) {
+    if (i + 16 > b.length) throw new IncompleteChatPacket();
     const size = b.readUInt32BE(i),
       h = b.readUInt16BE(i + 4),
       v = b.readUInt16BE(i + 6),
       op = b.readUInt32BE(i + 8);
-    if (h < 16 || size < h || i + size > b.length) throw Error('直播聊天数据不完整');
+    if (h < 16 || size < h || i + size > b.length) throw new IncompleteChatPacket();
     const body = b.slice(i + h, i + size);
     i += size;
     if (op === 5 && v === 2) {
@@ -102,6 +109,8 @@ export function useLiveChat(room: number | undefined, enabled: boolean, onEnd?: 
         ws = new WebSocket('wss://' + host.host + ':' + host.wss_port + '/sub');
         ws.binaryType = 'arraybuffer';
         const connection = ws;
+        let authorizedAt: number | undefined;
+        let incomplete = 0;
         const send = (op: number, body?: string) => {
           const b = packet(op, body);
           ws?.send(Uint8Array.from(b).buffer);
@@ -122,9 +131,11 @@ export function useLiveChat(room: number | undefined, enabled: boolean, onEnd?: 
         ws.onmessage = (e) => {
           if (!active || ws !== connection) return;
           try {
+            let receivedEvent = false;
             packets(Buffer.from(e.data), (op, msg) => {
               if (op === 8) {
                 if (msg.code !== 0) throw Error('聊天室未授权');
+                authorizedAt = Date.now();
                 clearTimeout(timer);
                 setState('聊天已连接');
                 clearInterval(heartbeat);
@@ -133,6 +144,7 @@ export function useLiveChat(room: number | undefined, enabled: boolean, onEnd?: 
                 }, 30000);
                 return;
               }
+              if (typeof msg.cmd === 'string' && msg.cmd) receivedEvent = true;
               if (msg.cmd === 'PREPARING') {
                 onEnd?.();
                 return;
@@ -161,7 +173,18 @@ export function useLiveChat(room: number | undefined, enabled: boolean, onEnd?: 
                   }, 400);
               }
             });
+            if (receivedEvent && authorizedAt !== undefined) {
+              incomplete = 0;
+              // A successful handshake alone must not restart a failing retry loop.
+              if (failures && Date.now() - authorizedAt >= 60000) failures = 0;
+            }
           } catch (e) {
+            // Each WebSocket message has its own boundary. Drop the bad remainder
+            // without keeping bytes or disconnecting a healthy room for one error.
+            if (authorizedAt !== undefined && e instanceof IncompleteChatPacket) {
+              incomplete++;
+              if (incomplete < 3) return;
+            }
             lost(errorText(e));
           }
         };

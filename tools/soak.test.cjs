@@ -178,9 +178,25 @@ test('late room response and stale socket callbacks cannot restart chat', async 
   assert.equal(sockets.length, 1);
   assert.equal(socket.readyState, 3);
 });
-test('compressed chat reuses one inflate chunk and joins larger batches once', async (t) => {
-  const { deflateSync } = require('node:zlib');
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+function chatFrame(body, version = 0, op = 5) {
+  const packet = Buffer.alloc(body.length + 16);
+  packet.writeUInt32BE(packet.length, 0);
+  packet.writeUInt16BE(16, 4);
+  packet.writeUInt16BE(version, 6);
+  packet.writeUInt32BE(op, 8);
+  packet.writeUInt32BE(1, 12);
+  body.copy(packet, 16);
+  return packet;
+}
+
+function chatMessage(text) {
+  return chatFrame(
+    Buffer.from(JSON.stringify({ cmd: 'DANMU_MSG', info: [null, text, [0, 'guest']] })),
+  );
+}
+
+async function chatFixture(t) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   t.mock.method(api, 'data', async () => ({ room_id: 7 }));
   t.mock.method(api, 'signed', async () => ({
     host_list: [{ host: 'chat.bilibili.com', wss_port: 443 }],
@@ -192,24 +208,129 @@ test('compressed chat reuses one inflate chunk and joins larger batches once', a
     return null;
   });
   t.after(() => unmount(tree));
+  const receive = (data) =>
+    act(async () => sockets.at(-1).onmessage({ data: Uint8Array.from(data).buffer }));
+  return {
+    chat: () => chat,
+    receive,
+    authorize: () => receive(chatFrame(Buffer.from('{"code":0}'), 1, 8)),
+    advance: (ms) => act(async () => t.mock.timers.tick(ms)),
+  };
+}
+
+test('isolated incomplete chat packets do not exhaust a healthy room connection', async (t) => {
+  const { deflateSync } = require('node:zlib');
+  const { authorize, receive, advance, chat } = await chatFixture(t);
   const socket = sockets.at(-1);
-  function frame(body, version = 0) {
-    const packet = Buffer.alloc(body.length + 16);
-    packet.writeUInt32BE(packet.length, 0);
-    packet.writeUInt16BE(16, 4);
-    packet.writeUInt16BE(version, 6);
-    packet.writeUInt32BE(5, 8);
-    packet.writeUInt32BE(1, 12);
-    body.copy(packet, 16);
-    return packet;
+  await authorize();
+  const short = chatMessage('truncated').subarray(0, -1);
+  for (let n = 0; n < 6; n++) {
+    await receive(n % 2 ? chatFrame(deflateSync(short), 2) : short);
+    assert.equal(socket.readyState, 1);
+    await receive(chatMessage('next ' + n));
+    await advance(400);
+    assert.equal(chat().messages.length, n + 1);
+    assert.equal(chat().messages.at(-1).text, 'next ' + n);
   }
-  function message(text) {
-    return frame(
-      Buffer.from(JSON.stringify({ cmd: 'DANMU_MSG', info: [null, text, [0, 'guest']] })),
-    );
+  assert.equal(sockets.at(-1), socket);
+  assert.equal(chat().state, '聊天已连接');
+});
+
+test('repeated incomplete packets reconnect and malformed handshakes stay bounded', async (t) => {
+  const { authorize, receive, advance, chat } = await chatFixture(t);
+  const count = sockets.length;
+  await authorize();
+  const short = chatMessage('truncated').subarray(0, -1);
+  await receive(short);
+  await receive(short);
+  assert.equal(sockets.at(-1).readyState, 1);
+  await receive(short);
+  assert.equal(sockets.at(-1).readyState, 3);
+  for (const delay of [2000, 4000, 6000]) {
+    await advance(delay);
+    assert.equal(sockets.at(-1).readyState, 1);
+    await receive(short);
+    assert.equal(sockets.at(-1).readyState, 3);
   }
+  await advance(60000);
+  assert.equal(sockets.length, count + 3);
+  assert.match(chat().state, /不完整/);
+});
+
+test('chat treats a short packet header as incomplete and never keeps it for the next message', async (t) => {
+  const { authorize, receive, advance, chat } = await chatFixture(t);
+  const socket = sockets.at(-1);
+  await authorize();
+  const tail = chatMessage('incomplete').subarray(0, 10);
+  await receive(tail);
+  await receive(chatMessage('complete'));
+  await advance(400);
+  assert.deepEqual(
+    chat().messages.map((row) => row.text),
+    ['complete'],
+  );
+  await receive(tail);
+  await receive(tail);
+  assert.equal(socket.readyState, 1);
+  await receive(tail);
+  assert.equal(socket.readyState, 3);
+});
+
+test('chat size and nesting limits close an authorized socket without waiting for more events', async (t) => {
+  const { deflateSync } = require('node:zlib');
+  const { authorize, receive, advance, chat } = await chatFixture(t);
+  await authorize();
+  await receive(Buffer.alloc(1024 * 1024 + 1));
+  assert.equal(sockets.at(-1).readyState, 3);
+  assert.match(chat().state, /过大/);
+  await advance(2000);
+  await authorize();
+  const nested = chatFrame(deflateSync(chatMessage('inner')), 2);
+  await receive(chatFrame(deflateSync(nested), 2));
+  assert.equal(sockets.at(-1).readyState, 3);
+  assert.match(chat().state, /过大/);
+  assert.equal(chat().messages.length, 0);
+});
+
+test('healthy traffic after a minute renews chat retries', async (t) => {
+  const { authorize, advance, receive } = await chatFixture(t);
+  for (let n = 0; n < 5; n++) {
+    const socket = sockets.at(-1);
+    await authorize();
+    await advance(60000);
+    await receive(chatMessage('healthy'));
+    await act(async () => socket.onclose());
+    await advance(2000);
+    assert.notEqual(sockets.at(-1), socket);
+  }
+});
+
+test('a chat handshake alone does not renew retries', async (t) => {
+  const { authorize, advance } = await chatFixture(t);
+  const count = sockets.length;
+  for (const delay of [2000, 4000, 6000, 60000]) {
+    await authorize();
+    await act(async () => sockets.at(-1).onclose());
+    await advance(delay);
+  }
+  assert.equal(sockets.length, count + 3);
+  assert.equal(sockets.at(-1).readyState, 3);
+});
+
+test('denied chat authorization still closes the connection immediately', async (t) => {
+  const { receive, chat } = await chatFixture(t);
+  await receive(chatFrame(Buffer.from('{"code":1}'), 1, 8));
+  assert.equal(sockets.at(-1).readyState, 3);
+  assert.match(chat().state, /未授权/);
+});
+
+test('compressed chat reuses one inflate chunk and joins larger batches once', async (t) => {
+  const { deflateSync } = require('node:zlib');
+  const { chat, authorize } = await chatFixture(t);
+  await authorize();
+  const socket = sockets.at(-1);
   async function receive(raw) {
-    const data = frame(deflateSync(raw), 2).buffer;
+    const data = chatFrame(deflateSync(raw), 2).buffer;
     const from = t.mock.method(Buffer, 'from');
     const join = t.mock.method(Buffer, 'concat');
     try {
@@ -223,28 +344,28 @@ test('compressed chat reuses one inflate chunk and joins larger batches once', a
     assert.equal(join.mock.callCount(), raw.length > 16384 ? 1 : 0);
     await act(async () => t.mock.timers.tick(400));
   }
-  await receive(message('小包'));
-  assert.equal(chat.messages[0].text, '小包');
+  await receive(chatMessage('小包'));
+  assert.equal(chat().messages[0].text, '小包');
   // Put the first byte of a multibyte character at the end of an inflate chunk.
-  const split = message('跨块');
-  const padding = 16383 - split.indexOf('跨') - message('').length;
-  await receive(Buffer.concat([message('a'.repeat(padding)), split]));
-  assert.equal(chat.messages.at(-1).text, '跨块');
+  const split = chatMessage('跨块');
+  const padding = 16383 - split.indexOf('跨') - chatMessage('').length;
+  await receive(Buffer.concat([chatMessage('a'.repeat(padding)), split]));
+  assert.equal(chat().messages.at(-1).text, '跨块');
   for (const size of [20, 300, 2000]) {
     const rows = Array.from({ length: size }, (_, i) =>
-      message('弹幕'.repeat(62) + String(i).padStart(4, '0')),
+      chatMessage('弹幕'.repeat(62) + String(i).padStart(4, '0')),
     );
     await receive(Buffer.concat(rows));
-    assert.equal(chat.messages.at(-1).text.slice(-4), String(size - 1).padStart(4, '0'));
-    assert.equal(chat.messages.at(-1).user, 'guest');
+    assert.equal(chat().messages.at(-1).text.slice(-4), String(size - 1).padStart(4, '0'));
+    assert.equal(chat().messages.at(-1).user, 'guest');
   }
-  assert.equal(chat.messages.length, 30);
-  assert.equal(chat.messages[0].text.slice(-4), '0285');
-  assert.equal(chat.messages[15].text.slice(-4), '1985');
-  const large = frame(deflateSync(Buffer.alloc(1024 * 1024 + 1)), 2);
+  assert.equal(chat().messages.length, 30);
+  assert.equal(chat().messages[0].text.slice(-4), '0285');
+  assert.equal(chat().messages[15].text.slice(-4), '1985');
+  const large = chatFrame(deflateSync(Buffer.alloc(1024 * 1024 + 1)), 2);
   await act(async () => socket.onmessage({ data: large.buffer }));
   assert.equal(socket.readyState, 3);
-  assert.match(chat.state, /过大/);
+  assert.match(chat().state, /过大/);
 });
 
 test('receiver releases peers and timers and does not advertise after stop', (t) => {
