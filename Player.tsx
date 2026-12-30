@@ -886,7 +886,12 @@ export default function Player({
         if (source.live)
           source = {
             ...source,
-            live: { ...source.live, recovering: recovery.recovering, startupDeadline },
+            live: {
+              ...source.live,
+              recovering: recovery.recovering,
+              resumingBackup: !!recentHost && source.live.line > 1,
+              startupDeadline,
+            },
           };
         lastSource.current = source;
         if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {

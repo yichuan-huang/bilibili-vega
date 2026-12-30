@@ -98,6 +98,7 @@ export type Dash = {
 };
 export type Live = {
   recovering?: boolean;
+  resumingBackup?: boolean;
   startupDeadline?: number;
   hasUntriedLine?: boolean;
   line: number;

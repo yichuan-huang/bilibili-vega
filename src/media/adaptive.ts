@@ -190,8 +190,16 @@ export async function attachAdaptive(
         api.net.NetworkingEngine.RequestType.SEGMENT,
         api.net.NetworkingEngine.RequestType.MANIFEST,
       ].includes(type)
-    )
+    ) {
+      // The old backup may have gone offline during Home. Allow a responding
+      // server to finish its download, but avoid a second connection to it.
+      if (!loaded && source.live?.resumingBackup && source.live.hasUntriedLine) {
+        const retry = req.retryParameters;
+        retry.maxAttempts = 1;
+        retry.connectionTimeout = Math.min(2500, retry.connectionTimeout || 2500);
+      }
       Object.assign(req.headers, mediaHeaders);
+    }
   });
   player.addEventListener('error', (e) => {
     if (loaded && !disposal) onFailure(e.detail?.code);

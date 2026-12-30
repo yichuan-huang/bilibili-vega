@@ -507,8 +507,23 @@ test('warm live return requests a fresh URL on the last working line', async (t)
   await change('active');
   assert.equal(loads[2].url, 'https://second.invalid/live?ticket=3');
   assert.equal(loads[2].hasUntriedLine, true);
+  assert.equal(loads[2].resumingBackup, true);
+  assert.ok(!loads[1].resumingBackup);
   await fail(500);
   assert.equal(loads[3].url, 'https://first.invalid/live?ticket=4');
+  assert.ok(!loads[3].resumingBackup);
+});
+
+test('a reordered live offer keeps the normal connection budget for the new primary', async (t) => {
+  const { loads, hosts, change, fail, advance } = await warmRoom(t);
+  await fail(500);
+  await advance(4);
+  await change('background');
+  hosts.reverse();
+  await change('active');
+  assert.equal(loads[2].url, 'https://second.invalid/live?ticket=3');
+  assert.equal(loads[2].line, 1);
+  assert.ok(!loads[2].resumingBackup);
 });
 
 test('warm live return keeps a temporary downgrade until the preferred probe succeeds', async (t) => {
@@ -1164,6 +1179,28 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
     await resource.destroy();
   }
   duringLoad = undefined;
+  await t.test('a stale backup gets one short connection only until load completes', async () => {
+    for (const hasUntriedLine of [true, false]) {
+      const attempt = liveSource(10000);
+      Object.assign(attempt.live, {
+        line: 2,
+        resumingBackup: true,
+        hasUntriedLine,
+        startupDeadline: Date.now() + 12000,
+      });
+      await start({}, attempt);
+      const initial = hasUntriedLine
+        ? { ...prior, maxAttempts: 1, connectionTimeout: 2500 }
+        : prior;
+      for (const [type, req] of startupRequests.at(-1).entries()) {
+        assert.deepEqual(req.retryParameters, initial);
+        const later = retryConfig();
+        filters.at(-1)(type, later);
+        assert.deepEqual(later.retryParameters, prior);
+      }
+      await resource.destroy();
+    }
+  });
   for (const [ms, attempts] of [
     [12000, 2],
     [10400, 2],
