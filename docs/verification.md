@@ -2206,3 +2206,14 @@ The [116 session](#build-116-public-live-session) reproduced a visible failure. 
 The original test failed at the first partial frame. The long recovery test also failed when a later outage used the second retry delay. The first combined test of healthy traffic and authentication-only failures accidentally carried a spent retry from one scenario to the next. Split those scenarios. A separate short-header assertion then exposed ignored partial headers. On `7c557d3` the [chat policy](../Architecture.md#live-playback-and-controls) discards the incomplete remainder of the current message without retaining fragments. A complete event at least one minute after authentication renews retries. Three incomplete messages without a complete event still close the socket. Authentication failures and size limits remain immediate.
 
 `node --require ./tools/register.cjs --test --test-name-pattern='chat|socket|room response|reconnect|handshake' tools/soak.test.cjs tools/client.test.cjs` passed ten tests. The full host commands and `sh docker/check.sh` both passed strict application types, formatting and 13 + 101 + 33 tests with no skips or failures. The 44 vendor diagnostics are unchanged. Repeat the [public chat checks](simulator.md#live-quality-and-media-errors) and verify changing messages, memory and resume again.
+
+### Local build 117
+
+Exported `7c557d33a121cdb0b246cf8405d379ee1335c410` to an empty directory. The only runtime change since 116 is in `liveChat.ts`. Followed the [build 116 commands and checks](#local-build-116) with `BUILD_NUMBER=117`, once with `VEGA_TARGET=aarch64` and once with the default ARMv7 target. Used the same SDK 2.0.15159 and host. Strict application checks, VPT validation, ABI and all 14 package entries passed for each. The same vendor compatibility notices appeared. The 123 files still matched the archive. Both copies in the ignored local `dist/` and their sidecars matched the originals. Independent SDK validation and extraction succeeded. No test markers, memory probes or allocator override in the 18 extracted files per target.
+
+| Local package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-117-aarch64.vpkg` | 2,041,787 | `cf0c8cc143f3e00c147873605c9342da6509372277b145977d4fe3b875c47e12` |
+| `bilibili-vega-1.0.1-117-armv7.vpkg` | 2,001,048 | `302028bbae462641e239b7b37d7062d6f753a30bc8786b2d4089b9e391ad5816` |
+
+The AArch64 package was verified before every installation in a new, empty simulator. The ARMv7 checks were offline. No real device, account, external publication or replacement.
