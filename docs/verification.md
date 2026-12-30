@@ -2141,3 +2141,23 @@ Used 112 then 105, followed by 105 then 112 in four empty AArch64 guests. Both h
 | 4K 2 | 206.66 / 175.36 / 157.62 | 220.85 / 153.33 / 153.48 | 215.72 / 162.92 / 143.95 | 239.78 / 172.31 / 172.45 |
 
 All four runs passed all 216 flag checks each. The 24 room image pairs changed. Each cast advanced and returned to empty transport. No matching incident. The median paired difference at ten seconds favored 112 by 6.70 MiB, with lower PSS on seven of ten exits. The two room readings improved by 4.57 and 6.17 MiB. After Home, 112 had **higher** PSS in eight of ten comparisons, with a median paired increase of 3.07 MiB and a maximum of 28.50 MiB. Playback PSS was also higher in eight pairs, by a median of 3.95 MiB over all ten pairs. Some differences predated cleanup. Results varied even for identical packages. Withhold this policy from the final build and test whether ordering the free-page hint before collection changes the result.
+
+### Returning free pages before idle collection
+
+Private AArch64 build 115 used `4802d4b`, the room data of 112 and a change in ordering. It asks the existing native module to return free pages before the optional idle collection. A successful collection permits a final trim. There is still just one collection per retired session. No extra Home or playback timer. Same SDK, [isolated build and package checks](#how-a-warm-return-repeated-a-live-outage). SHA-256 `b77a405317f7586667f827fb6505d474e3e83adab381e88449b7f27f580a20a2`.
+
+Repeated the five [quiet exits](simulator.md#quiet-library-after-back) twice on empty guests. Compared in order with the two earlier 105 runs. Both 115 runs followed the original two pairs, so ordering and other run variation remain possible. All 432 flag observations, 12 moving room pairs and eight cast clocks passed. The process survived each Home with no transport on return and no matching crash report. Main PSS in MiB follows the same 4.5 s / 10 s / background convention.
+
+| Media | First 115 run | Second 115 run |
+| --- | --- | --- |
+| Rolling room | 161.43 / 132.65 / 132.79 | 160.06 / 135.57 / 135.69 |
+| HLS 1 | 162.72 / 143.35 / 142.00 | 160.02 / 141.88 / 142.02 |
+| 4K 1 | 234.79 / 151.16 / 145.89 | 197.16 / 155.43 / 155.56 |
+| HLS 2 | 176.46 / 146.03 / 146.16 | 183.45 / 151.66 / 149.79 |
+| 4K 2 | 203.50 / 149.27 / 149.23 | 205.47 / 157.80 / 154.99 |
+
+All ten library observations at ten seconds were lower than their [matched 105 values](#reversing-the-quiet-library-comparison). The median paired saving was 10.13 MiB. The two medians were 162.37 and 147.65 MiB. Mean USS fell from 132.15 to 118.44 MiB. For the rolling room alone the mean at ten seconds fell from 140.74 to 134.11 MiB. The median paired difference during playback was 0.48 MiB higher on 115, with five lower readings and five higher.
+
+After the subsequent Home, mean main PSS rose from 144.50 to 145.41 MiB, median from 143.05 to 146.02 and maximum fell from 158.45 to 155.56. Mean USS rose from 116.98 to 117.37 MiB. Seven background readings were higher. This supports earlier reclamation in the library. It does not establish a background improvement. Keep the budget warning and test Home directly during longer playback.
+
+Two assertions for call order and a failing first trim failed on `4802d4b`. On `dfac1b3` seven focused cases passed, including late release, rapid replay, Home, remote input and an unavailable or throwing collector. Node 24.24.0 on the host passed `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak`. The isolated `sh docker/check.sh` passed strict application checks with the 44 known vendor diagnostics, formatting and 13 + 101 + 26 tests with no failures, skips or cancellations, matching the host.
