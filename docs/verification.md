@@ -4,6 +4,14 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
+**Local build 117** on `perf/background-memory` uses [source `7c557d3` and these two SHA-256 checksums](#local-build-117). It has not been published. The first long run [stopped on a simulator audio error](#build-117-interrupted-run-and-audio-control). A fresh guest [completed 30 minutes of public live playback](#build-117-completed-public-live-session) with 1,800 full media checks, 30 changing picture pairs and 10 connected chat checks. Main PSS was 191.57 MiB at the median, 202.20 MiB at peak and 165.42 MiB after 58 seconds on Home. The first return reached full media flags in 2.255 s. The [150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq) remains at risk.
+
+- A recent successful fallback can now [guide the next fresh live request](#return-with-a-stale-backup). In controlled outages the same working route restored three media flags in about half a second. Reversing the outage while away took 3.5 seconds, slower than starting on a newly healthy primary.
+- In [matched room and cast tests](#returning-free-pages-before-idle-collection), PSS ten seconds after Back was lower on all ten quiet exits, with a median paired saving of 10.13 MiB. A later Home showed no consistent improvement. See the [native allocation experiment](#process-wide-allocation-policy) before trying new languages.
+- [Chat recovery](#chat-after-incomplete-events) now tolerates isolated incomplete packets after authentication. The full offline run passed 147 tests.
+
+### Prior checkpoints
+
 **Local build 103** uses [source `c08dc16` and these two SHA-256 checksums](#local-build-103) on `perf/background-memory`. The client [reduces copies when decompressing chat](#compressed-live-chat-batches) and requests collection after the retired media adapter finishes cleanup while the app is hidden. In [12 matched simulator casts](#build-103-cast-comparison), median background PSS fell from 152.52 to 144.72 MiB for HLS and from 168.79 to 158.17 MiB for 4K MP4. Playback memory varied. [Guest controls, video resume and short live playback](#build-103-guest-playback-and-focus) passed. The background budget remains a risk, especially after 4K or live playback.
 
 On [a 30-minute CS2 stream](#build-103-long-cs2-session) build 103 changed lines automatically around a brief interruption. Main PSS was 197.58 MiB at the median, 215.35 MiB at peak and 173.58 MiB after 58 seconds in the background. Live return took 20.68 seconds once, then 2.38 and 2.69 seconds on repeat. See the [optimization handoff](#build-103-handoff) before changing the player.
@@ -2234,3 +2242,40 @@ Used [the same H.264 packet comparison](simulator.md#live-quality-and-media-erro
 | Empty new guest, H.264 + AAC | Playing at 25 s | 3/3 | 0 / 0 |
 
 The video-only session had the expected two flags throughout. The fresh AAC control passed all 13 three-flag checks. Stop cleared transport after each run. No matching crash report. Restored the unchanged fixture routes. This follows the [earlier audio failure across versions](#audio-failure-after-switching-episodes) and implicates audio output in that simulator boot. It does not identify a host cause or establish TV audio behavior. Retained bounded retry with the visible Retry action. An app restart alone did not clear this condition.
+
+### Build 117 completed public live session
+
+Used a new AArch64 guest after the [audio control](#build-117-interrupted-run-and-audio-control). A missing search field in the automation tree required focusing the input and reading it again. Opened the first public CS2 result. OK to the first of two consecutive full readings took 2.753 seconds. The picture changed. One empty focus sample interrupted the setup before timing playback. The next read showed the expected Statistics button and full media flags. Added bounded rechecks to the private driver. Restarted all three [ten-minute windows](simulator.md#live-quality-and-media-errors) from the beginning without changing the installed package.
+
+| Window | Full / partial / empty flags | Main PSS median / P95 / max in MiB | USS median / P95 / max in MiB |
+| --- | --- | --- | --- |
+| Off | 600 / 0 / 0 | 179.79 / 186.93 / 187.88 | 154.30 / 161.43 / 162.38 |
+| Danmaku only | 600 / 0 / 0 | 191.57 / 196.29 / 196.32 | 165.87 / 170.60 / 170.62 |
+| Chat only | 600 / 0 / 0 | 197.65 / 201.73 / 202.20 | 171.95 / 176.03 / 176.50 |
+| Combined | 1,800 / 0 / 0 | 191.57 / 200.58 / 202.20 | 165.87 / 174.89 / 176.50 |
+
+All 30 image pairs changed. The player clock advanced from 1:07 to 31:49 including menu time. Four checks showed Auto at tier 250, line 1 of 2 and zero observed drops. Received all 360 main memory samples with at most 5.005 s between readings within each phase. Main swap PSS and DRM were zero. This is one broadcast with fixed overlay order. Compared with [build 103](#build-103-long-cs2-session), median PSS was 6.01 MiB lower and peak was 13.15 MiB lower. The two public sessions were not synchronized, so these are observed differences only.
+
+All ten scheduled chat observations showed connected status and visible rows, compared with five of ten on 116. Three of ten five-second pairs changed. None showed the incomplete-data label. A separate minute-spaced series had seven reads with connected status and rows, plus one empty read. All five pairs with rows at both ends changed. This confirms fresh events during the sample. It cannot establish that this broadcast delivered the same malformed bytes as the earlier run. No content retained.
+
+On three one-minute Home visits, measured from launch dispatch to the first of two full flag readings at 250 ms intervals. Each return kept the same process. All three image pairs changed. All 20 additional one-second readings after visits two and three were full. The final quality menu still reported Auto at 250 on line 1 of 2. The player did not need a fallback in this run.
+
+| Visit | First background with zero flags (s) | Main PSS at 58 s (MiB) | First visible (s) | Ready (s) |
+| --- | ---: | ---: | ---: | ---: |
+| After the three windows | 1.904 | 165.42 | 0.233 | 2.255 |
+| Repeat 1 | 1.901 | 168.86 | 0.211 | 2.251 |
+| Repeat 2 | 0.403 | 170.91 | 0.217 | 2.260 |
+
+All three background observations exceeded budget. The first was 8.16 MiB below the first [103 reading](#build-103-long-cs2-session). The additional 5.50 MiB across the three visits merits a longer repeat series. Three readings cannot establish unbounded growth. Readiness is a playback-state measure, with motion checked separately. The public room did not recreate the earlier slow route. Use the [controlled comparisons](#return-with-a-stale-backup) for that case.
+
+Back restored the first result and cleared all flags by 0.90 s. Main PSS fell from 188.90 MiB at 4.5 seconds to 171.85 at 5.5 and ten seconds. At 25.5 seconds it was 171.82. The within-visit drop includes the old allocator hint. After another minute on Home, the 58-second reading was 171.95 MiB. The same process returned to the result with no media. The filtered observer showed no sink, player or cleanup errors on this boot. No matching crash report.
+
+### Build 117 remote and on-demand playback
+
+Fresh AArch64 profile with the [same Popular grid and public episode](#build-103-guest-playback-and-focus). All 12 moves in three Right, Down, Left, Up circuits reached the expected cards and returned to the initial focus. Median / P95 / maximum were 349 / 395 / 395 ms from dispatch to observed focus, compared with 371 / 411 / 411 ms on 103. This includes VDA, Appium and polling. It cannot establish a change in frame time on a TV.
+
+Opened `ep32374` through Search. The first full reading of two consecutive checks arrived after 2.753 s, followed by a changing picture. The DASH clock advanced from 9 to 55 seconds over a 45-second observation with controls open. All 46 one-second observations were full. Both image pairs changed. PSS was 148.87 / 151.96 / 152.03 MiB and USS was 124.03 / 127.12 / 127.19 MiB. First Home cleared flags by 0.86 s. PSS at ten seconds was 141.145 MiB, against 143.67 MiB on 103. Waited 12 seconds before launching again.
+
+Continue Watching retained focus with all six reads empty over 2.52 seconds. After OK the first single flag arrived at 6.53 s, followed by three at 6.76 s. The older 103 run took 2.32 s. The picture changed and the clock advanced from 63 to 74 seconds. Back restored the original card with empty flags by 0.91 s. Main PSS was 154.26 MiB at 4.5 seconds and 147.03 at 5.5 and ten seconds.
+
+Reopened the same episode. One automation read missed the editable field. A second read confirmed the query was already entered before submission. Repeated Home twice. Both prompts stayed at zero flags for six checks over 2.5 seconds each. PSS after ten seconds away was 149.585 and 152.698 MiB. OK restored three flags in 2.253 and 2.502 s. The clock advanced from 94 to 102 and 111 to 119 seconds across the two visits, with motion. Same process, no matching incident, media error or sink callback. The first slow return did not repeat. Its cause remains unknown.
