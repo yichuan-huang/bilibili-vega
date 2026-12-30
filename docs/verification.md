@@ -1367,3 +1367,39 @@ Both Back commands during 69's delayed playlists returned to the right card with
 ### Memory sampler timeline
 
 The previous host CLI accepted only one phase per invocation. Three separate invocations reset the clock, so raw output needed manual alignment before calculating a residual. Added the [ordered phase option](simulator.md#read-only-sampling) and kept the single phase format. A new test first failed when loading the CLI. `node --test tools/memory.test.cjs` passed 7/7 after the change. A temporary synthetic observer checked the actual CLI on Node 24. The disabled run never called the observer. With the marker, samples at 0, 5,002 and 10,002 ms produced the expected synthetic 10,000 KiB residual, zero gaps and private file mode 0600. These are fixture values. Next use this option alongside the cast controls on the simulator.
+
+### Canceling an adaptive startup
+
+Repeated the [two-origin cancellation test](simulator.md#two-live-origins) on fresh AArch64 simulators. Used the SDK, strict gate, VPT and package checks above. The starting diagnostic 69 used the retry logic in `8cee03b`. The network-only pilot 70 had SHA-256 `2fea632171384b283e2b2ec837c1061d0c0b798a76192b52f99584ee6c12cbb7`. The combined pilot 71 had SHA-256 `0c3d1253177f6b06d1300b545e7e017b688215b4c1e9617f5a6edb398b9c4f05`. All kept the synthetic room responses in a private package.
+
+- In 69 an additional early Back check read a transient player focus before the card was ready. Repeated after waiting explicitly for the card. The five playlist and five segment interruptions then returned to the correct room. Seven of ten healthy replays generated two requests for the initial segment. Two adapter timeouts occurred within the ten measured cases, plus one on the interrupted focus check.
+- In 70, destroying the networking engine stopped duplicate reads. The foreground load remained blocked when its internal preload manager ignored the abort. Both earlier cancellations and all five timed playlist cancellations hit the four-second cleanup deadline. The first four replays took 4.28–4.53 s. The fifth still showed only one flag at 14 s. The server recorded a line change before a later successful picture. Back then cleared the player. Stopped this trial before the segment sequence. A concurrent compilation affected part of 69 and 70. Both guests had no matching app incident in SDK history or the export.
+- In 71, the adapter waited for the player and network to finish independently. The pinned preload manager propagated canceled loads to an attached player while leaving independent preloads alone. The [build helper](../tools/vega-shaka.cjs) checks the source digest and marks the change in source and package notices. `c133653` contains both changes. Tests for abort, destruction after an abort error and the canceled load result failed before the corresponding fixes. `9c0d8a0` added a two-line sender test. Typecheck passed with 44 pinned vendor diagnostics. Host tests passed 13 + 79 + 24 with no skips.
+
+| Same ten immediate replays | 69 | 71 first | 71 repeated in the same process |
+| --- | ---: | ---: | ---: |
+| Back to card in s, median / P95 / max | 0.55 / 0.62 / 0.62 | 0.56 / 0.61 / 0.61 | 0.55 / 0.59 / 0.59 |
+| OK to three flags in s | 3.12 / 4.52 / 4.52 | 0.81 / 1.10 / 1.10 | 0.78 / 1.36 / 1.36 |
+| PSS at 1.5 s after the final Back per play in MiB | 192.30 / 202.33 / 202.33 | 209.37 / 216.16 / 216.16 | 217.34 / 224.41 / 224.41 |
+| Correct card, moving image and same process | 10/10 | 10/10 | 10/10 |
+| More than one initial segment request on replay | 7 | 0 | 0 |
+
+The 71 guest also passed both two-second cancellations with no second playlist request. All 20 replays had one playlist and one initial segment on the healthy path. No cleanup timeout through those checks. The delayed primary trials gave 7.95, 8.02 and 7.56 s to three flags. The two delayed high origins gave 17.84, 19.04 and 17.97 s. A transient 503 and a transient timeout with a bad secondary recovered on the first line at 10000 in 1.63 and 5.72 s. The two all-fault cases presented Retry at 29.82 and 29.77 s and recovered in 0.92 and 0.98 s after clearing the fault.
+
+The faster runs create more sessions per minute and started the timed replay test with higher PSS. Repeat at fixed spacing with separate guest boots and five minutes after exit before assessing memory. Next verify the same paths with the unmodified receiver and an independent historical JavaScript/TypeScript control.
+
+Replayed eleven starts in the same 71 guest using the checked-in `--rooms` server. All had moving pairs, the intended quality and line, original focus and zero flags on exit. Both transient failures with an unresponsive secondary stayed at 10000 on the primary. This was a functional check during compilation of the historical packages. Through the final replay there was no observed cleanup timeout, app incident in the guest history or matching exported report.
+
+### Historical AArch64 migration controls
+
+The original ARMv7 artifacts remain unchanged. For this additional simulator control, extracted A from `ec241338cea7441eb7ac1eb6930bc919086da0cd` and B from `5b2e05dbe7a3ed4abe340a9704a8013a6e52bbbc`. These are the first baseline and the completed strict migration. Both use the original package identity and the original player build. Do not install these over an existing app.
+
+- In each private archive copied only `docker/build.sh`, `docker/verify.sh` and `docker/verify.py` from `0c2718a` to apply the same target and metadata checks. Changed the type check to `npm run typecheck --if-present` in both and added `npm test` and `npm run test:client` immediately after it. Application files, lockfiles, player preparation and Dockerfiles came from the respective snapshot. The lock hashes include the harness dependencies and differ from the untouched upstream hash in section A.
+- Ran `docker compose -p bilivegaab run --build --rm -T -e VEGA_TARGET=aarch64 -e BUILD_NUMBER="$n" build sh docker/build.sh` with 5 and 6 respectively. Both passed 13 + 6 tests, ABI, VPT and 14-entry verification. No skipped tests. A had no typecheck command. B passed the strict application gate with the same 44 known third-party diagnostics.
+
+| Version | Lockfile SHA-256 | Package bytes | AArch64 SHA-256 |
+| --- | --- | ---: | --- |
+| 0.8.7 A, 5 | `c445a939aae1583c52d00b9c3c8ad36cc740f54e4046e4cad67acf6e6263c9b2` | 1,964,142 | `d1faea23c2afd584fa879dbcdba639ff5c6cc21325c9d6960e76bc6dfbba5c0b` |
+| 0.8.7 B, 6 | `8eccf19528a2ac34249feae894d30ace409a678fb63186bd0009117aa744ec58` | 1,971,884 | `c2917fc0b2cbd12de7a489ac11de4b5973c46f77aa5fc82f41713bdbc11890d9` |
+
+Next run the same local clips through each original receiver on separate empty guests. Keep this comparison separate from the comparison of the independent releases.
