@@ -1668,3 +1668,42 @@ Used the public title and author to match both results again after the grid orde
 - The third room was live and offered only TS tier 10000. Four tries alternating the two lines received no playlist. Error 1003 from manifest loading and Retry at 34.41 s. Independent anonymous host requests using the same service logic reached the room API, then both HLS playlist requests timed out after 20 seconds each. There was no media for the decoder. The same access limitation affected an earlier room. No local evidence for changing the retry deadline or the supplied hosts.
 - The other room was AVC at 2560 × 1440. Repeated 30-sample fragments over 22,500 units of a 90,000 Hz clock indicate 120 source frames per second. This is an inference from the container, not a measured display rate. Only tier 10000 was offered. Some segments contained four such fragments. An 11-segment, 7.89 s public playlist included several 0.08 s segments. Of 147 media responses between 2.3 and 2.7 MB, the median took 1.783 s. Over a 192 s observation, only 287/768 reads had all three flags, 147 had none and four of seven image pairs moved. Both fMP4 lines played with interruptions. The TS fallback timed out.
 - Private diagnostic 93 tested prefetch settings in that same public room. SHA-256 `f9c3330795f41991b3b47528af677f302cf23c47f9dc1893d8478d05fae3009a`. Same build gates. With limit four and a four-segment delay, 479/768 full, six zero and a reset clock. Only the first portion has internal timing observations. With limit three and the normal starting point, 472/768 full, 12 zero and a reset clock. These trials did not establish stable playback. Next separate transfer and playback limits using a synthetic 1440p120 source on the same simulator.
+
+### Local 1440p frame-rate control
+
+Encoded two 125 s AVC High Profile test patterns at 2560 × 1440 and a 20 Mbps target with FFmpeg, 48 kHz AAC and the same frame times for keyframes. At 120 fps used GOP 120 and a forced IDR every 250 frames. At 60 fps used GOP 60 and an IDR every 125 frames. With 0.07 s fMP4 HLS cuts both yielded 180 segments, including sixty 0.083333 s segments. FFprobe confirmed 120/1 at level 5.2 and 60/1 at level 5.1. The encoder chose different profile levels. The clip is independent of the original program.
+
+- On diagnostic 93 in the live room path with limit two, removing network delays gave 241/352 full flags, 111 partial, 3/4 motion and 3/3 sound checks. The median time to receive a roughly 2.5 MB segment was only 38 ms. Simulating the observed small and large segment delays gave 164/352 full flags, 188 partial, 2/4 motion and 3/3 sound checks. The first run already had playback problems, so higher download concurrency alone cannot solve them.
+- Switched to the uninstrumented release receiver with no added segment delay. Used a complete VOD playlist and a rolling ten-segment playlist of the same fragments. Cast does not enable the live room prefetch setting. Used opposite visit order on the two builds. Each visit included a 7 s startup allowance and 64 roughly one-second observations spanning 63 s, followed by Stop and a five-second wait. The receiver clock has one-second granularity. Time jumps can hide live waits.
+
+| Build | Playlist and source fps | Full reads / 64 | Clock advance in s | Main PSS median / P95 / maximum in MiB |
+| --- | --- | ---: | ---: | ---: |
+| 9 | Complete 60 | 64 | 62 | 259.1 / 263.1 / 263.9 |
+| 90 | Complete 60 | 64 | 63 | 234.9 / 240.1 / 240.1 |
+| 9 | Rolling 60 | 64 | 62 | 213.5 / 216.4 / 216.4 |
+| 90 | Rolling 60 | 64 | 63 | 203.6 / 207.1 / 207.7 |
+| 9 | Complete 120 | 43 | 49 | 268.9 / 274.5 / 275.4 |
+| 90 | Complete 120 | 41 | 49 | 230.4 / 236.9 / 238.5 |
+| 9 | Rolling 120 | 35 | 61 | 205.5 / 210.1 / 211.9 |
+| 90 | Rolling 120 | 39 | 63 | 229.0 / 237.8 / 237.8 |
+
+The 60 fps visits had all four motion checks. Each 120 fps visit had three. All four audio windows per visit had signal. No increase in full memory pressure, transfer abort or matching app incident. Stop cleared every visit. The rolling 120 fps PSS is higher on 90, where it followed three other plays. Compare order before attributing it to the release. The same 120 fps issue occurred with local media on the previous public version. Amazon's [Vega media overview](https://developer.amazon.com/docs/vega/2.0/media-player) lists AVC at 4K60 and recommends checking playback capabilities on the target. That listing does not establish 1440p120 support. Next query the simulator and repeat in the opposite order.
+
+The reverse order used another clean simulator per version with the same source, duration and collection script.
+
+| Build | Playlist and source fps | Full reads / 64 | Clock advance in s | Main PSS median / P95 / maximum in MiB |
+| --- | --- | ---: | ---: | ---: |
+| 9 | Complete 60 | 64 | 63 | 251.4 / 253.8 / 255.4 |
+| 90 | Complete 60 | 64 | 63 | 243.3 / 245.7 / 245.9 |
+| 9 | Rolling 60 | 64 | 63 | 213.5 / 217.6 / 217.6 |
+| 90 | Rolling 60 | 64 | 62 | 203.7 / 208.1 / 208.2 |
+| 9 | Complete 120 | 41 | 49 | 237.9 / 249.3 / 249.6 |
+| 90 | Complete 120 | 45 | 49 | 251.7 / 256.6 / 256.6 |
+| 9 | Rolling 120 | 37 | 63 | 242.7 / 249.4 / 250.6 |
+| 90 | Rolling 120 | 39 | 63 | 206.4 / 216.9 / 216.9 |
+
+At 60 fps, all 512 state observations across both orders and versions had three flags. All 32 picture pairs changed. At 120 fps, the rolling median PSS on 90 was 206.4 MiB when first and 229.0 MiB when last. On 9 it was 205.5 and 242.7 MiB respectively. Order affects the result more than the difference between versions. The 49 s advance on a complete 120 fps playlist repeated across both orders and releases. All 64 output windows across both orders and versions had signal. No matching incident. Closed and verified idle media after each case.
+
+Diagnostic 95 queried the W3C media capability API in a fresh simulator using the same AVC levels and a 20 Mbps input with AAC audio. Two attempts stopped on required properties of the SDK declarations. Supplied `hasAlphaChannel` and the audio fields. The final build passed strict checking, VPT and the 14-entry comparison. Private AArch64 SHA-256 `86558737a53d4699c7b03148e87e51b114f7b02fb343577c58409adc968d72b3`. The API reported support, with smooth and power-efficient flags false, for both frame rates. The bundled JavaScript adapter initializes the smooth flag before querying video decoders, so this flag cannot distinguish these cases. A separate codec-only query returned no maximum. Do not use this result to reject a playable stream.
+
+The single-tier 1440p120 room remains a known limitation on this simulator. It offers no lower tier for the normal downgrade path. The transfer experiments could not fix the local 120 fps control. Do not raise prefetch globally or infer a physical decoder limit. Release code remains at build 90. Next verify the supported playback paths, interruptions, memory, remote behavior and release integrity.

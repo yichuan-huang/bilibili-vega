@@ -6,7 +6,10 @@
 
 播放和遥控器测试在 AArch64 Vega 模拟器上进行。ARMv7 电视包已通过构建和包校验，实际电视上的内存、帧率和音画同步仍待真机验证。详见[本次验证结果](docs/verification.md#current-results)。
 
-**已知限制**　两次各半小时的直播结束后，模拟器中应用切到后台的主进程 PSS 仍约为 188 和 214 MiB，均超过 [Amazon 公布的 150 MB 后台预算](https://developer.amazon.com/docs/vega/2.0/faq)。离开应用期间，系统可能结束进程。详见[内存和恢复播放记录](docs/verification.md#home-and-exit-after-each-live-run)。
+**已知限制**
+
+- 两次各半小时的直播结束后，模拟器中应用切到后台的[主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)，均超过 [Amazon 公布的 150 MB 后台预算](https://developer.amazon.com/docs/vega/2.0/faq)。离开应用期间，系统可能结束进程。
+- [一路 1440p120 直播](docs/verification.md#high-frame-rate-case-and-a-ts-only-room)在模拟器上有卡顿。如果房间提供其他档位，可尝试较低帧率或画质。部分 TS 播放列表在两条线路上均超时，可换房间或稍后重试。
 
 ## 遥控器操作
 
@@ -30,6 +33,8 @@ docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.
 请在干净的源码快照上依次构建。通过校验的包和摘要保存在 `dist/`。ARMv7 用于电视，AArch64 用于 Apple Silicon 模拟器。升级时递增 manifest、npm 版本和构建号。宿主机可用 Node 22.14 以上版本执行 `npm ci --ignore-scripts`、`npm run typecheck`、`npm test`、`npm run test:client` 和 `npm run test:soak`。
 
 ## 安装
+
+从 [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases) 下载安装包和配套的 `.sha256` 文件，也可以自行构建。下例使用 `dist/` 下的 ARMv7 文件。如果使用下载的文件，请切换到实际下载目录。
 
 在宿主机安装并激活 Vega SDK，配对已授权的开发设备。确认架构、包摘要和现有安装状态。若同包名已存在，确认要升级后再继续。将 `DEVICE` 替换为实际序列号。
 

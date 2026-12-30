@@ -6,7 +6,10 @@ A community Bilibili client for the third-generation Fire TV Stick 4K with Vega 
 
 Playback and remote checks use the AArch64 Vega simulator. The ARMv7 TV package has passed build and package checks. Actual Fire TV memory, frame rate and audio sync still need hardware measurements. See [the current results](docs/verification.md#current-results).
 
-**Known limitation.** After two half-hour live sessions, the simulator still used about 188 and 214 MiB of main-process PSS in the background. Both exceed [Amazon's 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq). The system may stop the app while you are away. See [the measurements and return behavior](docs/verification.md#home-and-exit-after-each-live-run).
+**Known limitations**
+
+- After two half-hour live sessions, the simulator's main process used [179 and 205 MiB of PSS in the background](docs/verification.md#build-90-cs2-category-and-home). Both exceeded [Amazon's 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq). The system may stop the app while you are away.
+- A [1440p120 live stream](docs/verification.md#high-frame-rate-case-and-a-ts-only-room) stuttered on the simulator. Choose a lower frame rate or quality if the room offers one. Some TS playlists timed out on both lines. Try another room or retry later.
 
 ## Using the remote
 
@@ -32,6 +35,8 @@ Use a clean checkout and run one target at a time. Only verified packages are co
 For host tests, use Node 22.14 or newer and `npm ci --ignore-scripts`. Run `npm run typecheck`, `npm test`, `npm run test:client` and `npm run test:soak`. The type gate checks all project files and compares the known vendor declaration diagnostics against a pinned list.
 
 ## Sideload
+
+Get the package and its matching `.sha256` file from [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases) or build them locally. The example uses the ARMv7 files in `dist/`. For downloaded files, use your download directory instead.
 
 Install and activate the host Vega SDK. Pair an authorized device in developer mode. Confirm the architecture, verify the digest and inspect installed applications before installing. Stop if this package is already present unless you intend to upgrade it. Supply the actual device serial in place of `DEVICE`.
 
