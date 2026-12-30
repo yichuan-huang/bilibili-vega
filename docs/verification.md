@@ -4,6 +4,10 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
+**1.0.1 build 90** uses [source `c157714` and these two SHA-256 checksums](#delivery-verification--101-build-90). Only documentation changed after the build. See the [release scope](#build-90-basic-playback-and-handoff) for the final checks and deferred tests. Earlier results describe the named builds.
+
+On the Apple Silicon Vega simulator, two 30-minute CS2 sessions had moving pictures at all 60 sampled pairs. [Automatic quality](#build-90-cs2-category-and-home) and [original quality](#original-quality-on-build-90) used 188.6 and 208.1 MiB median main-process PSS, respectively. Both returned from Home. Background PSS remained above budget. [High-frame-rate playback and TS playlist access](#high-frame-rate-case-and-a-ts-only-room) have limitations. See the [build 90 release receiver](#build-90-release-receiver) for interruption tests, including one incomplete run.
+
 Use the [simulator guide](simulator.md) to repeat these checks. See [architecture](../Architecture.md) for the ownership of media, network and remote state. Earlier checkpoints and rejected experiments appear below in chronological order. The last checkpoint records the next step at that revision.
 
 | Question | Where to start |
@@ -11,7 +15,7 @@ Use the [simulator guide](simulator.md) to repeat these checks. See [architectur
 | Which snapshots isolate the migration? | Sections A and B below plus the [matching AArch64 builds](#historical-aarch64-migration-controls) |
 | What was broken on the public release? | [Build 9 controls](#remote-and-process-lifetime), [simulator memory](#simulator-memory) and [reproduction steps](#paired-guest-procedure) |
 | How do focus, video and memory compare? | [Remote grid](#remote-grid-comparison), [quick input after Back](#back-immediately-followed-by-a-direction), [episode comparison](#same-episode-on-builds-9-and-64) and [Home](#build-64-suspension-cold-starts-and-longer-live-returns) |
-| What happens in a match or a network outage? | [Two half-hour CS2 sessions](#two-half-hour-cs2-sessions), [line recovery](#live-playlist-retry-tradeoff) and [immediate replay](#canceling-an-adaptive-startup) |
+| What happens in a match or a network outage? | [Build 90 live sessions](#build-90-cs2-category-and-home), [line recovery](#live-playlist-retry-tradeoff) and [immediate replay](#canceling-an-adaptive-startup) |
 | Which results still need confirmation? | [Background memory](#home-and-exit-after-each-live-run), [sound timing](#packaged-media-timing-control) and [an isolated output failure](#audio-failure-after-switching-episodes) |
 
 Physical Fire TV testing remains deferred. Retain TypeScript and C++ pending device measurements. The simulator uses a different architecture, decoder and audio path. The native release and allocation changes measurably affect resource use on the simulator. No third-generation stick measurement identifies a repeatable CPU hotspot for a Rust trial. Reconsider one isolated module only after matching device runs show a remaining bottleneck, with equivalent output, improved end-to-end metrics beyond run-to-run variation and no material playback regression.
@@ -1707,3 +1711,31 @@ At 60 fps, all 512 state observations across both orders and versions had three 
 Diagnostic 95 queried the W3C media capability API in a fresh simulator using the same AVC levels and a 20 Mbps input with AAC audio. Two attempts stopped on required properties of the SDK declarations. Supplied `hasAlphaChannel` and the audio fields. The final build passed strict checking, VPT and the 14-entry comparison. Private AArch64 SHA-256 `86558737a53d4699c7b03148e87e51b114f7b02fb343577c58409adc968d72b3`. The API reported support, with smooth and power-efficient flags false, for both frame rates. The bundled JavaScript adapter initializes the smooth flag before querying video decoders, so this flag cannot distinguish these cases. A separate codec-only query returned no maximum. Do not use this result to reject a playable stream.
 
 The single-tier 1440p120 room remains a known limitation on this simulator. It offers no lower tier for the normal downgrade path. The transfer experiments could not fix the local 120 fps control. Do not raise prefetch globally or infer a physical decoder limit. Release code remains at build 90. Next verify the supported playback paths, interruptions, memory, remote behavior and release integrity.
+
+### Build 90 release receiver
+
+Repeated the [two interrupted-start tests](#interrupting-a-slow-stream-on-the-release-receiver) on clean AArch64 simulators. In the first playlist attempt, four replays passed. After Stop at 4.02 s on the fifth, the probe did not confirm playback within 18 s and missed its next deadline. The process survived and the final Stop cleared the transport. No matching incident. A later host check returned HTTP 200 for the healthy playlist and first fragment in under 3 ms each. That check cannot establish their state at the time of the miss. This incomplete run is separate from the two complete trials below.
+
+| Median / P95 / maximum per complete trial | Delayed playlist | Delayed segments |
+| --- | ---: | ---: |
+| Stop or Back to idle, 10 in s | 1.44 / 1.53 / 1.53 | 1.45 / 1.53 / 1.53 |
+| Healthy URI to three flags, 10 in s | 0.54 / 0.62 / 0.62 | 0.55 / 0.68 / 0.68 |
+| Warm main PSS, 12 in MiB | 153.65 / 161.04 / 161.04 | 151.90 / 170.90 / 170.90 |
+| Cycling, 40 in MiB | 177.06 / 195.65 / 205.18 | 174.81 / 194.58 / 197.29 |
+| Five minutes idle, 60 in MiB | 167.76 / 167.76 / 167.76 | 171.19 / 171.19 / 171.19 |
+| Last minute minus warm median, MiB | +14.11 | +19.29 |
+
+All 20 replays had changing pictures, advancing clocks and the original process. Both runs ended with zero flags, the original card, no cleanup timeout and no matching incident. Maximum sampling gap 5.03 s. The repository command for each profile also reported empty transport, playback at 3 and 7 s, then empty transport again. A targeted check of the missed time follows.
+
+In a fresh guest, stopped the delayed playlist at 4.035, 4.035 and 4.034 s and immediately sent a healthy stream after the transport cleared. All three replays reached three flags in 0.539, 0.563 and 0.548 s. Each advanced three seconds with a changed picture, returned focus and cleared the media state. The earlier timeout did not recur. Its cause remains unknown.
+
+### Build 90 basic playback and handoff
+
+The final release scope was reduced to everyday VOD, live playback, basic remote controls and a memory sanity check. No further application changes. The [two live sessions](#build-90-cs2-category-and-home) and the [receiver trials](#build-90-release-receiver) above used this exact simulator package.
+
+On 2026-12-30, used the same AArch64 guest after the targeted trial. Searched for the public episode `ep32374` as a guest, opened it, returned to Continue Watching, then reopened twice. OK to a nonblank picture with three media flags took 2.523, 2.280 and 1.953 s (median 2.280, P95 and maximum 2.523). These measurements include the sampling delay. The first two picture pairs moved. The third pair had weak change, so the check also required movement and clock progress after resume.
+
+- Canceled a four-step preview with Back. The original clock continued from 6 to 9 s. Repeated the preview and confirmed with OK, reached 57 s and reopened at 60 s. Pause reduced the flag count to one. After resume, the clock advanced from 62 to 65 s with a changing picture and all three flags.
+- Back returned to the original card and cleared the flags. The process stayed the same. Main PSS was 163.9 MiB before the episode, 164.8 / 169.9 / 171.8 MiB at the three picture checks and 172.2 MiB after resume. The first read after Back was 172.6 MiB and the next six seconds later was 163.3 MiB, 0.6 MiB below the starting point. These are short spot checks, not a long-run memory bound.
+- No physical installation, real account or social write. Keep TypeScript and C++. Device evaluation remains pending. The next cycle should prioritize background memory, 120 fps playback, TS source availability and the isolated replay miss. Defer fresh repetitions of the extended seek, rapid switching, browsing, migration and suspension comparisons. Their historical results apply to the builds named in each section.
+- For release, run `sh docker/check.sh`, check both sidecar hashes, inspect the outgoing history, push only the reviewed main commit and verify its Checks run. Publish the two build 90 packages and their checksums on [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.1). Verify the public tag and downloads against the local files. SDKs, test builds and raw measurements stay out of the repository.
