@@ -2161,3 +2161,21 @@ All ten library observations at ten seconds were lower than their [matched 105 v
 After the subsequent Home, mean main PSS rose from 144.50 to 145.41 MiB, median from 143.05 to 146.02 and maximum fell from 158.45 to 155.56. Mean USS rose from 116.98 to 117.37 MiB. Seven background readings were higher. This supports earlier reclamation in the library. It does not establish a background improvement. Keep the budget warning and test Home directly during longer playback.
 
 Two assertions for call order and a failing first trim failed on `4802d4b`. On `dfac1b3` seven focused cases passed, including late release, rapid replay, Home, remote input and an unavailable or throwing collector. Node 24.24.0 on the host passed `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak`. The isolated `sh docker/check.sh` passed strict application checks with the 44 known vendor diagnostics, formatting and 13 + 101 + 26 tests with no failures, skips or cancellations, matching the host.
+
+### Local build 116
+
+Exported `dfac1b3d023b67afd5c0f1aea17c7b3a319b6a1e` on `perf/background-memory` with `git archive` into a new directory. Compared all 123 source files with the archive after both builds. No extra inputs outside the output directory. Used SDK 2.0.15159, the pinned lockfile and the default production media paths. No room fixtures, memory logging or allocator settings. The existing Async Storage and W3C Media compatibility metadata warnings remained.
+
+```sh
+mkdir -p dist
+docker compose run --build --rm -T -e BUILD_NUMBER=116 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=116 build sh docker/build.sh
+(cd dist && shasum -a 256 -c bilibili-vega-1.0.1-116-*.vpkg.sha256)
+```
+
+| Local package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-116-aarch64.vpkg` | 2,040,302 | `7e6f4e0422593f93e3083bd06de2998f636f81a3b8324d40010d26ff052fbb97` |
+| `bilibili-vega-1.0.1-116-armv7.vpkg` | 2,001,065 | `bd08000f9c2f190c94fd775daaa54859f2771a49c35fea0a4569bdaa69d8a21a` |
+
+Both builds passed application types, VPT, ABI and all 14 package entry checks. Copied the packages and sidecars to the local ignored `dist/` without replacement. Rechecked SHA-256 and byte equality. Repeated `vpt validate --validate-third-party` and `vpt unpack` with the host SDK. Scanned all 18 unpacked files per target for the private room markers, native instruments and allocator override. No matches. The same scanner detected the room, test playlist, memory probe and `mallopt` in 110. ARMv7 is packaging evidence only. No hardware installation or publication.
