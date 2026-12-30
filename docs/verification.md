@@ -2312,3 +2312,35 @@ Followed the [12-visit protocol](simulator.md#repeated-home-during-the-same-live
 | Ten seconds after Home | 12 | 147.86 / 154.59 / 154.59 | 119.71 / 126.45 / 126.45 |
 
 Background PSS in order was 134.28, 135.54, 137.62, 140.14, 143.07, 147.30, 148.41, 149.78, 151.51, 153.89, 154.59 and 154.39 MiB. It rose 20.11 MiB from first to last. USS rose by the same amount, from 106.13 to 126.24 MiB. Main swap PSS and DRM stayed at zero. The final background PSS was 63.59 MiB above the initial synthetic library. Back from the final return restored the first card with no media and 158.24 MiB PSS after about ten seconds. Growth slowed on the last two visits. This sequence alone cannot distinguish live objects from reusable pages.
+
+### Tracking retired players across Home
+
+Built an AArch64 diagnostic 118 in an isolated archive of `7c557d3` with the [same synthetic room data](#how-a-warm-return-repeated-a-live-outage). Used SDK 2.0.15159 and the same Docker release command with `BUILD_NUMBER=118`. Application types, VPT, ABI, 14 entries and the local SHA-256 check passed. Diagnostic SHA-256 `c7ea780bf38722e34ab1fe8e3db702e6d2bab775cfd270694bc81f3eb3c097cc`. Kept the native memory probe, temporary codegen output and package outside the checkout.
+
+Repeated the [12 visits](simulator.md#repeated-home-during-the-same-live-session) in a new guest. In this copy only, kept weak references to the video element, adaptive player, source description and assigned MediaSource. Counted live references, read the React Native heap counters, and collected numeric totals for process memory, thread count and the [C library allocator](https://sourceware.org/glibc/manual/2.41/html_node/Statistics-of-Malloc.html). Scheduled one reading 1.45 s after the background callback began. Read again at the start of the next active callback before rendering a new player. The external ten-second readings remain the primary measure. Instrumentation can affect allocation and timing.
+
+All 312 one-second observations had three flags. All 30 picture pairs changed. Each Home cleared all media flags by 1.91 seconds. The 12 automatic returns kept the same process. Readiness was 0.504 s at the median, 1.507 s at P95 and 1.507 s at maximum. Back after the last return restored the card with zero media flags and 163.33 MiB PSS. Main swap PSS and DRM were zero.
+
+| External observation | Count | PSS median / P95 / max (MiB) | USS median / P95 / max (MiB) |
+| --- | ---: | --- | --- |
+| Foreground on the same five-second schedule | 69 | 160.46 / 182.63 / 184.26 | 131.95 / 154.11 / 155.74 |
+| Ten seconds after Home | 12 | 149.28 / 159.70 / 159.70 | 120.77 / 131.19 / 131.19 |
+
+External PSS rose from 133.55 to 159.70 MiB across Home visits, up 26.14 MiB before rounding. It ended 68.32 MiB above the initial idle screen. USS rose from 105.04 to 131.19 MiB. The [uninstrumented run](#repeated-live-returns-on-a-controlled-stream) also showed growth. The runs used different packages, so differences between their absolute values cannot measure the cost of the counters.
+
+| Inside the process before rendering again | Return 1 | Return 12 | Change in MiB |
+| --- | ---: | ---: | ---: |
+| Process PSS | 133.50 | 159.65 | +26.15 |
+| Private dirty pages | 56.25 | 82.40 | +26.15 |
+| PSS of anonymous mappings at least 2 MiB in size | 37.71 | 62.27 | +24.56 |
+| JS heap used | 2.2927 | 2.2969 | +0.0042 |
+| JS heap capacity | 8.00 | 8.00 | 0.00 |
+| Allocator bytes in use | 25.53 | 28.03 | +2.50 |
+| Allocator free space | 33.17 | 92.00 | +58.83 |
+| Direct mappings reported by the allocator | 2.48 | 2.48 | 0.00 |
+
+None of the tracked wrappers were reachable via their weak references on any of the 24 reads. This does not prove destruction of every native allocation. The rows overlap and should never be added. Allocator free space can include pages already returned to the OS. The large anonymous ranges account for most of the growth, but size alone cannot identify a specific owner. Replacing the TypeScript player policy would leave this issue unresolved unless ownership changes as well.
+
+In that same process, pressed Home four more times from the synthetic library without starting playback. Each time, spent 11 seconds away, returned to the first card, checked again after three seconds and left it idle until seven seconds. The four background PSS samples at ten seconds were 163.48, 164.11, 164.24 and 164.25 MiB. All four had zero flags and no new player initialization. JS heap used before rendering again rose from 2.62 to 4.81 MiB within the same 8 MiB capacity. There is no requested media collection on this path. The four visits add context for ordinary UI activity after playback. They use a different screen and duration and cannot serve as a matched baseline for the player. No matching incident, media error or release warning.
+
+Six of the 12 timed readings during live Home visits had 50 threads, compared with 42 on every return. The other six timed readings already had 42. The earlier [extra collection after 400 ms](#does-a-second-collection-help-after-home) may therefore have preceded the exit of some threads. Test one later allocator request without a second JS collection before changing the policy.

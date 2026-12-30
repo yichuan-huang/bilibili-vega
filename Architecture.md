@@ -65,7 +65,9 @@ If the app is still hidden and the runtime exposes `globalThis.gc`, a pending se
 
 ### Language choice for memory work
 
-Keep the TypeScript session policy and the existing C++ socket and allocator modules. The [rolling HLS measurements](docs/verification.md#where-memory-remains-after-live-playback) show separate savings from media detach and returning free pages. In the [repeat experiment](docs/verification.md#does-a-second-collection-help-after-home) the first post-unmount collection and trim reduced main PSS by a median 8.99 MiB. One more pass saved 0.29 MiB. The measurements do not assign the remaining pages to a specific JS object, decoder or native buffer.
+Keep the TypeScript session policy and the existing C++ socket and allocator modules. The [rolling HLS measurements](docs/verification.md#where-memory-remains-after-live-playback) show separate savings from media detach and returning free pages. In the [repeat experiment](docs/verification.md#does-a-second-collection-help-after-home) the first post-unmount collection and trim reduced main PSS by a median 8.99 MiB. One more pass saved 0.29 MiB.
+
+Across [12 controlled live returns](docs/verification.md#tracking-retired-players-across-home) in a diagnostic build, process PSS increased by 26.15 MiB between the first and last internal readings before rendering. The JS heap used about 4 KiB more. No tracked retired player wrapper remained reachable at those checkpoints. Most of the increase was in large anonymous mappings. These observations do not identify a decoder, library or app-owned buffer. Measure native allocation lifetimes before moving any playback logic.
 
 | Option | Decision |
 | --- | --- |
