@@ -2364,3 +2364,30 @@ This run, the [first controlled series](#repeated-live-returns-on-a-controlled-s
 - Ran `sh docker/check.sh` again after the last guest stopped. Strict application types and formatting passed with 44 known vendor diagnostics. All 13 + 101 + 33 tests passed, with no skips or cancellations. `git diff --check f13e2a9` passed. Verified all eight local package sidecars with `shasum -a 256 -c` for both targets of builds 90, 103, 116 and 117. Stopped Appium and all loopback origins. The virtual device reported stopped and disconnected.
 - Keep the warm live route, delayed quiet-library cleanup and bounded chat recovery. [Direct Home memory](#build-117-and-103-package-comparison) remains the main issue. The next useful experiment is a supported native allocation profile during the same repeated stream with snapshots at the first, sixth and twelfth returns. Check live allocation sizes and call sites alongside anonymous PSS. Distinguish memory held by live buffers from allocator fragmentation before changing languages, buffer depth or retry deadlines.
 - Retain TypeScript and C++ pending device evidence. Apply the [language criteria](../Architecture.md#language-choice-for-memory-work) only when testing on the target TV is authorized. Recheck the [interrupted audio session](#build-117-interrupted-run-and-audio-control) and the [single slow confirmed DASH return](#build-117-remote-and-on-demand-playback) if either recurs. Simulator results cannot certify physical memory, audio sync, input lag or frame rate.
+
+## Native heap investigation
+
+Started from `648450f8e72867c20d306780bb9056d08edbbcba` on `perf/background-memory`. The runtime at that point was [build 117](#local-build-117). Fetched origin and upstream separately. All runs below use new, empty Apple Silicon AArch64 simulator profiles with Vega SDK 2.0.15159. No physical device or signed-in account. Use a conservative threshold of **150,000,000 bytes** (143.05 MiB) for main-process PSS. This is our comparison rule for the [150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq). It does not reproduce the system's full accounting or predict a kill.
+
+The simulator's bundled Heaptrack recorder in raw application mode captured part of startup on the ordinary build 117. The app exited before becoming visible, including with an extended launch timeout. Clearing the component's debug mode restored a normal visible launch in the same guest. Excluded these launches. No playback call stacks were available. Used [allocator and mapping snapshots](simulator.md#locating-retained-anonymous-pages) in disposable builds instead.
+
+### Where the retained pages appeared
+
+Built diagnostic 120 with the six synthetic rooms, the original player settings and a read-only native counter method. Ran `docker compose run --build --rm -T -e BUILD_NUMBER=120 -e VEGA_TARGET=aarch64 build sh docker/build.sh` in a private archive. Strict application types, VPT, ABI and 14 entries passed. Local SHA-256 `4507b5ab590fd74d1fcdee81bf3cf5e9c39e1a08c01ac455bbee91c4a706146d`.
+
+Repeated the [12 visits](simulator.md#repeated-home-during-the-same-live-session) with both overlays off. The rolling 1080p60 fMP4 stream stayed at tier 10000 on the first line for all 13 opens. All 312 one-second checks had three media flags. All 30 picture pairs changed. The 12 automatic returns took 0.59 s at median and 0.63 s at maximum, measured at completion of the first full poll on a 250 ms schedule. Home cleared the flags within 1.98 s. Back restored the first card without media in the same process. No observed media or cleanup warnings. The incident export succeeded with zero files.
+
+Main PSS at ten seconds after Home was 132.31, 136.46, 139.53, 141.49, 143.21, 144.64, 146.48, 146.54, 146.03, 145.38, 146.56 and 148.38 MiB. Four readings were within the target. USS rose from 104.22 to 120.29 MiB. The 69 five-second foreground samples gave PSS of 160.66 / 174.16 / 175.14 MiB at median / P95 / maximum. These numbers include instrumentation. Compare product builds separately.
+
+| Just before rendering again, MiB | Return 1 | Return 6 | Return 12 |
+| --- | ---: | ---: | ---: |
+| Process PSS from mapping totals | 132.38 | 144.60 | 148.38 |
+| Private dirty pages | 55.53 | 67.80 | 71.54 |
+| Main heap PSS | 4.02 | 4.46 | 5.29 |
+| Secondary heap PSS | 30.89 | 42.67 | 45.57 |
+| Other mappings, including files | 97.46 | 97.47 | 97.51 |
+| Allocator bytes in use | 25.51 | 26.71 | 28.08 |
+| Allocator free bytes | 28.29 | 80.78 | 106.70 |
+| Direct allocator mappings | 2.48 | 2.48 | 2.48 |
+
+At each return the protected sizes of all 31 secondary heaps matched the 31 aligned anonymous mappings, including multiplicities. The two main heap ranges together matched arena zero. The secondary mappings accounted for **14.68 MiB of a 16.00 MiB increase** inside the process. The allocator's bytes in use grew by 2.58 MiB across all arenas. Its free count grew much more than resident memory because free space can already be nonresident. The rows overlap. This locates most of the growth in allocator-managed pages. It cannot identify a particular allocation call, prove an unbounded leak or show what a language rewrite would save.

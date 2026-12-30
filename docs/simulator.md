@@ -290,6 +290,16 @@ Use the [rolling stream](#repeating-a-live-memory-test) in one process. Reset th
 2. Press Home for 11 seconds. Record the first background sample with no media and both PSS and USS at ten seconds. Launch the same client. Verify that the process survived and that playback resumed automatically.
 3. Repeat through 12 Home visits. After verifying the last return, press Back and check the card, flags and memory after ten quiet seconds. Keep the first and last measurements as well as the ordered series. Check whether any early growth continues across later visits. A short repeat sequence cannot prove or exclude a leak.
 
+### Locating retained anonymous pages
+
+Use a private archive for this diagnostic. Keep the normal release packages free of probes. Run the repeated Home sequence above with no chat or comments. Compare the external ten-second PSS sample with a second reading at the start of the next active callback, before mounting the player.
+
+1. Take `mallinfo2()` and capture [`malloc_info(0, stream)`](https://www.man7.org/linux/man-pages/man3/malloc_info.3.html) in memory. For each arena record the current size, protected extent and total fast and rest free bytes. Keep separately mapped allocations in their own column. Allocator free space can include nonresident pages.
+2. Sum PSS and private dirty pages from [`/proc/self/smaps`](https://www.kernel.org/doc/html/latest/filesystems/proc.html) by class. On this AArch64 guest, keep the main heap separate. For secondary heaps, compare the **multiset** of anonymous writable extents starting on 64 MiB boundaries against the protected extents in the allocator snapshot. Verify the match each time. Alignment alone cannot identify an allocator on another system. Combine equal sizes and leave any ambiguous individual assignment unresolved.
+3. Compare changes across visits 1, 6 and 12. Compare the sum of mapping PSS with the external reading as a cross-check. Report changes in resident pages and allocator bytes in use separately. They overlap. Log only counts and sizes in KiB. Never write memory addresses, XML, mapping text, media addresses or frame contents to the repository.
+
+For a stage comparison, take separate snapshots before requesting the first full media fragment, after receipt but before letting the player consume it, during playback and on return. Keep the initialization segment separate and count all concurrent fragments behind the same gate. Exclude these delayed opens from timing comparisons. Repeat any candidate with ordinary playback and no memory probes before drawing conclusions.
+
 ### Quiet library after Back
 
 Use a fresh guest and the [rolling stream](#repeating-a-live-memory-test). After the first 180 seconds, press Back instead of Home. Record the first card, media flags and PSS at 0.8, 1.9, 3.2, 4.5, 5.5, 6, 7, 8, 9 and 10 seconds. Stay on that card without input. At 11 seconds send Home, read the background at 7.8 seconds and relaunch after nine seconds. Confirm the same process and no player. In that guest, alternate HLS, 4K MP4, HLS and 4K MP4. Follow the [cast timing](#comparing-background-reclamation) with Back at 16 seconds. Check at 4.5 and 10 seconds after Back and use the same Home timing for each clip.
