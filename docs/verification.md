@@ -1341,3 +1341,25 @@ Used three isolated AArch64 packages from the [two-origin procedure](simulator.m
 Added `node tools/simulator-media.cjs --rooms` for replay after the initial private server trials. The fixture test first failed on the missing plan. `npm run test:soak` passed 21/21 on the host after adding it. On the running host fixture, a fresh `once` gave 503 then 200 on line 1, 200 on line 2 and a 64-byte 206 segment range on the lower tier. The synthetic picture has a frame counter. The timings below include the second consecutive positive flag poll. They cannot be directly compared with single screenshot times on the public service.
 
 The first control visit intended to test cancellation accidentally waited for another terminal timeout. Recorded it separately at 35.14 s. The corrected control sent Back at 2.18 s, restored the original card and had no playback after the delayed response. One adapter cleanup timeout was counted in the control process. Its exact phase was lost from the rolling event sample. No matching guest incident or exported report. The first half of the 68 run overlapped compilation of 69. Next compare repeated faults and attempt cancellation during individual requests.
+
+### Live playlist retry tradeoff
+
+`67b551f` adds the host fixture. In `8cee03b`, the selector notes whether another valid, distinct, untried host exists for the same codec. Only on timeout of the initial top-level playlist does the player cap the second connection at 1,500 ms. The current Shaka retry event supplies the failed URI and request type. The engine reads the same per-request retry parameters on its next attempt. Verified in the pinned Amazon sources and against the loopback timing. See the [Shaka network implementation](https://shaka-player-demo.appspot.com/docs/api/lib_net_networking_engine.js.html). No additional request is made to test a host. The player still asks for a fresh offer when changing lines.
+
+| Fault | Control 67, s | Skip retry 68, s | Short retry 69, s |
+| --- | ---: | ---: | ---: |
+| Healthy, median of three | 1.14 | 1.14 | 0.90 |
+| Two-second primary wait, two trials | 2.92, 2.91 | 4.04, 3.17 | 2.89, 2.91 |
+| Persistent primary 503, two trials | 2.64, 2.38 | 1.43, 1.42 | 2.96, 2.70 |
+| Primary timeout, three trials | 10.30, 10.77, 10.53 | 5.78, 5.46, 5.45 | 7.71, 8.22, 7.82 |
+| Both high-tier origins time out, three trials | 20.40, 20.66, 20.99 | 15.73, 15.34, 15.84 | 18.80, 18.62, 18.51 |
+| Both high-tier origins return 503 | 4.68 | 4.19 | 4.66 |
+| Primary segments delayed | 11.00 | 11.15 | 9.97 |
+| One 503, backup delayed | 2.39 | 11.79 | 1.87 |
+| One timeout, backup delayed | 5.97 | 15.56 | 5.93 |
+| All delayed, time to Retry | 35.10 | 29.32 | 30.24 |
+| All 503, time to Retry | 30.31 | 29.07 | 30.48 |
+
+The last two rows measure a terminal prompt. On clearing the fault, all six manual retries played within 1.22 s. Every measured picture pair changed. For both one-off failures with a bad backup, 68 unnecessarily dropped from 10000 to 250. Both 67 and 69 recovered on the original line at 10000. Kept the short retry. Its connection window can still miss a slow second response. Single-line rooms, duplicate hosts, HTTP errors, segment retries and later refreshes keep their original behavior. The second trial of 69 overlapped the next build at its tail. The timeout and host tests first failed with the former strategy. Host strict check and 13 + 77 + 21 tests passed after the change.
+
+Both Back commands during 69's delayed playlists returned to the right card with zero flags. The additional observer showed an adapter timeout in both cases, about four seconds after canceling. The old request still retried after Back. The load held Shaka's player lock while destruction was waiting to detach. Next measure how this affects immediate replay.
