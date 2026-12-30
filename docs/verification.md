@@ -1498,3 +1498,32 @@ The first result differed from the failing recommendation. It ended at Retry ini
 - A different active CS2 stream in diagnostic 81 on line 2 supplied 250 with 536/536 full samples, five moving pairs and signal in all five audio windows over 134 s. Entered the same public room by number in a fresh 72 guest. The picture started in 2.32 s on line 1. Selected line 2, observed the final table row, six changing pairs and a clock advancing from 13 to 148 s. This rules out a general inability to switch lines. It does not establish continuous service on every route. No matching app incident in either guest.
 
 Next measure extended live playback. Separate source availability, motion, audio activity and resource flags. A flag alone cannot establish sound or frame continuity.
+
+### Build 72 live endurance and a release blocker
+
+Do not publish build 72. Two more CS2 category checks used separate guests, one-second media state reads, five-second memory samples, one central image pair per minute and occasional system audio windows. Original is a service quality label. Source frame rate and bitrate were unknown on the live panels.
+
+- On the first guest, selected a result labeled as an event, requested 10000 and received 250. In 1,800 seconds all 1,801 reads had three flags and the same process. Every one of seven sound windows had signal. Of 30 image pairs, 29 exceeded the 0.03 motion threshold. One difference was 0.02 with an advancing clock on either side. The ten chat observations showed a connection and messages. The stats panel ended at 1,823 s with no observed drops. The source stayed at 250 on line 1.
+- PSS in MiB, median / P95 / maximum, was 195.2 / 201.6 / 203.0 over 361 samples. The ten-minute phases each had 120 readings. Overlays off gave 191.5 / 195.4 / 197.4, danmaku gave 194.7 / 197.8 / 197.9 and chat gave 199.2 / 202.6 / 203.0. First and last minute medians were 195.7 and 199.8 MiB. Longest interval 5.03 s. No increase in full memory pressure.
+- Home cleared the flags by 1.84 s. The last background reading at 58.11 s was 178.3 MiB, still over budget. A minute away and relaunch gave a moving picture in the same process with three flags at 2.70 s. A further 96 s had 384/384 full reads, four moving pairs, three audio windows with signal and 194.45 / 196.30 / 196.60 MiB PSS. Back restored the event card. No matching incident.
+- On a fresh guest, two category results opened at 250. The test driver sent an extra Back while waiting for a flag to clear. Re-entered CS2 from its parent category before testing a third room at 10000. The long test stopped when Retry replaced playback by 129 s. Of 130 one-second reads, 53 had three flags and 56 had none. The first sound window was silent. The last screen showed Timeout. Returned to the original card and opened it again. A moving picture took 3.28 s but the 172-second check ended at Retry again. Only 283 of 688 quarter-second checks had three flags. There were 378 zero-flag samples and just three of six sound windows with signal. PSS was 210.3 / 216.0 / 218.5 MiB. No app incident. A reproducible interrupted stream blocked release.
+
+### False buffering on an advancing live stream
+
+Private AArch64 diagnostic 82 added numeric samples to 81 at the network, clock and retry boundaries. Same Shaka preparation and playback decisions as 72. Strict gate and 14 VPT entries passed. SHA-256 `f1b041fe91e62c50f99400d5338eec36c2ced426d3683520880dd426a3190c76`. Matched the same public title and author through live search. At 10000 the 190-second run ended at Retry. Of 760 quarter-second samples, 351 had three flags and 358 had none. Three of six sound windows contained signal. PSS 186.5 / 195.2 / 196.0 MiB. No matching incident.
+
+Two consecutive attempts reached the clock monitor's stall path on sample 16. The times went from 4.63 to 18.33 s and from 4.63 to 18.36 s after the initial zero. Shaka still reported buffering at every sample, even though 14 of the 16 per attempt had native ready state 3 and forward progress. Both fMP4 attempts had loaded successfully. The subsequent TS playlist timed out. Unnecessary rotation discarded a working stream and eventually exhausted retries.
+
+Replayed the available numeric observations offline against `0425c36`. Four sequences tripped the old recovery rule at 16, 16, 24 and 21 observations. Two new mock-clock player checks failed because the player requested a replacement before it should have. A candidate ignores the Shaka signal only while the native player has future data and its clock moves forward. It preserved all four sessions on replay. The same tests verify a later genuine freeze and an upgrade probe after 45 stable seconds. Local type checking and 13 + 81 + 24 tests passed. Next compare the identical public room with the same diagnostic and the release package.
+
+Private 83 repeated the 82 diagnostics with only the recovery change and tests. Strict checking, VPT and the 14-entry check passed. AArch64 SHA-256 `ead856f5576d92eb609c1cb6c79093a6475eaf93a7dcffd186ed30e20687f2d1`. Used the same public room by number, tier 10000, automatic mode and first line. The following intervals used the same 190-second measurement script on clean guests. The network and live program could change.
+
+| Interval | 82 original rule | 83 corrected rule |
+| --- | ---: | ---: |
+| Three flags / partial / zero, 760 reads | 351 / 51 / 358 | 721 / 39 / 0 |
+| Changing pairs, 32 s apart between checks | 3/6 | 6/6 |
+| Audio windows with signal | 3/6 | 6/6 |
+| Main PSS, median / P95 / maximum in MiB | 186.5 / 195.2 / 196.0 | 182.4 / 189.1 / 190.2 |
+| Last check | Retry | Playing, clock 207 s |
+
+The 83 diagnostic stayed on a single source. At the first read after the measurement, 161 of 206 one-second observations had native ready state 3 with Shaka buffering. Replaying those same samples caused the old rule to rotate at 16 and the new rule to keep playing. There were short interruptions, including three successive-clock comparisons with no advance among the first 218 intervals. The picture and audio probes do not establish uninterrupted frame delivery. No matching incident. Both diagnostic packages remain private. Next build and repeat on an uninstrumented release.

@@ -442,7 +442,7 @@ function liveSource(qn, host = 'primary') {
     },
   };
 }
-async function liveFixture(t, fetchSource, preference = 10000) {
+async function liveFixture(t, fetchSource, preference = 10000, isBuffering = () => false) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 100000 });
   storage.clear();
   storage.set('bilitv.quality.live', String(preference));
@@ -461,7 +461,7 @@ async function liveFixture(t, fetchSource, preference = 10000) {
     loads.push(source.live.qn);
     deadlines.push(source.live.startupDeadline);
     v.readyState = 4;
-    return { options: [] };
+    return { options: [], player: { isBuffering } };
   });
   const tree = await mount(Player, {
     item: { roomId: 42, title: 'Room' },
@@ -1506,6 +1506,47 @@ test('a cached Continue Watching card resumes the latest saved time after backin
   const media = players.at(-1);
   await act(async () => media.dispatchEvent(new Event('loadedmetadata')));
   assert.equal(media.currentTime, 70);
+});
+
+test('a stale live buffering flag does not rotate a playing stream or hide a later freeze', async (t) => {
+  const { first, requests, step } = await liveFixture(
+    t,
+    () => liveSource(10000),
+    0,
+    () => true,
+  );
+  first.readyState = 3;
+  await step(9);
+  first.readyState = 2;
+  await step(1);
+  first.readyState = 3;
+  await step(22);
+  assert.equal(requests.length, 1);
+  assert.equal(first.active, true);
+  // Leave readyState high but stop delivering playhead updates.
+  await act(async () => {
+    for (let i = 0; i < 9; i++) t.mock.timers.tick(1000);
+    t.mock.timers.tick(499);
+  });
+  assert.equal(requests.length, 1);
+  await act(async () => t.mock.timers.tick(1));
+  assert.equal(first.active, false);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1].hosts, ['primary.invalid']);
+});
+
+test('a stale live buffering flag permits a preferred quality probe after sustained progress', async (t) => {
+  const { loads, requests, step } = await liveFixture(
+    t,
+    (n) => liveSource(n === 1 ? 250 : 10000),
+    10000,
+    () => true,
+  );
+  await step(44);
+  assert.equal(requests.length, 1);
+  await step(1);
+  assert.deepEqual(loads, [250, 10000]);
+  assert.equal(requests.length, 2);
 });
 
 test('repeated live starvation triggers recovery even if the media clock jumps ahead', () => {

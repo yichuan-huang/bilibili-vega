@@ -101,19 +101,22 @@ export class LiveRecovery {
       this.recentWaits.length = 0;
       return 'idle';
     }
-    if (Math.abs(this.position - time) >= 0.05) {
+    const advance = time - this.position;
+    if (Math.abs(advance) >= 0.05) {
       this.position = time;
       this.movedAt = now;
     }
     if (now - this.movedAt >= 10000) return 'stalled';
-    // A live playhead may jump ahead between short freezes. Count the last
-    // sixteen one-second observations, ignoring a single short interruption.
-    const waiting = buffering || (!buffered && now - this.movedAt >= 900);
+    // Shaka can report buffering throughout a playing live stream on Vega.
+    // A clock jump alone can also occur between freezes. Require both native
+    // data and forward progress before ignoring the buffering signal.
+    const waiting =
+      (buffering && (!buffered || advance < 0.05)) || (!buffered && now - this.movedAt >= 900);
     this.recentWaits.push(waiting);
     if (this.recentWaits.length > 16) this.recentWaits.shift();
     if (this.recentWaits.length === 16 && this.recentWaits.filter(Boolean).length >= 9)
       return 'stalled';
-    if (!buffered || buffering || now - this.movedAt > 2000) this.stableAt = now;
+    if (!buffered || waiting || now - this.movedAt > 2000) this.stableAt = now;
     if (now - this.stableAt >= 30000) {
       this.failures = 0;
       this.decodeFailures.clear();
