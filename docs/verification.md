@@ -1825,3 +1825,41 @@ docker compose run --build --rm -T -e BUILD_NUMBER=100 build sh docker/build.sh
 | --- | --- |
 | `bilibili-vega-1.0.1-100-aarch64.vpkg` | `e3c9b0c635d367e9c8fe6f3297d45bdf4dc64a88b9531ba63bcb2cefd7af2f06` |
 | `bilibili-vega-1.0.1-100-armv7.vpkg` | `50f7d37b2f01b565edce90c10fe248a42b1373476cdea6211d720cf209653047` |
+
+### Combined cast results on build 100
+
+Ran the [same six direct Home trials](simulator.md#comparing-background-reclamation) followed by both delayed exits on each of two new guests with the verified AArch64 package. Both guests followed the earlier reversed comparison. Use the [build 90 results](#reversed-cast-comparison-and-build-100) as a reference. The larger savings on private build 99 did not fully reproduce. The table shows MiB, median / nearest-rank P95 / sampled maximum.
+
+| Build 100 | HLS | 4K MP4 |
+| --- | --- | --- |
+| Playback PSS, 96 or 48 reads | 177.25 / 204.42 / 205.17 | 234.34 / 254.02 / 254.03 |
+| Direct Home PSS, 8 or 4 reads | 149.61 / 162.41 / 162.41 | 168.16 / 173.80 / 173.80 |
+| Direct Home USS | 121.08 / 133.91 / 133.91 | 139.67 / 145.15 / 145.15 |
+
+First HLS Home PSS was 139.54 and 141.46 MiB. The third gave 152.24 and 154.66. After one 4K input the next HLS exits gave 161.95 and 162.41. The sixth exit ended 72.58 and 67.58 MiB over the initial library reading. The direct 4K Home median differs from the published build by only 0.63 MiB. Neither a repeatable direct 4K improvement nor a foreground memory reduction is established.
+
+All 12 direct casts reached 14–15 s with three flags on all 108 checks from 3 s. Background state with zero flags appeared by 1.91 s, visibility returned by 0.19 s. Afterward each guest played another 4K and HLS pair. The table compares PSS at 10 s after Back in the idle library with the final background sample after sending Home at 11 s.
+
+| Build and guest | 4K library → Home, MiB | HLS library → Home, MiB |
+| --- | --- | --- |
+| 90, second | 184.00 → 184.13 | 191.08 → 191.20 |
+| 99, second | 186.72 → 186.84 | 174.10 → 174.21 |
+| 100, first | 206.80 → 180.74 | 185.09 → 178.72 |
+| 100, second | 198.71 → 170.12 | 184.54 → 172.55 |
+
+The additional decrease after a delayed Home repeated on both combined-build guests. The starting values varied, so the within-process decrease and the difference between builds answer different questions. All 16 build 100 plays advanced, cleared transport, dropped media flags, kept the process and returned with no matching incident. The remaining question is how much more can be reclaimed after asynchronous adapter cleanup. Test that separately before changing the policy again.
+
+### Adapter timing experiment
+
+Based on `6fc356d`, private AArch64 diagnostic 101 (`75b3c4bcc8744dd61ba6f103bee48cc1d84b272f63aebee9f14290c19dca39ba`) took an aggregate `Pss` reading inside the main process just before and after the build 100 hook. It repeated the reading and intervention as soon as the existing `MediaLifetime` release promise settled. The probe used `/proc/self/smaps_rollup` with a fallback to summing `Pss` from `/proc/self/smaps`. It kept numeric values only and emitted them on the next activation. Same private build command and six-cast sequence. VPT, ABI, strict types and SHA-256 passed.
+
+| Input in sequence | First decrease, MiB | Additional decrease after release, MiB | Time from first request to release callback, ms |
+| --- | ---: | ---: | ---: |
+| HLS | 6.39 | 0.00 | 7.05 |
+| HLS | 2.54 | 0.00 | 3.85 |
+| HLS | 5.64 | 0.00 | 5.20 |
+| 4K | 7.93 | 4.88 | 3.79 |
+| HLS | 8.07 | 0.00 | 6.12 |
+| 4K | 16.30 | 12.06 | 6.80 |
+
+All six clocks reached 14–15 s with the same process after Home, no residual media flags or transport and no matching incident. Both local MP4 trials benefited from waiting for cleanup. The redundant pass after HLS cost time with no measured gain. The intervals include the first collection, trim and sampling. These observations motivated a private single-pass trial that waits for the existing release promise. Keep immediate native teardown independent of that promise.
