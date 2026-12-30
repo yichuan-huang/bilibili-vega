@@ -1999,3 +1999,38 @@ After the final Back, stayed on the live result until the library was idle. A fu
 - Keep the TypeScript chat and hidden-player changes with the existing C++ allocator hint. The cast comparison supports lower background retention. The public stream still exceeded budget and does not isolate any one allocator. No new C++ data path or Rust trial is justified by these results.
 - First follow up on slow live return. Reproduce the interruption on the same room or the [two-origin fixture](simulator.md#two-live-origins). Separate time to fresh source, playlist, first fragment, media flags and moving picture. Compare line changes on 90 and 103 under the same delay before adjusting any retry deadline. Keep the 20.68-second result in the comparison.
 - Next measure retained memory after repeated 4K and live sessions. Collect process and graphics counters separately where available. Use the same clips and both build orders. Device installation is deferred. The simulator cannot verify TV memory, frame rate or audio sync. Recheck the earlier [120 fps and TS cases](#high-frame-rate-case-and-a-ts-only-room) when suitable rooms are available.
+
+## Live return and long-play memory · 2026-12-30
+
+Started at `f13e2a9` on `perf/background-memory`. Fetched origin and the read-only upstream separately. Their main branches remained at `4ffa2de` and `425a121`. Verified the four local build 90 and 103 packages against their SHA-256 sidecars. Use isolated AArch64 simulator profiles with SDK 2.0.15159. Physical testing remains deferred.
+
+1. Reproduce the [20.68-second automatic return](#build-103-long-cs2-session) under controlled conditions. A specific hypothesis is that starting a fresh player after a recent failover discards the working line and pays the same primary outage cost again. Time the first manifest and fragment on both lines, media flags, motion and Home on unmodified player logic before making a change.
+2. Measure the memory retained by the same stream at matched times after Home. Separate memory in use, free allocator pages and media ownership where available. Retain changes only with repeated gains and working playback and resume.
+3. Check the final packages and a longer guest session. Evaluate the existing C++ path, Go and Rust based on measured ownership, platform support and implementation cost. Keep account data, live URLs, the virtual-device contents and temporary diagnostics out of Git.
+
+### How a warm return repeated a live outage
+
+Private builds 104 and 105 use `c157714` and `c08dc16`, the release inputs for 90 and 103. Both used the [two-origin response](simulator.md#two-live-origins) with six synthetic rooms placed on Popular so every visit began on the same first card. Replaced only this listing, the room status check and the play-info data. The selector, player and cleanup policies were unchanged. Kept the default Auto preference, no overlay and a 56-second 1080p60 fMP4 test clip with two-second segments on both tiers. The mock can reproduce the request order and timing. It cannot reproduce the bitrate or a particular public network.
+
+Each package was built from a separate `git archive` with `docker compose run --build --rm -T -e BUILD_NUMBER=N -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Strict application types, ABI, VPT and 14 package checks passed. Verified SHA-256 before installation into separate empty guests.
+
+| Local diagnostic | Source | SHA-256 |
+| --- | --- | --- |
+| 104 | 90 player | `9717f1869b14980dde3bff324c01bc2bb19dc4297bbafa13d9a119d91fb3022b` |
+| 105 | 103 player | `1c89947934d4a0082f948814cf94b7a5eabdd08c272b7f9310fd302739a410c7` |
+
+After one healthy warm-up, played each profile, sent Home seven seconds after the first full read, waited nine seconds and relaunched. Inspected the window, transport flags, two image crops and the fixture request sequence. The timer for each return starts at launch dispatch and ends at the first of two consecutive reads with all three flags, sampled every 250 ms. This is a readiness proxy. Screen motion was checked separately. Returned to the same card with Back before the next trial.
+
+| Ordered profile | Build 104 return in seconds | Build 105 return in seconds |
+| --- | ---: | ---: |
+| Normal | 0.510 | 0.504 |
+| Slow primary playlist | 7.002 | 7.502 |
+| Primary 503 | 2.506 | 1.754 |
+| Slow primary segments | 9.506 | 10.009 |
+| Slow primary playlist again | 7.503 | 7.254 |
+| Both high-tier playlists slow | 18.009 | 17.503 |
+| Normal | 0.507 | 0.510 |
+
+Both versions held the process and showed motion on all returns. Visibility took at most 0.31 seconds. All background observations at 7.8 seconds had zero flags. For the two slow high-tier origins on 105, the first new playlist request reached line 1 at 65 ms, then line 2 at 7.23 seconds. The lower-tier playlist arrived at the server at 16.99 seconds and the first media segment request at 16.99 seconds. The original start had already visited both lines and downgraded. Launching a fresh player on return recreated the same failure path. These trials establish a mechanism for the delay. The public session's network history is incomplete.
+
+Two new app-level tests first failed on 103, which picked the first host and requested 10000 after successful failover or downgrade. `df27724` reuses a short-lived preference for the previously working route. A nested mock in the older updateend test left a VOD stub in place for later tests. Reproduced with just those two tests and removed the nested mock. Nine new warm-return cases passed together and the full host run passed 13 + 95 + 26 tests with strict application checks and formatting.
