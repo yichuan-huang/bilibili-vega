@@ -80,6 +80,8 @@ For a short comparison against [build 90](verification.md#delivery-verification-
 3. At 9 seconds launch the app with `vlcm launch-app pkg://com.yichuanhuang.bilibilivega.main --singleton`. Compare the process locally. Check for zero flags and `NO_MEDIA_PRESENT` after three seconds. Allow another 2.5 seconds before the next cast. Compare matching positions in both orders, including HLS after 4K.
 4. To check a delayed Home separately, repeat with 4K then HLS. Press Back at 16 seconds, check the idle library at 4.5 and 10 seconds and send Home at 11 seconds after Back. Use the same background and return schedule.
 
+If the last transport read is missing, the position is still zero or any media flag is absent, record the missed start before sending Home. Keep the clip open and check again at 18, 22, 26, 30, 34, 36 and 40 seconds from play until all flags and a positive position appear. This spans the 35-second startup timeout. Record late recovery separately and keep that visit out of the 16-second memory comparison. See the [build 102 example](verification.md#one-collection-after-adapter-release).
+
 ### Live quality and media errors
 
 1. From the upper left of the three-column live page, visit the top row from left to right, then the lower row from right to left. On each visit allow 39 seconds for a picture. Check motion, quality, line and clock separately. Note Retry or offline even if no picture appears. Return and verify both card identity and media release. Treat changed recommendation lists as different samples.

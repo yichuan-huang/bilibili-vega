@@ -1899,3 +1899,43 @@ Compared by visit position in chronological profile order, all 12 final PSS read
 Across all three fresh profiles, 17/18 direct starts passed. Excluding only the failed start gives background PSS medians of 144.92 MiB for 11 HLS and 154.51 for six MP4 plays. The six extra same-process trials and four delayed exits also passed. The decision is to keep one optional collection after the existing cleanup promise. Synchronous media teardown and the immediate allocator hint still run first. A late completion must belong to the current hidden visit. The new assertion failed on the earlier policy and the 14 focused tests passed after the change.
 
 Host `npm test`, `npm run test:client`, `npm run test:soak`, strict types and Prettier passed. `sh docker/check.sh` also passed 13 + 86 + 26 tests with no skips and the same 44 vendor diagnostics. Next build both targets from the committed snapshot and repeat the guest controls.
+
+### Local build 103
+
+Source `c08dc1694403a714971fb7617080c93d22c15960` on `perf/background-memory`. Exported the commit with `git archive` to an empty directory and created `dist/`. Application and native sources match the [build 102 experiment](#one-collection-after-adapter-release). This checkpoint uses the normal build script with an explicit local build number. It includes no diagnostic hooks. The published tag, default build number and GitHub release are unchanged.
+
+```sh
+docker compose run --build --rm -T -e BUILD_NUMBER=103 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=103 build sh docker/build.sh
+node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs
+node --expose-gc --require ./tools/register.cjs --test tools/regression.test.cjs
+```
+
+Both release builds passed strict application types, ABI, VPT and 14 package-entry checks. Verified the SHA-256 files in the isolated build directory and again in local `dist/`. Rechecked both build 90 files. The host FFmpeg seek tests passed 3/3 and the host regression suite with the optional collector exposed passed 66/66 without skips. The latter overlaps the 125 tests in the container check. No hardware installation or remote CI run for this local branch.
+
+| Local file | SHA-256 |
+| --- | --- |
+| `bilibili-vega-1.0.1-103-aarch64.vpkg` | `6af035500bc69886c9409707d35a11a4e72ebb16e80ac7d90c5793cd6906a0bb` |
+| `bilibili-vega-1.0.1-103-armv7.vpkg` | `b424e1525a47e987f07ad41c3133c0100d01c9a694fb977c0c1db3291276df56` |
+
+### Build 103 cast comparison
+
+Two new empty AArch64 profiles on the same Apple Silicon host with SDK 2.0.15159. Followed the [six-play loopback sequence](simulator.md#comparing-background-reclamation) on each, then the two delayed exits. Both build 90 controls above predate these runs. Matched each visit by profile order and position. The [reversed experiment](#reversed-cast-comparison-and-build-100) used build 99. These final measurements are sequential. The ARMv7 build overlapped the first two HLS visits in the first profile.
+
+Values are median / nearest-rank P95 / maximum of main-process readings in MiB. Playback includes startup. Each direct Home contributes one reading at about 7.8 seconds. P95 equals the maximum for the small background samples.
+
+| Metric per build | 90 HLS | 103 HLS | 90 4K MP4 | 103 4K MP4 |
+| --- | --- | --- | --- | --- |
+| Playback PSS, 96 HLS or 48 MP4 samples | 177.12 / 195.97 / 200.64 | 175.88 / 193.43 / 195.25 | 233.76 / 244.45 / 248.37 | 229.70 / 246.46 / 247.58 |
+| Home PSS, 8 HLS or 4 MP4 samples | 152.52 / 168.48 / 168.48 | 144.72 / 156.58 / 156.58 | 168.79 / 173.34 / 173.34 | 158.17 / 163.82 / 163.82 |
+| Home USS, same visits | 124.64 / 140.69 / 140.69 | 116.81 / 128.96 / 128.96 | 140.87 / 145.54 / 145.54 | 130.20 / 136.20 / 136.20 |
+
+All 12 matched background PSS values fell. The difference in medians was 7.80 MiB for HLS and 10.62 MiB for 4K. Individual reductions ranged from 3.89 to 14.45 and 7.17 to 13.88 MiB. Only 5 of 12 PSS readings immediately before Home were lower. The 4K playback P95 rose by 2.01 MiB. No consistent foreground saving.
+
+The two HLS visits immediately after 4K ended at 156.01 and 156.58 MiB in the background. The sixth Home was 58.17 and 63.75 MiB above the initial library, compared with 73.03 and 69.38 MiB on build 90. Retained memory still depends on prior plays. These observations cannot establish compliance with the [platform budget](https://developer.amazon.com/docs/vega/2.0/faq).
+
+All 12 direct trials on build 103 advanced from 2–3 to 14–15 seconds. No extended observation was needed. All 108 reads from 3 seconds onward had three media flags. Home cleared them by 1.91 seconds for HLS and 0.86 seconds for MP4. Every return preserved the process, with zero flags and an empty transport. Visibility returned within 0.20 seconds. That measures the app window. The [build 102 startup miss](#one-collection-after-adapter-release) did not recur in these 12 visits. Its cause remains unknown.
+
+After the six direct visits in each profile, played 4K and then HLS with Back followed by Home 11 seconds later. From the 10-second library reading to 7.8 seconds in the background, 4K PSS went from 179.50 to 164.92 and from 192.30 to 178.01 MiB. HLS went from 183.17 to 173.77 and from 189.72 to 180.97 MiB. All four advanced to 14–15 seconds and preserved the same process with empty transport on return. No matching incident or media cleanup error across either profile. A later Home can still free memory after the foreground allocator hint, but these four final observations exceed budget.
+
+Compressed AArch64 size changed from 2,038,923 to 2,039,368 bytes and ARMv7 from 1,998,854 to 1,999,642 bytes. Next compare guest focus, episode playback and live return with the [build 90 reference](#build-90-guest-playback-reference-for-the-optimization-pass) using the same AArch64 package.
