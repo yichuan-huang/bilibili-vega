@@ -1799,3 +1799,29 @@ Local change on top of `2c8dd96`. In private build 99 (`7dd94220c577770518ec3be0
 The second guest also ran Back, 11 seconds in the library, then Home. The foreground trim at five seconds cleared the original flag, preventing collection on a later Home. The 4K sample fell from 235.07 to 186.72 MiB in the library and stayed at 186.84 MiB after Home. HLS went from 218.67 to 174.10 and stayed at 174.21 MiB. Both advanced normally. No matching incident.
 
 Split the foreground and background work in `Root.tsx`. A trimmed session still qualifies at the next Home. Foreground playback, browsing and warnings do not call the collector. The additional delayed-Home assertion failed on the single-flag version. All 13 selected lifecycle tests passed after the change. `sh docker/check.sh` passed on Node 22 with strict application types, 44 known vendor diagnostics, Prettier and 13 + 85 + 26 tests, no skips. The host's optional `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs` passed 3/3. Next verify the combined package on the same simulator and finish the reverse-order comparison with build 90. No physical device or account actions.
+
+### Reversed cast comparison and build 100
+
+Used [the short loopback procedure](simulator.md#comparing-background-reclamation) on SDK 2.0.15159, Apple Silicon, AArch64 Release. Profile order was 90, 99, 99, 90. Each was empty before installation. The host read only external process state for these runs. No app-internal memory probe, Appium or account. Numbers below are main-process MiB, median / nearest-rank P95 / sampled maximum. The 12 playback samples per trial include startup. Background values use a single sample about 7.8 s after each Home. With at most eight background observations per cell, P95 equals the maximum.
+
+| Measure | 90 HLS | 99 HLS | 90 4K MP4 | 99 4K MP4 |
+| --- | --- | --- | --- | --- |
+| Playback PSS, 96 HLS or 48 MP4 reads per build | 177.12 / 195.97 / 200.64 | 170.66 / 185.75 / 187.06 | 233.76 / 244.45 / 248.37 | 223.74 / 242.38 / 245.47 |
+| Background PSS, 8 HLS or 4 MP4 reads per build | 152.52 / 168.48 / 168.48 | 140.97 / 149.31 / 149.31 | 168.79 / 173.34 / 173.34 | 152.69 / 160.80 / 160.80 |
+| Background USS, same reads | 124.64 / 140.69 / 140.69 | 115.81 / 123.48 / 123.48 | 140.87 / 145.54 / 145.54 | 127.17 / 134.97 / 134.97 |
+
+Background PSS fell at every matched position. HLS reductions ranged from 8.81 to 21.61 MiB and 4K from 10.19 to 20.90 MiB. Relative to the first idle library sample, PSS after the sixth Home was +73.03 and +69.38 MiB on 90, +56.54 and +62.13 on 99. The initial library samples varied from 97.80 to 101.61 MiB. The later 4K samples still grew. The results do not establish an upper bound on repeated playback.
+
+All 24 plays reached 14–15 s and all 216 observations from 3 s onward had three flags. Both policies first reported background with zero flags by 1.91 s for HLS and 0.86 s for MP4. Return to visible took at most 0.16 s on 90 and 0.13 s on 99. The app kept the process, reported empty transport and triggered no matching incident. Visibility and flags cannot measure first decoded frame or audio quality. Local build and FFmpeg work overlapped some trials. Use these results for memory retention only. See [Amazon's FAQ](https://developer.amazon.com/docs/vega/2.0/faq) for the 150 MB background limit. Main-process PSS alone gives only a partial view of the platform budget.
+
+**Local build 100** uses commit `6fc356d10b988db9d3a71f4ca644786c52dcc7e8`, including delayed Home and the separate chat change. Exported the commit with `git archive` to an empty build directory and created `dist/`. Ran the two commands below sequentially. Both passed strict types, ABI, VPT, 14 package checks and SHA-256 validation. Rechecked both digests after copying the artifacts to local `dist/`. The published version and its packages are unchanged.
+
+```sh
+docker compose run --build --rm -T -e BUILD_NUMBER=100 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=100 build sh docker/build.sh
+```
+
+| Local file | SHA-256 |
+| --- | --- |
+| `bilibili-vega-1.0.1-100-aarch64.vpkg` | `e3c9b0c635d367e9c8fe6f3297d45bdf4dc64a88b9531ba63bcb2cefd7af2f06` |
+| `bilibili-vega-1.0.1-100-armv7.vpkg` | `50f7d37b2f01b565edce90c10fe248a42b1373476cdea6211d720cf209653047` |
