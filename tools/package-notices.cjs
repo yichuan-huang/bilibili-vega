@@ -6,7 +6,9 @@ const notice = [read(path.join(root, 'LICENSE'))];
 notice.push(
   'Shaka Player 4.16.13\n' +
     'BiliTV Vega modified the media source engine to cancel pending operations on source closure during destruction. ' +
-    'The preload manager now reports cancellation to an attached foreground load. See Shaka-LICENSE for the license and notices.',
+    'The preload manager now reports cancellation to an attached foreground load. ' +
+    'Segment prefetch reuses the same full fragment request across HLS playlist refreshes. ' +
+    'See Shaka-LICENSE for the license and notices.',
 );
 // Release Metro source map plus platform modules declared in manifest.toml.
 const packages = [

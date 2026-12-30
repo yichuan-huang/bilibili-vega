@@ -958,6 +958,29 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   assert.equal(configs.at(-1).streaming.segmentPrefetchLimit, 0);
   assert.equal(configs.at(-1).manifest.hls, undefined);
   await resource.destroy();
+  await t.test('only original-tier fMP4 rooms prefetch the next live segment', async () => {
+    const original = liveSource(10000);
+    const ts = liveSource(10000);
+    ts.live.format = 'ts';
+    for (const [offer, limit] of [
+      [source, 0],
+      [ts, 0],
+      [liveSource(400), 0],
+      [original, 2],
+    ]) {
+      await start({}, offer);
+      const { streaming, manifest } = configs.at(-1);
+      assert.equal(streaming.segmentPrefetchLimit, limit);
+      assert.equal(streaming.safeSeekOffset, undefined);
+      assert.equal(manifest.hls, undefined);
+      await resource.destroy();
+    }
+    original.live.recovering = true;
+    await start({}, original);
+    assert.equal(configs.at(-1).streaming.segmentPrefetchLimit, 2);
+    assert.equal(configs.at(-1).manifest.hls.liveSegmentsDelay, 5);
+    await resource.destroy();
+  });
   const retrySource = liveSource(250);
   retrySource.live.recovering = true;
   await start({}, retrySource);

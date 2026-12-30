@@ -1580,3 +1580,29 @@ Diagnostic 87 tested a single operation per unchanged fragment in the existing p
 - Repeated the deeper start with limit two on the local feed. 202 media requests, all distinct and consecutive. Maximum of two simultaneous transfers. All 608 reads full, 152 s clock advance, 6/6 moving pairs and 5/5 sound windows. PSS 171.6 / 175.2 / 176.4 MiB. Returned to the same card with zero flags and no subsequent requests.
 - Ten minutes in the original public room gave 2,051 full and 349 partial reads with no zeros and no automatic line change. 19/20 image pairs changed and 18/19 audio windows had signal. At 256 s both checks failed together. Although the clock advanced 600 s between endpoints, this included jumps as large as 5.18 s between successive numeric observations. PSS 203.7 / 215.7 / 217.5 MiB. No matching incident.
 - A subset of the stalls occurred with two or more rounded seconds buffered. Native readiness dropped at playback times 246.013, 250.180 and 254.346 s, spaced like the 250-frame fragment cycle. The filtered log recorded flushing and discontinuity events near the drops. Next compare how HLS places the same fMP4 fragments on the media timeline. This result rules out a pass based on the clock endpoints or on the synthetic source alone.
+
+### Choosing the original-tier playback fix
+
+Private AArch64 diagnostic 89 isolated the timeline settings on the same public room. Strict checking, VPT and the 14-entry comparison passed. SHA-256 `8dde3db5e874831a2e87260a2883475622b300e22d0199167c5f4b769accb76a`. Disabling HLS sequence mode received fragments on both fMP4 lines without starting the clock. Retry appeared at 35.63 s. Rejected. The longer delay that worked well on synthetic video also failed the [public sound and picture check](#a-full-buffer-can-still-stall). Kept the normal startup settings and the existing separate recovery settings.
+
+With one fragment ahead and reuse across playlist refreshes, the same guest procedure gave the following results on two new simulators. These were different moments in the broadcast, so PSS and startup times are descriptive. No foreground process changes or matching incidents.
+
+| Public interval | First picture probe | Full / partial / zero | PSS median / P95 / maximum in MiB | Motion / sound checks |
+| --- | ---: | ---: | ---: | ---: |
+| 320 s | 3.73 s | 1,275 / 5 / 0 | 174.6 / 181.4 / 182.0 | 11/11 and 10/10 |
+| 441 s before stream end | 4.58 s | 1,742 / 22 / 0 | 185.5 / 192.0 / 195.0 | 13/14 and 12/14 |
+
+The first clock advanced 319 s without a seek. On the repeat, the picture pair at 288 s had little motion and two audio windows at 320 and 352 s were silent. The clock and transfer samples continued. These checks alone cannot attribute the silence to the program or the player. At 441 s the media flags cleared. The UI reported that the room had gone offline. A separate anonymous room status check returned broadcast state 2. The final 796 reads of the scheduled 640 s are excluded from playback results. They stayed clear through the end screen.
+
+Repeated the [timed local source](#short-live-segments-and-repeat-downloads) with the default start. The initial control used 85, the two matched samples and final control used 87. The new lookup is inactive with prefetch off. Each row used a separate guest, the same delays and 608 quarter-second reads. The first picture probe measures until a usable screen sample, including polling and remote overhead.
+
+| Setting | First picture | Partial / zero | Longest reduced interval | PSS median / P95 / maximum in MiB | Media requests / repeats |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 3.35 s | 32 / 0 | 1.50 s | 167.2 / 171.2 / 171.9 | 196 / 0 |
+| One ahead with reuse | 2.65 s | 3 / 0 | 0.50 s | 169.5 / 172.9 / 173.4 | 202 / 0 |
+| One ahead with reuse | 2.60 s | 7 / 0 | 0.50 s | 170.3 / 174.1 / 174.5 | 200 / 0 |
+| Off | 3.40 s | 30 / 0 | 1.50 s | 168.1 / 172.4 / 173.1 | 196 / 0 |
+
+Each run passed all six motion and five sound probes. All returned to the selected card, cleared the flags and stopped sending requests. There were no matching app incidents. The prefetch limit governs Shaka's per-stream map. It does not cap all network activity. The server briefly saw three concurrent media requests, including one outside that map. Accepted the roughly 2 MiB median PSS cost to reduce the repeated interruptions. Enable this only for fMP4 rooms where the service actually supplies 10000. Other tiers, TS, cast and VOD retain their previous settings.
+
+On `a338843`, the new playback policy and identity tests failed at zero prefetch and the missing lookup. After the fix, the five focused checks and `npm run typecheck && npm test && npm run test:client && npm run test:soak` passed with 44 pinned diagnostics and 13 + 82 + 25 tests. Next build the release, repeat extended playback on another available room and check the rest of the client.

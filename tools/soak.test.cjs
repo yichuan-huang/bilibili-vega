@@ -6,6 +6,66 @@ const { createCommentSchedule } = require('../src/media/danmaku');
 const { useLiveChat } = require('../liveChat');
 const { cast, controls, startReceiver, stopReceiver } = require('../cast/receiver');
 const api = require('../api');
+test('HLS refresh reuses only an unchanged full fragment from this player', () => {
+  const { adaptPrefetch, matchPrefetch } = require('./vega-shaka.cjs');
+  const part = {
+    initSegmentReference: {},
+    startTime: 12,
+    endTime: 13,
+    startByte: 40,
+    endByte: 99,
+    discontinuitySequence: 2,
+    getUris: () => ['https://example.invalid/12.m4s?v=1'],
+    getStatus: () => 0,
+    isPreload: () => false,
+    isPartial: () => false,
+    hasPartialSegments: () => false,
+  };
+  const operation = {};
+  const other = { ...part, startTime: 13, endTime: 14 };
+  const pending = new Map([
+    [other, {}],
+    [part, operation],
+  ]);
+  for (const changed of [
+    { initSegmentReference: null },
+    { initSegmentReference: {} },
+    { startTime: 12.1 },
+    { endTime: 13.1 },
+    { startByte: 41 },
+    { endByte: 98 },
+    { discontinuitySequence: 3 },
+    { getStatus: () => 1 },
+    { aesKey: {} },
+    { isPreload: () => true },
+    { isPartial: () => true },
+    { hasPartialSegments: () => true },
+    { getUris: () => [] },
+    { getUris: () => [...part.getUris(), 'https://backup.invalid/12.m4s'] },
+    { getUris: () => ['https://example.invalid/12.m4s?v=2'] },
+  ]) {
+    const different = { ...part, ...changed };
+    matchPrefetch(pending, different);
+    assert.equal(pending.has(different), false);
+    const reverse = new Map([[different, operation]]);
+    matchPrefetch(reverse, part);
+    assert.equal(reverse.has(part), false);
+  }
+  const fresh = { ...part, getUris: () => [...part.getUris()] };
+  const independent = new Map([[part, {}]]);
+  matchPrefetch(pending, fresh);
+  assert.equal(pending.size, 2);
+  assert.equal(pending.get(fresh), operation);
+  assert.equal(pending.has(part), false);
+  assert.ok(pending.has(other));
+  assert.ok(independent.has(part));
+  const newer = {};
+  pending.set(part, newer);
+  matchPrefetch(pending, part);
+  assert.equal(pending.get(part), newer);
+  assert.equal(pending.get(fresh), operation);
+  assert.throws(() => adaptPrefetch('changed segment prefetch'), /Unexpected Shaka/);
+});
 test('only a canceled foreground load wakes the Shaka player waiting on a preload', async () => {
   const { adaptPreload, settleCancellation } = require('./vega-shaka.cjs');
   const reason = Error('Canceled');

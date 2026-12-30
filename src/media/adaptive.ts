@@ -118,6 +118,7 @@ export async function attachAdaptive(
   });
   await player.attach(media);
   if (disposal) throw Error('Playback canceled');
+  const originalLive = source.live?.format === 'fmp4' && source.live.qn === 10000;
   player.configure({
     abr: { enabled: !!source.manifest },
     streaming: {
@@ -125,7 +126,9 @@ export async function attachAdaptive(
       bufferingGoal: source.live ? 8 : source.manifest ? 12 : 9,
       bufferBehind: 4,
       rebufferingGoal: 2,
-      segmentPrefetchLimit: 0,
+      // Short fragments can take longer to fetch than to play. Shaka
+      // counts the current fragment, so two slots allow one lookahead.
+      segmentPrefetchLimit: originalLive ? 2 : 0,
       // On recovery, leave more room before the live edge. A five-second
       // seek offset can skip nearly an entire six-second HLS playlist.
       ...(source.live?.recovering ? { lowLatencyMode: false, safeSeekOffset: 1 } : {}),
