@@ -12,10 +12,10 @@ export type LibraryProps = {
   openMenu: (v: Item) => void;
 };
 import React, { useEffect, useRef, useState } from 'react';
+import FastImage from '@amazon-devices/react-native-fast-image';
 import { Text, useMessage, statusMessage, Display } from './presentation';
 import {
   View,
-  Image,
   Pressable,
   ScrollView,
   BackHandler,
@@ -105,8 +105,11 @@ function Poster({
       >
         {img ? (
           loadCover && (
-            <Image
-              source={{ uri: img.includes('/bfs/') ? img + '@480w_267h_1c.jpg' : img }}
+            <FastImage
+              source={{
+                uri: img.includes('/bfs/') ? img + '@480w_267h_1c.jpg' : img,
+                cache: 'web',
+              }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="cover"
             />

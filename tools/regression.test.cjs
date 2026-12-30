@@ -1957,6 +1957,57 @@ test('Vega memory warnings and Home drop the directory and detach listeners on e
   assert.equal(trim.mock.callCount(), 2);
 });
 
+test('release cover memory after leaving the grid without clearing a quick return', async (t) => {
+  appFixture(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const images = require('@amazon-devices/react-native-fast-image');
+  const clear = t.mock.method(images, 'clearMemoryCache');
+  const tree = await mount(rn.App, {});
+  const tick = (ms) => act(async () => t.mock.timers.tick(ms));
+  const play = () => act(async () => events.emit('url', { url: link }));
+  await tick(1000);
+  await play();
+  await tick(699);
+  await act(async () => events.emit('hardwareBackPress'));
+  await tick(1000);
+  assert.equal(clear.mock.callCount(), 0);
+  await play();
+  await tick(700);
+  await tick(5000);
+  assert.equal(clear.mock.callCount(), 1);
+  await act(async () => events.emit('change', 'background'));
+  assert.equal(clear.mock.callCount(), 2);
+  await unmount(tree);
+});
+
+test('cover cleanup failures cannot interrupt playback or Home', async (t) => {
+  appFixture(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const images = require('@amazon-devices/react-native-fast-image');
+  const clear = t.mock.method(images, 'clearMemoryCache', async () => {
+    throw Error('private fixture');
+  });
+  clear.mock.mockImplementationOnce(() => {
+    throw Error('private fixture');
+  });
+  const log = t.mock.method(console, 'warn', () => {});
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('memoryWarning'));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => t.mock.timers.tick(350));
+  assert.ok(tree.root.findByType('Surface'));
+  await act(async () => events.emit('change', 'background'));
+  await act(async () => t.mock.timers.tick(2000));
+  assert.equal(clear.mock.callCount(), 2);
+  assert.equal(tree.root.findAllByType('Surface').length, 0);
+  assert.equal(
+    log.mock.calls.filter((c) => c.arguments[0] === 'Cover cleanup unavailable').length,
+    2,
+  );
+  assert.ok(!log.mock.calls.some((c) => c.arguments.join(' ').includes('private fixture')));
+});
+
 test('an idle page trim runs once after exit and stays out of quick replays and Home', async (t) => {
   appFixture(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });

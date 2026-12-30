@@ -2,6 +2,7 @@ import type { Item, ViewKey, ViewState, Results } from './src/types';
 import type { Prefs } from './presentation';
 import { errorText } from './src/types';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import FastImage from '@amazon-devices/react-native-fast-image';
 import { Text, Display, defaults, useMessage } from './presentation';
 import {
   AppRegistry,
@@ -28,6 +29,14 @@ import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume
 import { pendingMediaRelease, releaseForBackground } from './src/media/lifetime';
 import type { ResumePoint } from './src/media/resume';
 import BiliMemory from './src/NativeBiliMemory';
+
+async function releaseCovers() {
+  try {
+    await FastImage.clearMemoryCache();
+  } catch {
+    console.warn('Cover cleanup unavailable');
+  }
+}
 
 function releaseFreePages() {
   try {
@@ -97,6 +106,7 @@ function App() {
     const warning = manager.addEventListener('memoryWarning', () => {
       cache.current = null;
       dropEpisodeDirectory();
+      void releaseCovers();
       releaseFreePages();
     });
     return () => {
@@ -111,6 +121,8 @@ function App() {
     [item, setItem] = useState<Item | null>(null);
   useEffect(() => {
     if (!foreground) {
+      // The library has detached. Also cover Home during a quick transition.
+      if (hidden.current) void releaseCovers();
       // The player has unmounted. Skip collection if Vega already brought the app back.
       if (hidden.current && mediaPending.current) {
         mediaPending.current = false;
@@ -128,7 +140,11 @@ function App() {
     if (confirmResume) return;
     if (route === 'player') {
       mediaPending.current = true;
-      return;
+      // Let the grid detach and keep its covers warm for an immediate Back.
+      const clear = setTimeout(() => {
+        if (!hidden.current && navigation.current.route === 'player') void releaseCovers();
+      }, 700);
+      return () => clearTimeout(clear);
     }
     if (!mediaPending.current || route !== 'library') return;
     // Give the decoder time to close and wait for a quiet library. Input or

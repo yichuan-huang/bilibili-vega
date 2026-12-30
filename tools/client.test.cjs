@@ -112,10 +112,14 @@ function liveGrid(page = 1, focus = 0, cols = 3) {
 test('oversized live pages keep every focus target but load covers as rows are reached', async () => {
   const tree = await mount(Library, liveGrid());
   const cards = () => tree.root.findAllByType('Pressable').filter((p) => p.props.onLongPress);
-  const covers = () => tree.root.findAllByType('Image');
+  const covers = () => tree.root.findAllByType('Cover');
   try {
     assert.equal(cards().length, 12);
     assert.equal(covers().length, 6);
+    assert.deepEqual(covers()[0].props.source, {
+      uri: 'https://example.invalid/bfs/1/0@480w_267h_1c.jpg',
+      cache: 'web',
+    });
     const first = cards()[0];
     const cover = covers()[0];
     await act(async () => cards()[3].props.onFocus());
@@ -138,21 +142,21 @@ test('restored focus and scrolling can reveal covers beyond the initial two rows
   const tree = await mount(Library, liveGrid(1, 7));
   try {
     const active = tree.root.findAllByType('Pressable').find((p) => p.props.hasTVPreferredFocus);
-    assert.ok(active.findByType('Image').props.source.uri.includes('/bfs/1/7@'));
+    assert.ok(active.findByType('Cover').props.source.uri.includes('/bfs/1/7@'));
     await act(async () => tree.update(React.createElement(Library, liveGrid(2, 0, 2))));
-    assert.equal(tree.root.findAllByType('Image').length, 4);
+    assert.equal(tree.root.findAllByType('Cover').length, 4);
     await act(async () =>
       tree.root
         .findByType('ScrollView')
         .props.onScroll({ nativeEvent: { contentOffset: { y: 824 } } }),
     );
-    assert.equal(tree.root.findAllByType('Image').length, 8);
+    assert.equal(tree.root.findAllByType('Cover').length, 8);
     await act(async () => tree.update(React.createElement(Library, liveGrid(3, 0, 4))));
-    assert.equal(tree.root.findAllByType('Image').length, 12);
+    assert.equal(tree.root.findAllByType('Cover').length, 12);
     const scrolled = liveGrid(4);
     scrolled.view.scrollY = 412;
     await act(async () => tree.update(React.createElement(Library, scrolled)));
-    assert.equal(tree.root.findAllByType('Image').length, 9);
+    assert.equal(tree.root.findAllByType('Cover').length, 9);
   } finally {
     await unmount(tree);
   }

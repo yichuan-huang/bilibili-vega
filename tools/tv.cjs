@@ -105,6 +105,10 @@ const native = {
 const mocks = {
   './src/NativeBiliMemory': { releaseFreePages: () => true },
   'react-native': rn,
+  '@amazon-devices/react-native-fast-image': Object.assign(
+    (props) => React.createElement('Cover', props),
+    { clearMemoryCache: async () => {} },
+  ),
   '@amazon-devices/react-native-async-storage__async-storage': store,
   '@amazon-devices/react-native-cookies__cookies': {
     clearAll: async () => {},

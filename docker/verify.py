@@ -44,18 +44,39 @@ config = load("assets/raw/keplerscript-app-config.json")
 require(config["mainBundle"] == "index.hermes.bundle" and not config["developmentEnabled"], "Wrong entry")
 require(len(list(root.rglob("*.hermes.bundle"))) == 1, "Expected a single Hermes entry")
 require(read("bundle/index.hermes.bundle").startswith(bytes.fromhex("c61fbc03c103191f")), "Bad bytecode")
-lib = read("lib/" + target + "/libbilicast.so")
 elf_class, machine = {"armv7": (1, 40), "aarch64": (2, 183)}[target]
-require(lib[:6] == b"\x7fELF" + bytes([elf_class, 1]) and int.from_bytes(lib[18:20], "little") == machine, "Wrong ELF target")
-modules = {name for library in config["appLibraries"]
-           if library.get("libraryName") == "libbilicast.so"
-           for name in library.get("turbomodules", [])}
-for module in ("Cast", "BiliMemory"):
-    require(module in modules, "Missing " + module)
+lib_dir = root / "lib" / target
+
+def check_modules(filename, expected):
+    library = lib_dir / filename
+    require(library.is_file() and not library.is_symlink(), "Missing library " + filename)
+    with library.open("rb") as stream:
+        header = stream.read(20)
+    require(header[:6] == b"\x7fELF" + bytes([elf_class, 1]) and
+            int.from_bytes(header[18:20], "little") == machine, "Wrong ELF target " + filename)
+    modules = {name for entry in config["appLibraries"]
+               if entry.get("libraryName") == filename
+               for name in entry.get("turbomodules", [])}
+    for module in expected:
+        require(module in modules, "Missing " + module)
+
+check_modules("libbilicast.so", ("Cast", "BiliMemory"))
+image_lib = "libkeplerscript-stable-fast-image-app-lib-8.so"
+image_view = "com.amazon.kepler.uitoolkit.react.fastimageapp"
+check_modules(image_lib, ("FastImageAppTurboModule",))
+alias = lib_dir / (image_view + ".so")
+require(alias.is_symlink() and alias.readlink() == pathlib.Path(image_lib), "Wrong image view alias")
+require(any(entry.get("uiComponentName") == "/" + image_view and
+            "NativeFastImageAppView" in entry.get("components", [])
+            for entry in config["appLibraries"]), "Missing FastImage view")
 for name in ("BiliTV-LICENSE", "Shaka-LICENSE", "MP4Box-LICENSE", "Dependency-notices.txt"):
     path = "assets/raw/" + name
     require(read(path) and read(path) == pathlib.Path(path).read_bytes(), "Invalid notice " + name)
-require(pathlib.Path("LICENSE").read_bytes() in read("assets/raw/Dependency-notices.txt"), "Missing MIT notice")
+notices = read("assets/raw/Dependency-notices.txt")
+require(pathlib.Path("LICENSE").read_bytes() in notices, "Missing MIT notice")
+image_name = "@amazon-devices/react-native-fast-image"
+image_version = json.loads(pathlib.Path("package.json").read_bytes())["dependencies"][image_name]
+require((image_name + " " + image_version).encode() in notices, "Missing FastImage notice")
 table = load("meta-info/signature/digest.json")["data"]
 require(table["algorithm"] == "sha384", "Unexpected algorithm")
 entries = table["entries"]

@@ -15,6 +15,7 @@ const packages = [
   '@amazon-devices/kepler-compatibility-metro-config',
   '@amazon-devices/keplerscript-turbomodule-api',
   '@amazon-devices/react-native-kepler',
+  '@amazon-devices/react-native-fast-image',
   '@amazon-devices/react-native-svg',
   '@amazon-devices/react-native-w3cmedia',
   '@amazon-devices/react-native-cookies__cookies',

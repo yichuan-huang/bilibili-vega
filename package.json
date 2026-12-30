@@ -15,6 +15,7 @@
   "dependencies": {
     "@amazon-devices/react-native-async-storage__async-storage": "2.1.9000000000-rn-83",
     "@amazon-devices/react-native-cookies__cookies": "1.1.9000000003",
+    "@amazon-devices/react-native-fast-image": "4.0.2",
     "@amazon-devices/react-native-kepler": "4.0.2",
     "@amazon-devices/react-native-svg": "3.0.9000000002",
     "@amazon-devices/react-native-w3cmedia": "2.3.4-rn-83",
@@ -54,5 +55,10 @@
     "targets": [
       "tv"
     ]
+  },
+  "overrides": {
+    "react-native-tscodegen-types": {
+      "react-native": "$react-native"
+    }
   }
 }

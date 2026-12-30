@@ -11,6 +11,13 @@ tar --exclude=.git --exclude=node_modules --exclude=dist --exclude=build --exclu
   --exclude=assets/raw/Dependency-notices.txt --exclude=.env\* --exclude=.measure-memory -cf - . | tar -xf - -C "$work"
 cd "$work"
 npm ci --ignore-scripts --no-audit --no-fund
+# FastImage ships the view and its TurboModule in the same library. Install
+# only the view alias for this target without enabling package scripts.
+(
+  cd "node_modules/@amazon-devices/react-native-fast-image/dist/kepler/$target-release/lib"
+  test -f libkeplerscript-stable-fast-image-app-lib-8.so
+  ln -s libkeplerscript-stable-fast-image-app-lib-8.so com.amazon.kepler.uitoolkit.react.fastimageapp.so
+)
 npm run typecheck
 npm run prepare-player -- "$SHAKA_REL_DIR"
 npm run prebuild
