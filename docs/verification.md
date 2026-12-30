@@ -2299,3 +2299,16 @@ The two build columns show medians. The change column is the median of the indiv
 | Home from library, PSS at 7.8 s | 4 | 165.74 | 169.13 | +0.76 | 2 |
 
 Ten seconds after Back, the paired PSS savings ranged from 2.46 to 13.14 MiB. Both media types and both orders favored 117. On direct Home the paired change ranged from −7.99 to +7.85 MiB. On Home after Back the two HLS readings were lower and both 4K readings higher. This supports earlier reclamation at the idle library. The comparison does not establish lower background or playback memory. These short clips do not predict sustained public live use.
+
+### Repeated live returns on a controlled stream
+
+The [three public Home readings](#build-117-completed-public-live-session) rose by 5.50 MiB. Repeated the action using [diagnostic 115](#returning-free-pages-before-idle-collection) on a new SDK 2.0.15159 AArch64 profile. This uses the same player and release logic with synthetic room responses, no chat or overlays and no in-app memory instrumentation. It is separate from the unmodified package tests.
+
+Followed the [12-visit protocol](simulator.md#repeated-home-during-the-same-live-session). One initial open, 180 seconds of observation and 11 further 12-second windows produced 312/312 full readings. All 30 picture pairs changed, including the initial open and the final return. Each launch reached the same tier on line 1. After the first open at 1.255 seconds, the 12 returns took 0.503 to 0.505 seconds, median 0.504. Each Home reached zero flags by 1.905 seconds. All visits retained the same process. No observed release or media error and no matching crash report.
+
+| Sample | Count | PSS median / P95 / max (MiB) | USS median / P95 / max (MiB) |
+| --- | ---: | --- | --- |
+| Foreground at five-second intervals in each window | 69 | 159.22 / 180.83 / 185.57 | 131.04 / 152.67 / 157.41 |
+| Ten seconds after Home | 12 | 147.86 / 154.59 / 154.59 | 119.71 / 126.45 / 126.45 |
+
+Background PSS in order was 134.28, 135.54, 137.62, 140.14, 143.07, 147.30, 148.41, 149.78, 151.51, 153.89, 154.59 and 154.39 MiB. It rose 20.11 MiB from first to last. USS rose by the same amount, from 106.13 to 126.24 MiB. Main swap PSS and DRM stayed at zero. The final background PSS was 63.59 MiB above the initial synthetic library. Back from the final return restored the first card with no media and 158.24 MiB PSS after about ten seconds. Growth slowed on the last two visits. This sequence alone cannot distinguish live objects from reusable pages.
