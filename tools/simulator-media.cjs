@@ -56,6 +56,8 @@ const profiles = [
   'onlylow',
   'tier',
   'chunks',
+  'secondary',
+  'reverseChunks',
   'allslow',
   'offline',
 ];
@@ -75,13 +77,15 @@ function roomPlan(profile) {
     const primary = line === 1;
     const high = quality === '10000';
     const slow = { file, delay: 17000 };
-    if (file !== 'tv.m3u8')
-      return primary && profile === 'chunks' && file.endsWith('.m4s') ? slow : ok;
+    if (file !== 'tv.m3u8') {
+      const delayed = primary ? profile === 'chunks' : profile === 'reverseChunks';
+      return delayed && file.endsWith('.m4s') ? slow : ok;
+    }
     const down = { status: 503 };
     if (profile === 'offline' || (profile === 'onlylow' && high) || (profile === 'down' && primary))
       return down;
-    if (profile === 'allslow' || (profile === 'tier' && high) || (profile === 'slow' && primary))
-      return slow;
+    const delayed = primary ? profile === 'slow' : profile === 'secondary';
+    if (profile === 'allslow' || (profile === 'tier' && high) || delayed) return slow;
     if (profile === 'wait' && primary) return { file, delay: 2000 };
     if (profile === 'once' || profile === 'unsuitable' || profile === 'jitter') {
       if (!primary) return profile === 'once' ? ok : slow;

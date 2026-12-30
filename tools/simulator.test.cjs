@@ -58,6 +58,9 @@ test('loopback live faults target only the selected route, tier and request', ()
   assert.deepEqual(delays('onlylow'), [503, 503, 503, 0, 0, 0, 0]);
   assert.deepEqual(delays('tier'), [17000, 17000, 17000, 0, 0, 0, 0]);
   assert.deepEqual(delays('chunks'), [0, 0, 0, 0, 0, 17000, 0]);
+  assert.deepEqual(delays('secondary'), [0, 0, 17000, 0, 17000, 0, 0]);
+  assert.deepEqual(delays('reverseChunks'), [0, 0, 0, 0, 0, 0, 17000]);
+  assert.equal(roomPlan('reverseChunks')(2, '/tier250/init.mp4', 'GET').delay, 0);
   assert.deepEqual(delays('allslow'), [17000, 17000, 17000, 17000, 17000, 0, 0]);
   assert.deepEqual(delays('offline'), [503, 503, 503, 503, 503, 0, 0]);
   assert.throws(() => roomPlan('unknown'));

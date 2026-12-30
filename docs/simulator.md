@@ -124,8 +124,11 @@ Use this optional experiment for a controlled outage. It requires a private AArc
 | `once`, `down` | HTTP 503 on the primary for one request or every request |
 | `unsuitable`, `jitter` | One primary 503 or 17-second delay, then success. Secondary delayed by 17 seconds |
 | `slow`, `chunks` | Primary delayed by 17 seconds for playlists or for media segments only |
+| `secondary`, `reverseChunks` | Same delays applied to the second line only |
 | `onlylow`, `tier` | Both high-tier origins return 503 or take 17 seconds. The low tier works |
 | `offline`, `allslow` | All playlists return 503 or take 17 seconds. Select `normal` before manual Retry |
+
+For a [warm return](verification.md#how-a-warm-return-repeated-a-live-outage), send Home seven seconds after the first full read. After nine seconds relaunch the same app. Measure from dispatch, verify the same process and check motion after the flags return. First use the same profile both ways. Then switch `slow` to `secondary` and `chunks` to `reverseChunks` while away. These reversals exercise a stale preference when the primary has recovered. For `tier` to `normal`, watch the lower tier for at least 50 seconds after return to check the automatic upgrade. Press Back and wait for the initial card and zero flags between cases.
 
 Also use `allslow` and press Back at two seconds. Check again after the late reply. Repeat with immediate replay on `normal`. Record any cleanup timeouts separately from the final media flags. Discard the instrumented copy and test only unmodified releases against public rooms.
 
