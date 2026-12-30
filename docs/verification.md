@@ -4,10 +4,10 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
-**Local build 117** on `perf/background-memory` uses [source `7c557d3` and these two SHA-256 checksums](#local-build-117). It has not been published. The first long run [stopped on a simulator audio error](#build-117-interrupted-run-and-audio-control). A fresh guest [completed 30 minutes of public live playback](#build-117-completed-public-live-session) with 1,800 full media checks, 30 changing picture pairs and 10 connected chat checks. Main PSS was 191.57 MiB at the median, 202.20 MiB at peak and 165.42 MiB after 58 seconds on Home. The first return reached full media flags in 2.255 s. The [150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq) remains at risk.
+**Local build 117** on `perf/background-memory` uses [source `7c557d3` and these two SHA-256 checksums](#local-build-117). It has not been published. The first long run [stopped on a simulator audio error](#build-117-interrupted-run-and-audio-control). A fresh guest [completed 30 minutes of public live playback](#build-117-completed-public-live-session) with 1,800 full media checks, 30 changing picture pairs and 10 connected chat checks. Main PSS was 191.57 MiB at the median, 202.20 MiB at peak and between 165.42 and 170.91 MiB after 58 seconds on Home. All three returns reached full media flags in 2.251 to 2.260 s. The [150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq) remains at risk.
 
 - A recent successful fallback can now [guide the next fresh live request](#return-with-a-stale-backup). In controlled outages the same working route restored three media flags in about half a second. Reversing the outage while away took 3.5 seconds, slower than starting on a newly healthy primary.
-- In [matched room and cast tests](#returning-free-pages-before-idle-collection), PSS ten seconds after Back was lower on all ten quiet exits, with a median paired saving of 10.13 MiB. A later Home showed no consistent improvement. See the [native allocation experiment](#process-wide-allocation-policy) before trying new languages.
+- In the [comparison of unmodified packages](#build-117-and-103-package-comparison), build 117 used less memory ten seconds after Back in all four pairs. The median paired saving was 10.08 MiB. A [diagnostic comparison](#returning-free-pages-before-idle-collection) found a similar saving across ten pairs. Direct Home and Home after Back showed no consistent improvement. See the [native allocation experiment](#process-wide-allocation-policy) before trying new languages.
 - [Chat recovery](#chat-after-incomplete-events) now tolerates isolated incomplete packets after authentication. The full offline run passed 147 tests.
 
 ### Prior checkpoints
@@ -2279,3 +2279,23 @@ Opened `ep32374` through Search. The first full reading of two consecutive check
 Continue Watching retained focus with all six reads empty over 2.52 seconds. After OK the first single flag arrived at 6.53 s, followed by three at 6.76 s. The older 103 run took 2.32 s. The picture changed and the clock advanced from 63 to 74 seconds. Back restored the original card with empty flags by 0.91 s. Main PSS was 154.26 MiB at 4.5 seconds and 147.03 at 5.5 and ten seconds.
 
 Reopened the same episode. One automation read missed the editable field. A second read confirmed the query was already entered before submission. Repeated Home twice. Both prompts stayed at zero flags for six checks over 2.5 seconds each. PSS after ten seconds away was 149.585 and 152.698 MiB. OK restored three flags in 2.253 and 2.502 s. The clock advanced from 94 to 102 and 111 to 119 seconds across the two visits, with motion. Same process, no matching incident, media error or sink callback. The first slow return did not repeat. Its cause remains unknown.
+
+### Build 117 and 103 package comparison
+
+Rechecked both local AArch64 packages against their SHA-256 files. Used [103](#local-build-103), [117](#local-build-117), 117 and 103 in that order on four empty Apple Silicon SDK 2.0.15159 profiles. No source overrides, host builds or in-app probes. Immediately before the first cast, the Popular screen used 100.41 / 100.39 MiB on the first pair and 101.27 / 101.26 MiB on the second pair, listed as 103 / 117. Followed the [same simulator protocol](simulator.md#comparing-background-reclamation) on each. Played HLS three times, then 4K MP4, HLS and 4K MP4 with direct Home. Followed with a 4K and an HLS exit to the library before Home. Matched first runs and second runs in media order. Compared main-process PSS and USS in MiB.
+
+All 32 clips advanced from 2–3 to 14–15 seconds. All 288 media checks from three seconds onward were full. Each Home reached background with zero flags by 1.91 seconds. Every launch returned to the same process with no flags, empty transport, zero position and zero duration. No late starts, corresponding crash reports or observed media or cleanup errors. Main swap PSS and DRM stayed at zero.
+
+The two build columns show medians. The change column is the median of the individual differences (117 minus 103). A negative value means lower usage on 117. All measurements are in MiB.
+
+| Path and sample | Pairs | 103 | 117 | Paired change | Lower on 117 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before direct Home, PSS at 15.25 s of playback | 12 | 184.21 | 188.13 | +1.44 | 5 |
+| Direct Home, PSS at 7.8 s | 12 | 152.38 | 153.16 | −0.26 | 8 |
+| Direct Home, USS at 7.8 s | 12 | 124.02 | 124.96 | −0.40 | 8 |
+| Library, PSS at 4.5 s after Back | 4 | 206.94 | 210.94 | +1.81 | 1 |
+| Library, PSS at 10 s after Back | 4 | 176.42 | 168.99 | −10.08 | 4 |
+| Library, USS at 10 s after Back | 4 | 148.30 | 140.73 | −10.22 | 4 |
+| Home from library, PSS at 7.8 s | 4 | 165.74 | 169.13 | +0.76 | 2 |
+
+Ten seconds after Back, the paired PSS savings ranged from 2.46 to 13.14 MiB. Both media types and both orders favored 117. On direct Home the paired change ranged from −7.99 to +7.85 MiB. On Home after Back the two HLS readings were lower and both 4K readings higher. This supports earlier reclamation at the idle library. The comparison does not establish lower background or playback memory. These short clips do not predict sustained public live use.
