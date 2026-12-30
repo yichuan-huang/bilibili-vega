@@ -4,15 +4,18 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
-**1.0.1 build 90** uses [source `c157714` and these two SHA-256 checksums](#delivery-verification--101-build-90). Only documentation changed after the build. See the [release scope](#build-90-basic-playback-and-handoff) for the final checks and deferred tests. Earlier results describe the named builds.
+**Local build 103** uses [source `c08dc16` and these two SHA-256 checksums](#local-build-103) on `perf/background-memory`. The client [reduces copies when decompressing chat](#compressed-live-chat-batches) and requests collection after the retired media adapter finishes cleanup while the app is hidden. In [12 matched simulator casts](#build-103-cast-comparison), median background PSS fell from 152.52 to 144.72 MiB for HLS and from 168.79 to 158.17 MiB for 4K MP4. Playback memory varied. [Guest controls, video resume and short live playback](#build-103-guest-playback-and-focus) passed. The background budget remains a risk, especially after 4K or live playback.
 
-On the Apple Silicon Vega simulator, two 30-minute CS2 sessions had moving pictures at all 60 sampled pairs. [Automatic quality](#build-90-cs2-category-and-home) and [original quality](#original-quality-on-build-90) used 188.6 and 208.1 MiB median main-process PSS, respectively. Both returned from Home. Background PSS remained above budget. [High-frame-rate playback and TS playlist access](#high-frame-rate-case-and-a-ts-only-room) have limitations. See the [build 90 release receiver](#build-90-release-receiver) for interruption tests, including one incomplete run.
+**Published 1.0.1 build 90** uses [source `c157714` and these two SHA-256 checksums](#delivery-verification--101-build-90). Only documentation changed between that source and the release tag. See the [release scope](#build-90-basic-playback-and-handoff) for the final checks and deferred tests. Earlier results describe the named builds.
+
+On build 90 in the Apple Silicon Vega simulator, two 30-minute CS2 sessions had moving pictures at all 60 sampled pairs. [Automatic quality](#build-90-cs2-category-and-home) and [original quality](#original-quality-on-build-90) used 188.6 and 208.1 MiB median main-process PSS, respectively. Both returned from Home. Background PSS remained above budget. [High-frame-rate playback and TS playlist access](#high-frame-rate-case-and-a-ts-only-room) have limitations. See the [build 90 release receiver](#build-90-release-receiver) for interruption tests, including one incomplete run.
 
 Use the [simulator guide](simulator.md) to repeat these checks. See [architecture](../Architecture.md) for the ownership of media, network and remote state. Earlier checkpoints and rejected experiments appear below in chronological order. The last checkpoint records the next step at that revision.
 
 | Question | Where to start |
 | --- | --- |
 | Which snapshots isolate the migration? | Sections A and B below plus the [matching AArch64 builds](#historical-aarch64-migration-controls) |
+| How did the original JavaScript app handle Home? | [Matched HLS playback on 0.8.7 and 1.0.1](#home-during-the-same-1080p60-cast) |
 | What was broken on the public release? | [Build 9 controls](#remote-and-process-lifetime), [simulator memory](#simulator-memory) and [reproduction steps](#paired-guest-procedure) |
 | How do focus, video and memory compare? | [Remote grid](#remote-grid-comparison), [quick input after Back](#back-immediately-followed-by-a-direction), [episode comparison](#same-episode-on-builds-9-and-64) and [Home](#build-64-suspension-cold-starts-and-longer-live-returns) |
 | What happens in a match or a network outage? | [Build 90 live sessions](#build-90-cs2-category-and-home), [line recovery](#live-playlist-retry-tradeoff) and [immediate replay](#canceling-an-adaptive-startup) |
@@ -1939,3 +1942,28 @@ All 12 direct trials on build 103 advanced from 2–3 to 14–15 seconds. No ext
 After the six direct visits in each profile, played 4K and then HLS with Back followed by Home 11 seconds later. From the 10-second library reading to 7.8 seconds in the background, 4K PSS went from 179.50 to 164.92 and from 192.30 to 178.01 MiB. HLS went from 183.17 to 173.77 and from 189.72 to 180.97 MiB. All four advanced to 14–15 seconds and preserved the same process with empty transport on return. No matching incident or media cleanup error across either profile. A later Home can still free memory after the foreground allocator hint, but these four final observations exceed budget.
 
 Compressed AArch64 size changed from 2,038,923 to 2,039,368 bytes and ARMv7 from 1,998,854 to 1,999,642 bytes. Next compare guest focus, episode playback and live return with the [build 90 reference](#build-90-guest-playback-reference-for-the-optimization-pass) using the same AArch64 package.
+
+### Build 103 guest playback and focus
+
+Used the same host, fresh Chinese guest, AArch64 release package and remote sequences as the [build 90 guest run](#build-90-guest-playback-reference-for-the-optimization-pass). On two attempts the first accessibility read contained no focused card. No keys had been sent. A diagnostic read returned 81 elements with no focus and later 332 with the first card focused. Allowed the host driver up to three seconds to read the initial focus. Kept the post-key polling and timer unchanged. No app change.
+
+All 12 directions in three Right, Down, Left, Up circuits on Popular reached the expected card and returned to the start. Host dispatch to observed focus was 371 / 411 / 411 ms median / P95 / maximum against 368.5 / 395 / 395 ms on 90. This includes VDA, Appium and polling. The sample cannot establish a difference in TV input latency.
+
+The same public DASH episode advanced from 12 to 57 seconds in 45 seconds. All 46 one-second reads had three flags. Both scheduled picture pairs changed. PSS was 151.24 / 154.10 / 154.49 MiB and USS 125.39 / 128.23 / 128.62 MiB. On Home, flags cleared by 0.41 seconds. At 10 seconds PSS was 143.67 MiB against 148.74 MiB on 90. One visit per version. After 12 seconds away the same process showed Continue Watching with no media flags for over two seconds. The three flags returned 2.32 seconds after OK, compared with 2.30 seconds on 90. The clock reached 74 and then 87 seconds. Some full-screen pairs showed little or no change, including one still pair after a large change. The samples establish progress without ruling out short stalls. Back restored the original card and zero flags.
+
+The first CS2 live result matched both visible card labels from build 90 on entry and again after Back. Automatic quality showed tier 250 and HLS line 1 of 2 at both endpoints. The program and traffic changed between runs. The two live sessions provide functional checks under similar conditions. Use the [loopback trials](#build-103-cast-comparison) for controlled input.
+
+| Same guest actions | 90 | 103 |
+| --- | ---: | ---: |
+| Three media flags in 45 seconds each with overlays off, danmaku only and chat only | 135/135 | 135/135 |
+| Pairs with picture changes | 3/3 | 3/3 |
+| Observed drops at the first and last check | 0 → 0 | 0 → 0 |
+| Clock in seconds including menus | 46 → 210 | 20 → 183 |
+| PSS medians by phase, MiB | 187.25, 187.10, 189.37 | 189.22, 189.48, 186.39 |
+| PSS median / P95 / max, 27 five-second readings in MiB | 187.49 / 189.91 / 190.23 | 186.44 / 190.54 / 190.91 |
+| USS on the same schedule, MiB | 163.11 / 165.54 / 165.85 | 160.38 / 164.49 / 164.86 |
+| First background sample with no flags, seconds | 0.41 | 1.90 |
+| PSS after 58 seconds in the background, MiB | 174.98 | 168.23 |
+| Automatic live return to three flags, seconds | 3.14 | 2.64 |
+
+Both chat checks showed a connection and messages. On 103 the same process resumed after a minute with motion and a running clock. Back restored the card with no media flags. No matching incident or media error marker in the guest. No audio capture, frame-rate measurement or physical-device test. The small live sample and nonidentical content cannot establish a 6.75 MiB improvement in general. Both background readings exceed budget.
