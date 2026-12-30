@@ -300,6 +300,14 @@ Use a private archive for this diagnostic. Keep the normal release packages free
 
 For a stage comparison, take separate snapshots before requesting the first full media fragment, after receipt but before letting the player consume it, during playback and on return. Keep the initialization segment separate and count all concurrent fragments behind the same gate. Exclude these delayed opens from timing comparisons. Repeat any candidate with ordinary playback and no memory probes before drawing conclusions.
 
+### Separating transfer, append and media size
+
+Use a new simulator profile for each condition. Start with the original 1920 × 1080, 60 fps, 5,300 kbps target and two-second fragments. Check that the same audio and video tracks advance after every return. Compare PSS and USS as well as the matched heap sizes. A different resident share of the same file-backed libraries can shift PSS across profiles.
+
+- To vary only transfer granularity, read **local synthetic data only** in 128 KiB pieces. Prefix each response with the original fragment length as a little-endian 32-bit integer. Check the length and final short piece, assemble one exact-length byte array in order and pass the full buffer to the original media engine. Count requests per fragment. This control intentionally increases the request count. Never send this request pattern to a public origin.
+- To vary only the size passed to the media API, keep the original full network responses and use an exact byte copy for each partial write. The Vega adapter uses the full backing buffer of a typed array. A subarray alone would repeat bytes. Wait for the previous operation to complete and check for failed or interrupted media.
+- For a source control, repeat the [fixture generator](../tools/simulator-media.cjs) with one input changed at a time. Keep 60 fps, the same audio markers, two-second GOP, encoder preset and eight-entry rolling playlist. Compare 1280 × 720 at the original bitrate with 1920 × 1080 at a 1,350 kbps target. To change only segment duration, remux the original sample with four-second cuts and advance the playlist every four seconds. Verify actual stream metadata and fragment sizes. These controls are diagnostic only. Keep the selected live quality unchanged in normal playback.
+
 ### Quiet library after Back
 
 Use a fresh guest and the [rolling stream](#repeating-a-live-memory-test). After the first 180 seconds, press Back instead of Home. Record the first card, media flags and PSS at 0.8, 1.9, 3.2, 4.5, 5.5, 6, 7, 8, 9 and 10 seconds. Stay on that card without input. At 11 seconds send Home, read the background at 7.8 seconds and relaunch after nine seconds. Confirm the same process and no player. In that guest, alternate HLS, 4K MP4, HLS and 4K MP4. Follow the [cast timing](#comparing-background-reclamation) with Back at 16 seconds. Check at 4.5 and 10 seconds after Back and use the same Home timing for each clip.
