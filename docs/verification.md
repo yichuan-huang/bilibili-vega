@@ -1606,3 +1606,65 @@ Repeated the [timed local source](#short-live-segments-and-repeat-downloads) wit
 Each run passed all six motion and five sound probes. All returned to the selected card, cleared the flags and stopped sending requests. There were no matching app incidents. The prefetch limit governs Shaka's per-stream map. It does not cap all network activity. The server briefly saw three concurrent media requests, including one outside that map. Accepted the roughly 2 MiB median PSS cost to reduce the repeated interruptions. Enable this only for fMP4 rooms where the service actually supplies 10000. Other tiers, TS, cast and VOD retain their previous settings.
 
 On `a338843`, the new playback policy and identity tests failed at zero prefetch and the missing lookup. After the fix, the five focused checks and `npm run typecheck && npm test && npm run test:client && npm run test:soak` passed with 44 pinned diagnostics and 13 + 82 + 25 tests. Next build the release, repeat extended playback on another available room and check the rest of the client.
+
+## Delivery verification · 1.0.1 build 90
+
+Source input `c1577146cb0d9e60fbe632bc85cf614e73cb1aaf`, including `dc5886d` for original-tier live requests. Exported by commit with `git archive` on 2026-12-30. Same Apple Silicon host, pinned linux/amd64 Docker build image, Vega SDK 2.0.15159 and Amazon Shaka 4.16.13-r1.2 as earlier. Ran the [two release commands](../README.md#check-and-build) sequentially, ARMv7 then AArch64. Both passed strict application checks, release and architecture verification, VPT validation, manifest and module checks, 14 digest entries and adjacent SHA-256 comparisons.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-90-armv7.vpkg` | 1,998,854 | `f1c354af1638a1c9f09c34649b49ded14226ea1b638ff92deb1eead01c29ea60` |
+| `bilibili-vega-1.0.1-90-aarch64.vpkg` | 2,038,923 | `154e734a97cdd4af5bd252ad8ee346ce616140e049b9f0d7092e30465a3e279a` |
+
+- `sh docker/check.sh` passed formatting, strict application types with 44 pinned vendor diagnostics, and 13 + 82 + 25 tests without skips. On the host, `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs` passed 3/3 with FFmpeg. The pre-push review covered 113 local commits, 123 files and 376 intermediate blobs at this checkpoint. Remote main still at `0c2718a`, read-only upstream at `425a121`.
+- Repeated the independent release inspection. The first scan stopped on a changed match spanning the Slovak locale and neighboring packed strings. Checked the compiler dump against the raw byte ranges on both targets. The 46-byte sequence spans separate literals already present in 84. No single literal contained the match. Repeated the scan with that exact sequence and both reviewed bytecode hashes pinned. All 18 files per package passed. After deriving 59 path-dependent module IDs per target, all 15,852 strings and the normalized Metro bundles matched. The local packages and sidecars matched the archive outputs byte for byte.
+- The following release tests use the AArch64 package from this table. Every clean install uses a dedicated simulator with an absent target and simulator-only selection. No physical installation or real account activity. The SDK, generated player, test builds and raw measurements stay local. The public deliverables are source and the two packages with their individual checksums.
+
+### Build 90 CS2 category and Home
+
+Used the same sequence and sampling intervals as [build 84](#live-interruptions-on-build-84). The fourth card was tagged as an event in its public text. First usable screen sample at 3.01 s. The automatic quality request received 250 on line 1 throughout. Before Home the player initialized once. One reported frame drop at the end, with unknown live source frame rate and bitrate. This result does not certify a frame rate.
+
+| Phase | Samples | Main PSS median / P95 / maximum in MiB |
+| --- | ---: | ---: |
+| Off | 120 | 183.0 / 191.8 / 193.0 |
+| Danmaku | 120 | 188.4 / 194.6 / 194.8 |
+| Chat | 120 | 189.7 / 193.9 / 195.1 |
+| Full 30 minutes including endpoint | 361 | 188.6 / 192.6 / 195.1 |
+
+The same process had three media flags at 1,800 of 1,801 one-second reads and two at the remaining read. All 30 image pairs moved and all seven output windows had signal. Chat connected at all ten checks and six included messages. USS 160.0 / 164.0 / 166.4 MiB. First and last minute PSS medians 180.7 and 190.3 MiB. Longest sample interval 5.03 s. No increase in full memory pressure.
+
+Home cleared the flags by 0.66 s. The final background observation was 179.2 MiB after close to one minute. The same process reached three flags at 1.86 s on return with a moving picture. A further 96 s included a switch to line 2 and one timeout marker. The clock reset between the 8 and 12 s checks. Of 384 reads, 345 were full, 35 partial and four zero. Four moving pairs and three sound windows with signal. PSS 194.0 / 196.2 / 196.5 MiB. Back restored the selected card and no active flags. No matching app incident. Next check the 10000 tier separately.
+
+### Original quality on build 90
+
+Another fresh simulator showed tier 250 on the first CS2 category result. Back returned to the card. Right and OK selected a different room. It supplied 10000 on line 1 at all four checks. First usable picture at 3.33 s. The room used to diagnose 84 had already ended. The programs, initial memory, chat traffic and network conditions differ. The timed local comparison above is the control for the setting itself.
+
+| Phase | Samples | Main PSS median / P95 / maximum in MiB |
+| --- | ---: | ---: |
+| Off | 120 | 202.9 / 207.0 / 210.5 |
+| Danmaku | 120 | 208.8 / 211.7 / 212.9 |
+| Chat | 120 | 211.0 / 221.6 / 223.7 |
+| Full 30 minutes including endpoint | 361 | 208.1 / 216.9 / 226.0 |
+
+Three flags at 1,796 of 1,801 one-second checks. Five consecutive partial reads from 417 s, with discontinuities and a return to playing. No zero reads, process change or timer reset. All 30 pairs moved and six of seven sound windows had signal. The seventh window at minute 20 was silent. Later output had signal and the native logs showed no sink failure. The chat panel reported a connection on all ten checks without sampled messages. One empty accessibility tree resolved 256 ms later. The final panel showed 1,823 s and no observed drops. This is not a decoding or audio sync guarantee.
+
+Main USS 180.2 / 189.0 / 198.1 MiB. First and last minute PSS medians 203.3 and 216.3 MiB. Longest interval 5.10 s. No increase in full memory pressure. Home cleared flags by 1.86 s, with final background PSS 204.7 MiB. After a minute the same process resumed automatically in 2.72 s. A further 96 s on line 1 gave 384/384 full observations, four moving pairs, three output windows with signal, a 96 s clock advance and 234.9 / 241.2 / 242.8 MiB PSS. Three menu reads were blank. Back restored the original card with zero flags. No matching incident. The background results in both long tests still exceed the platform budget.
+
+### Repeated searches and a second live case
+
+On build 90, used two clean AArch64 guests with the three-column grid. Opened six live recommendations and six CS2 search results, checking the quality menu and Back after each selection. Current recommendations did not match the six saved public controls. No matching incident, process restart or loss of the originating card in either group. Each exit reached zero flags.
+
+| Group | Usable picture | First picture ms, median / P95 / max | Main PSS on open in MiB | Back to zero flags in s |
+| --- | ---: | ---: | ---: | ---: |
+| Live | 6/6 | 3,069 / 3,441 / 3,441 | 182.9 / 207.3 / 207.3 | 0.94 / 1.25 / 1.25 |
+| CS2 | 5/6 | 3,695 / 6,125 / 6,125 | 181.5 / 200.5 / 200.5 | 0.63 / 1.25 / 1.25 |
+
+The third search result reached Retry twice. The second attempt initialized the native player four times and reached Retry by 33.56 s. The fifth showed motion but lost media flags even in the initial brief check. Reopened it from the same grid. On line 1 at 10000, the next 192 s gave 399/768 full reads and 369 partial, one motionless and silent sample, and 260.4 / 271.1 / 272.9 MiB PSS. Only the original tier was visible. An automatic recovery moved it to line 2. A further 100 s included rotation back to line 1, 213/400 full reads, 44 zero reads and 258.9 / 272.7 / 275.1 MiB. The 32 s image and sound probes both failed together at one point. No increase in full memory pressure. Hold release for a matched retry and transport check.
+
+### High-frame-rate case and a TS-only room
+
+Used the public title and author to match both results again after the grid order changed. Diagnostic AArch64 91 repeated the release settings and sampled numeric timing fields from media headers in memory. It kept no media, signed links, raw app logs or account data. Strict checks, VPT and all 14 entries passed. SHA-256 `7e0df3b6e4311a48b4ccc21e5c085d380e66a2483172759d82d7f95200635408`.
+
+- The third room was live and offered only TS tier 10000. Four tries alternating the two lines received no playlist. Error 1003 from manifest loading and Retry at 34.41 s. Independent anonymous host requests using the same service logic reached the room API, then both HLS playlist requests timed out after 20 seconds each. There was no media for the decoder. The same access limitation affected an earlier room. No local evidence for changing the retry deadline or the supplied hosts.
+- The other room was AVC at 2560 × 1440. Repeated 30-sample fragments over 22,500 units of a 90,000 Hz clock indicate 120 source frames per second. This is an inference from the container, not a measured display rate. Only tier 10000 was offered. Some segments contained four such fragments. An 11-segment, 7.89 s public playlist included several 0.08 s segments. Of 147 media responses between 2.3 and 2.7 MB, the median took 1.783 s. Over a 192 s observation, only 287/768 reads had all three flags, 147 had none and four of seven image pairs moved. Both fMP4 lines played with interruptions. The TS fallback timed out.
+- Private diagnostic 93 tested prefetch settings in that same public room. SHA-256 `f9c3330795f41991b3b47528af677f302cf23c47f9dc1893d8478d05fae3009a`. Same build gates. With limit four and a four-segment delay, 479/768 full, six zero and a reset clock. Only the first portion has internal timing observations. With limit three and the normal starting point, 472/768 full, 12 zero and a reset clock. These trials did not establish stable playback. Next separate transfer and playback limits using a synthetic 1440p120 source on the same simulator.
