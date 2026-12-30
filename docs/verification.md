@@ -1527,3 +1527,31 @@ Private 83 repeated the 82 diagnostics with only the recovery change and tests. 
 | Last check | Retry | Playing, clock 207 s |
 
 The 83 diagnostic stayed on a single source. At the first read after the measurement, 161 of 206 one-second observations had native ready state 3 with Shaka buffering. Replaying those same samples caused the old rule to rotate at 16 and the new rule to keep playing. There were short interruptions, including three successive-clock comparisons with no advance among the first 218 intervals. The picture and audio probes do not establish uninterrupted frame delivery. No matching incident. Both diagnostic packages remain private. Next build and repeat on an uninstrumented release.
+
+## Delivery verification · 1.0.1 build 84
+
+The only production behavior change since 72 is `5ab3040`, the correction to live buffering detection. The release input is `49a2f32921d1bfa1764fc410e6f7f77f1e2881ab`. On 2026-12-30, exported that exact commit with `git archive` and ran both [Docker builds](../README.md#check-and-build) sequentially with the same SDK and host as 72. Both passed strict application checks with 44 pinned vendor diagnostics, VPT third-party validation, version and manifest comparison, production Hermes and native module checks, ELF architecture, notices, all 14 digest entries and SHA-256 verification. Only these two packages and their adjacent `.sha256` files are candidates for the public release.
+
+| Package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-84-armv7.vpkg` | 1,998,116 | `14694f305a766e8bbca0e494522173daae5b4990ecc6a7a633ef04c4decb5daf` |
+| `bilibili-vega-1.0.1-84-aarch64.vpkg` | 2,036,947 | `a6c1892e151d2695994c1f782c9f50ca10f316d9c4f67a9091fab651ea34e854` |
+
+Repeated the [independent binary inspection](#delivery-verification--101-build-72) after building. The copies and sidecars compare byte for byte. Inspected all 18 unpacked files per package, confirmed the same language identifier boundary, reproduced 59 path-dependent module IDs per target and matched all 15,851 Hermes strings. Normalized Metro outputs matched. No remaining flagged payloads. Simulator checks below use fresh AArch64 guests. The ARMv7 binary has never been installed as part of this work.
+
+### Live interruptions on build 84
+
+Reopened the same anonymous public CS2 room by number on a clean simulator. The default automatic mode received 10000 at all four quality checks. Off, danmaku and chat each ran for ten minutes. Used the [build 72 procedure](#build-72-live-endurance-and-a-release-blocker). The room was still playing after half an hour, but recovery interrupted the program repeatedly. **Hold this build.**
+
+| Period | Main PSS samples | Median / P95 / maximum in MiB |
+| --- | ---: | ---: |
+| Overlays off | 120 | 198.0 / 214.4 / 215.7 |
+| Danmaku | 120 | 212.3 / 220.8 / 224.6 |
+| Chat | 120 | 238.7 / 246.4 / 250.3 |
+| Full run including the endpoint | 361 | 213.0 / 242.6 / 250.3 |
+
+- Same process at all 1,801 one-second observations. Three flags at 1,417, partial at 302 and zero at 82. Six zero-flag intervals lasted 11 to 15 consecutive reads. The native player initialized eight times before Home. The live timer restarted several times. The last panel showed line 2 of 2 and 335 observed drops. These flags are a playback-state proxy. They cannot measure exact frame or stall duration.
+- First and last minute median PSS was 182.0 and 247.1 MiB. USS 187.1 / 216.7 / 224.4 MiB overall. No increase in full memory pressure. The scenes and source changed over time. In particular, the final ten minutes include a recovery. This sequence alone cannot isolate the cost of chat.
+- Of 30 picture pairs, 28 passed the motion threshold. All seven short output checks had signal. Chat showed a connection at all ten checks, with messages at four. Intermittent checks missed some of the interruptions visible in other observations.
+
+Home cleared the media flags by 0.65 s. A minute away left 204.2 MiB in the last background sample. Automatic return in the same process took 3.33 s. A subsequent 96-second sample on line 1 gave 379/384 full observations and five partial, four moving pairs, three sound windows with signal, no process change and 241.0 / 244.6 / 245.5 MiB PSS. The clock advanced 95 s between endpoints. Two of the 25 UI reads did not expose a clock. Back restored the card and cleared the flags. No matching app incident. Next isolate the short live segments using a fixed local timing pattern and repeat the public room.
