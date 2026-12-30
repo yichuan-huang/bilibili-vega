@@ -37,12 +37,12 @@ docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.1-72-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.1-72-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.1-84-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.1-84-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.1-72-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
+新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.1-84-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
 
 如果模拟器中多个原本能播放的片源突然没有声音并报错 3，可以先换片源，再重启模拟器，保留原有数据。在[一次模拟器测试](docs/verification.md#interrupted-order-control-and-audio-isolation)中，新旧两个版本都遇到了音频输出故障。仅凭错误码无法确定原因。
 
