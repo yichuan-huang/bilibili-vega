@@ -48,7 +48,11 @@ The entry `index.js` imports `Root.tsx`. The registered interactive component is
 
 `BiliMemory` exposes a single C++ method in the existing native library. It asks the allocator to return unused whole pages with `malloc_trim(0)`. It has no access to playback state and does not force JavaScript garbage collection. A false result means the allocator kept the pages. The app can continue if the request fails.
 
-`Root.tsx` issues the hint on a Vega memory warning and after the Home callback initiates media cleanup and checkpoints the current session. After a foreground exit it waits five seconds. Entering a player, closing the app or going Home cancels the timer. This keeps the operation out of rapid replays and seeks. [Controlled comparisons](docs/verification.md#returning-free-memory-after-home) show why a reduction after high-bitrate casting cannot be assumed for a short public episode.
+`Root.tsx` immediately issues the hint on a Vega memory warning and after the Home callback starts media cleanup and checkpoints the current session. The native release and first hint run even if Vega suspends JavaScript before React can unmount the player.
+
+Entering a player marks cleanup pending. After a foreground exit the library waits five seconds before asking the allocator to trim. Entering a player, closing the app or going Home cancels that timer. The idle trim leaves the session eligible for collection on the next Home.
+
+Once React has unmounted the foreground tree, a hidden app consumes that pending work once. If the runtime exposes `globalThis.gc`, the app requests collection and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Opening the library without playback, a visible app, a repeat Home or a resume prompt alone cannot trigger collection. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and the [timing experiment](docs/verification.md#locating-retained-memory-after-home).
 
 ## Build and testing
 

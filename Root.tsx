@@ -36,6 +36,17 @@ function releaseFreePages() {
   }
 }
 
+function collectReleasedMedia() {
+  try {
+    const runtime = globalThis as { gc?: () => void };
+    if (typeof runtime.gc !== 'function') return;
+    runtime.gc();
+    releaseFreePages();
+  } catch {
+    console.warn('Background collection unavailable');
+  }
+}
+
 function App() {
   const t = useMessage();
   const manager = useKeplerAppStateManager();
@@ -43,7 +54,7 @@ function App() {
   const [confirmResume, setConfirmResume] = useState(false);
   const snapshot = useRef<(() => ResumePoint | null) | null>(null);
   const hidden = useRef(!foreground);
-  const trimOnExit = useRef(false);
+  const mediaCleanup = useRef<'idle' | 'pending' | 'trimmed'>('idle');
   useEffect(() => {
     const sub = manager.addEventListener('change', (state) => {
       if (state === 'background' && !hidden.current) {
@@ -67,7 +78,6 @@ function App() {
         }
         setForeground(false);
         // Return free allocator pages after native media has relinquished its buffers.
-        trimOnExit.current = false;
         releaseFreePages();
       } else if (state === 'active' && hidden.current) {
         hidden.current = false;
@@ -94,16 +104,25 @@ function App() {
     [view, setView] = useState<ViewState>(homeView),
     [item, setItem] = useState<Item | null>(null);
   useEffect(() => {
-    if (!foreground || confirmResume) return;
-    if (route === 'player') {
-      trimOnExit.current = true;
+    if (!foreground) {
+      // The player has unmounted. Skip collection if Vega already brought the app back.
+      if (hidden.current && mediaCleanup.current !== 'idle') {
+        mediaCleanup.current = 'idle';
+        collectReleasedMedia();
+      }
       return;
     }
-    if (!trimOnExit.current) return;
+    if (confirmResume) return;
+    if (route === 'player') {
+      mediaCleanup.current = 'pending';
+      return;
+    }
+    if (mediaCleanup.current !== 'pending') return;
     // Give the native decoder time to close and skip rapid switches and replays.
     const timer = setTimeout(() => {
-      if (!trimOnExit.current || hidden.current) return;
-      trimOnExit.current = false;
+      if (mediaCleanup.current !== 'pending' || hidden.current) return;
+      // Leave JavaScript collection for Home, even after a long stay in the library.
+      mediaCleanup.current = 'trimmed';
       releaseFreePages();
     }, 5000);
     return () => clearTimeout(timer);

@@ -5,7 +5,14 @@ const api = require('../api');
 const Player = require('../Player').default;
 require('../index');
 
-function appFixture(t) {
+function appFixture(t, collect) {
+  // Model the Vega runtime independently of Node's optional --expose-gc flag.
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'gc');
+  globalThis.gc = collect;
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'gc', original);
+    else delete globalThis.gc;
+  });
   storage.clear();
   storage.set('cast.enabled', '0');
   t.mock.method(global, 'fetch', async (url) => ({
@@ -1818,8 +1825,71 @@ test('an idle page trim runs once after exit and stays out of quick replays and 
   assert.equal(trim.mock.callCount(), 2);
 });
 
+test('Home collects only after the player unmounts, once per playback', async (t) => {
+  const calls = [];
+  appFixture(t, () => calls.push(tree.toJSON() === null ? 'hidden' : 'visible'));
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  t.mock.method(memory, 'releaseFreePages', () => calls.push('trim'));
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  const change = (state) => act(async () => events.emit('change', state));
+  await change('background');
+  await change('active');
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => events.emit('memoryWarning'));
+  assert.deepEqual(calls, ['trim', 'trim']);
+  await act(async () => {
+    events.emit('change', 'background');
+    assert.equal(players.at(-1).active, false);
+    assert.deepEqual(calls, ['trim', 'trim', 'trim']);
+  });
+  await change('background');
+  assert.deepEqual(calls.slice(3), ['hidden', 'trim']);
+  await change('active');
+  assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
+  await change('background');
+  assert.deepEqual(calls.slice(3), ['hidden', 'trim', 'trim']);
+});
+
+test('an idle trim after Back leaves collection pending until the next Home', async (t) => {
+  const collect = t.mock.fn();
+  appFixture(t, collect);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  const trim = t.mock.method(memory, 'releaseFreePages');
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(11000));
+  assert.equal(trim.mock.callCount(), 1);
+  assert.equal(collect.mock.callCount(), 0);
+  await act(async () => events.emit('change', 'background'));
+  assert.equal(collect.mock.callCount(), 1);
+  await act(async () => events.emit('change', 'active'));
+  await act(async () => t.mock.timers.tick(11000));
+  await act(async () => events.emit('change', 'background'));
+  assert.equal(collect.mock.callCount(), 1);
+});
+
+test('a quick return skips collection while the app is visible', async (t) => {
+  const collect = t.mock.fn();
+  appFixture(t, collect);
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => {
+    events.emit('change', 'background');
+    events.emit('change', 'active');
+  });
+  assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
+  assert.equal(collect.mock.callCount(), 0);
+});
+
 test('a memory hint failure cannot prevent a VOD resume prompt or expose native details', async (t) => {
-  appFixture(t);
+  appFixture(t, () => {
+    throw Error('private runtime details');
+  });
   const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
   t.mock.method(memory, 'releaseFreePages', () => {
     throw Error('private details');
@@ -1833,7 +1903,7 @@ test('a memory hint failure cannot prevent a VOD resume prompt or expose native 
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
   assert.deepEqual(
     warnings.mock.calls.map((c) => c.arguments.join(' ')),
-    ['Memory trim unavailable'],
+    ['Memory trim unavailable', 'Background collection unavailable'],
   );
 });
 

@@ -71,6 +71,15 @@ The first play sample is due at 60 seconds and the first idle sample at 300 seco
 3. For a second interruption test, alternate Back and sender Stop four seconds into a cast. Immediately follow each with Home. Use one 4K pair followed by one 720p pair, then repeat. Repeat the checks after six seconds in the background.
 4. Compare process identity locally across a visit and check for missing observations during the visit. A reused application instance identifier can hide a cold return. Count process loss separately, exclude missing PSS from statistics and include cold launch times in the overall return distribution. Report warm-only timings separately. Keep process identifiers and SDK exports private.
 
+### Comparing background reclamation
+
+For a short comparison against [build 90](verification.md#delivery-verification--101-build-90), use the [loopback setup](#reproduce-the-cast-checks). Run the control, the candidate twice, then the control. Give each run its own empty profile. Within a run keep the same app process and use `/tv.m3u8` three times, `/large.mp4` once, then `/tv.m3u8` and `/large.mp4` once each.
+
+1. Record the initial idle library PSS and USS. Start the clock at `cast_fixture play /tv.m3u8`, substituting the input for each trial. Read media flags and memory near 0.78, 1.35, 2, 3, 4, 5, 6, 8, 10, 12, 14 and 15.25 seconds. At 3 and 15.25 seconds run `cast_fixture status`. Confirm the position advances to at least 13 seconds of the 56-second clip and all three media flags remain present at the last check.
+2. At 16 seconds send `inputd-cli button_press KEY_HOMEPAGE` inside the test guest. Sample at 0.4, 0.85, 1.3, 1.9, 2.55, 3.8, 5.9 and 7.8 seconds from the command. Record the first background sample with zero flags and retain the final sample for comparison. Record any missing process or playback failure separately. A low reading from a failed play cannot demonstrate savings.
+3. At 9 seconds launch the app with `vlcm launch-app pkg://com.yichuanhuang.bilibilivega.main --singleton`. Compare the process locally. Check for zero flags and `NO_MEDIA_PRESENT` after three seconds. Allow another 2.5 seconds before the next cast. Compare matching positions in both orders, including HLS after 4K.
+4. To check a delayed Home separately, repeat with 4K then HLS. Press Back at 16 seconds, check the idle library at 4.5 and 10 seconds and send Home at 11 seconds after Back. Use the same background and return schedule.
+
 ### Live quality and media errors
 
 1. From the upper left of the three-column live page, visit the top row from left to right, then the lower row from right to left. On each visit allow 39 seconds for a picture. Check motion, quality, line and clock separately. Note Retry or offline even if no picture appears. Return and verify both card identity and media release. Treat changed recommendation lists as different samples.
