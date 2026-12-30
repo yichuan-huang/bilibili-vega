@@ -2502,3 +2502,61 @@ On 130, created a fresh Shaka networking engine for each of 12 rounds with no pl
 Post-cleanup PSS briefly reached 109.21 and 109.26 MiB on rounds 8–9, then fell back to 107.25. The same transfer path created pressure during each round without reproducing the sustained rise on full player visits. It does not rule out interaction with concurrent requests or the media engine. All 36 internal checks read 32 threads. Among recorded minor fault increments in the transfer intervals, 49,337 of 49,948 were on one thread labeled for curl. These counters describe first touches and other soft page faults. They cannot establish which thread still owns a page.
 
 The network-only profiles each exported zero incident files. The failed setup on 129 was excluded from all totals.
+
+### What changed with the media bytes
+
+Used diagnostic 130 on five fresh simulator profiles. Reproduced the [six Home visits](simulator.md#separate-downloads-from-the-first-media-writes) with the first full fragment held for 1.6 s. The tier and line labels stayed fixed at 10000 and 1. The media generator controlled the actual bitrates. The extra wait and diagnostics affect startup. Keep these return times out of product comparisons.
+
+| 60 fps fMP4 input | First fragment, bytes | Fragment requests | External PSS, Home 1 → 6, MiB | Matched secondary PSS, return 1 → 6, MiB | Allocator in use, return 1 → 6, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1080p, 5.30 Mbps, 2 s | 1,322,910 | 92 | 130.26 → 145.06 | 28.39 → 42.68 | 25.45 → 26.64 |
+| 720p, 5.31 Mbps, 2 s | 1,339,658 | 92 | 129.69 → 146.07 | 28.15 → 43.97 | 25.59 → 26.75 |
+| 1080p, 1.36 Mbps, 2 s | 340,158 | 93 | 125.32 → 135.84 | 26.64 → 36.57 | 25.32 → 26.61 |
+| Same low-rate media, padded to the high-rate lengths | 1,322,910 | 92 | 130.51 → 142.26 | 28.72 → 39.87 | 25.43 → 26.70 |
+| Original 1080p video and audio remuxed, 4 s | 2,716,982 | 56 | 125.34 → 136.71 | 30.54 → 41.36 | 25.69 → 26.93 |
+
+Verified all 92 padded fragment sizes, including 91,193,805 padding bytes of 122,668,203 bytes served. In each profile, exactly one large fragment had arrived at each hold. All 30 stage snapshots per profile matched the allocator extents. Each of the last five cycles had 32 arenas throughout. Background direct mappings stayed at 2.48 MiB. Across the five profiles, secondary heap PSS grew by 9.93–15.82 MiB against only 1.16–1.29 MiB of additional allocator bytes in use. Lower resolution at comparable bitrate did not prevent this. The lower-rate sample reduced activity, but the same remuxed high-rate input also had less retained growth than the original in a single profile. Individual trial differences include process variation. Keep the requested quality.
+
+At the original 1080p rate, secondary heap PSS on plays 2–6 was 35.33 MiB at median before the request, 38.16 at the gate, 59.75 after 5.2 s of playback, 59.70 at Home and 37.82 before rendering again. On play 2, arena 26 grew after the gate. It held about 2,910 KiB in use during playback and 157 KiB on return, with 2,584 KiB still resident and 3,208 KiB of free space outside the size bins. Photos and chat were absent. Reducing download size, splitting appends and removing dormant features have not removed these residual pages.
+
+The first-fragment interval accounted for 4,873 recorded minor faults across those six original-rate opens. Of these, 4,659 were on the curl thread. Over the next 5.2 s per play, threads with names containing `js`, `curl`, `input` and `demux` recorded 15,329, 13,448, 5,041 and 4,368 increments respectively. Threads with `js` in their names recorded 4,660 in the low-rate case and 5,298 with padding, while curl went from 3,324 to 12,472. The process had 62–65 threads at that playback checkpoint and 41–42 at the next active callback in the original-rate case. These [coarse labels and counters](simulator.md#separate-downloads-from-the-first-media-writes) cannot identify the original allocating function, match an arena to a thread or attribute this to live JS objects.
+
+All five profiles passed 84/84 one-second media checks and 13/13 motion pairs each. The six automatic returns always kept the process. All final background readings had zero media flags. The timed Back assertion on 720p initially failed with no focused element. Three further reads without input found the first card. The four-second variant also initially returned an empty focus, followed by the expected card on retry. The other three returned focus immediately. There were no matching media or release warnings. Every SDK incident export was empty.
+
+### Which cover cache was released
+
+Used the same public route as in [the first cover comparison](#isolating-catalog-images) on separate AArch64 simulator guests, with the progressive grid from `ebe88fc`. Used private archives with per-image success counters, heap snapshots and a test-only selector. Kept the cover request size at 480 × 267. Preserved the 24 one-second observations, 18 seconds on Home, automatic return and Back. The initial observation period begins after the first two picture samples. No account or hardware.
+
+For 131 and 132, ran the same AArch64 Docker command with the diagnostic number and included the image module's notices in the build. The initial build of 131 lacked the component's native alias under `npm ci --ignore-scripts`. Created only the library symlink described by that package in the temporary target directory. Application types, ABI, VPT, 16 entries and SHA-256 passed for both packages. Diagnostic hashes follow.
+
+| Build | Amazon FastImage | AArch64 SHA-256 |
+| --- | --- | --- |
+| 131 | 3.0.12-rn-83.1 | `61d155c98ef1e9d00a3222a31a24c56bfafc34550b73acd6f268ff4138939292` |
+| 132 | 4.0.2 | `b65cebe3b13fba6a317d76a4fb52d6a0c029edee02c5036170acd9469adcc8f7` |
+
+**131 failed to launch** twice, including with the ordinary image branch selected. The second guest reported a SIGSEGV. The report referenced the image library and React Native 0.72 libraries. The app targets 0.83. Excluded this package and all its startup measurements.
+
+On 132, compared the [image component and memory cache API](https://developer.amazon.com/docs/vega-api/2.0/react-native-fast-image-3-0-0) separately. In the clear cases, requested `clearMemoryCache()` 700 ms after player mount. No disk purge. The first full trace counted 18 loaded covers before playback. Later captures started after Popular and counted six Live and six search covers. All traces counted six more loads on returning to search. The four rooms selected fMP4 tier 10000. No overlays.
+
+| 132 in run order | Direct MiB before media / before return render | Private dirty on return, MiB | Main PSS / USS at 15 s Home, MiB | Open / return, s |
+| --- | ---: | ---: | ---: | ---: |
+| FastImage with clear | 10.98 / 2.48 | 67.32 | 145.29 / 119.81 | 3.01 / 3.00 |
+| Standard Image with FastImage clear | 11.14 / 11.50 | 74.86 | 152.85 / 127.19 | 3.26 / 2.25 |
+| FastImage without clear | 11.14 / 11.50 | 74.31 | 144.89 / 121.14 | 2.76 / 2.25 |
+| FastImage respecting HTTP cache headers with clear | 10.98 / 2.48 | 67.30 | 145.32 / 119.82 | 2.76 / 2.51 |
+
+Both changes were needed in this comparison. Direct allocator mappings differed by 9.02 MiB on return. Total PSS showed more variation. For example the third guest's clean file category was about 7.4 MiB lower than the fourth's. The third had more private dirty memory despite lower PSS. These are short separate broadcasts, unsuitable for ranking return latency.
+
+All four passed 24/24 flag samples and three motion checks per run. Home cleared media within 1.91 s. All returned in process, with no incident files or observed player warnings. On the fourth, went back from search and navigated down three times and up three times in Live. Four unique cards in the first column, in reverse order on the way back. Three extra cover loads on each of the first two moves and none on the remaining four.
+
+### Does a later native image purge work by itself
+
+Repeated the 132 schedule using only React Native Image on the `ebe88fc` grid. Built 134 with the same private C++ counters and UI-thread cache calls as 128. No FastImage library. Used the previous AArch64 Docker command with `BUILD_NUMBER=134`. VPT, ABI, application types and 14 entries passed. SHA-256 `8d0e33568d2db6cf2809fa81f2ee617d2ec0b3bf8a95b96a1cb8763f84e73088`. Number 133 was reserved for a source-only experiment and never built.
+
+| Native memory clear after mount | Direct allocator KiB immediately before / after call | Direct MiB before play / before return render | Private dirty on return, MiB | PSS / USS at 15 s Home, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 700 ms | 11,104 / 11,104 | 10.49 / 10.84 | 74.08 | 151.04 / 125.52 |
+| 4,600 ms | 20,544 / 20,544 | 10.49 / 10.84 | 74.95 | 152.31 / 126.56 |
+| No clear | No call | 10.49 / 10.84 | 74.30 | 146.44 / 121.39 |
+
+The UI task ran both times. Neither call changed the directly mapped byte count or reduced private dirty memory below 74 MiB. The no-clear control had fewer file pages. It had two failed cover callbacks through Back and a third when switching lists. All three runs selected fMP4 tier 10000 with overlays off, passed 24/24 full polls and three motion checks each, cleared the flags within 1.91 s and returned automatically within 2.51 s. The first timed focus reads after Back were empty. In each case a repeat without input found the first search card. On the control the next six vertical moves visited all four rows in order and retraced them. Three more covers loaded on each of the first two downward moves, with no reloads on the way up. No filtered player warnings or incident files. Keep the native calls out of the application.
