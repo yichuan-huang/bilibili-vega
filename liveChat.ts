@@ -34,11 +34,17 @@ function packets(b: Buffer, accept: (op: number, msg: Fields) => void, depth = 0
         if (!(chunk instanceof Uint8Array)) throw Error('Invalid chat data');
         bytes += chunk.length;
         if (bytes > 1024 * 1024) throw Error('直播聊天数据过大');
-        chunks.push(Buffer.from(chunk));
+        // Pako hands off each output chunk. Keep its exact range until parsing finishes.
+        chunks.push(chunk);
       };
       inflater.push(body, true);
       if (inflater.err) throw Error('聊天数据解压失败');
-      packets(Buffer.concat(chunks, bytes), accept, depth + 1);
+      const first = chunks[0];
+      const inflated =
+        chunks.length === 1
+          ? Buffer.from(first.buffer, first.byteOffset, first.byteLength)
+          : Buffer.concat(chunks, bytes);
+      packets(inflated, accept, depth + 1);
     } else if ((op === 5 && v === 0) || op === 8)
       accept(op, record(JSON.parse(body.toString('utf8'))));
   }

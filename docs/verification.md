@@ -1778,3 +1778,16 @@ Reused the cast protocol above with three consecutive 1080p60 HLS inputs followe
 On 96, the existing trim released about 13–14 MiB after native HLS teardown. On 97, early collection took 1.97–3.21 ms but the second and third HLS outcomes were no better. On 98, the two complete post-unmount samples dropped from 146.5 to 140.2 and 147.4 to 143.7 MiB in 2.42 and 2.50 ms. The second trim released about 0.4 and 0.1 MiB. The other two transitions lack intermediate readings. External sampling continued.
 
 The first 98 profile had 24 audio sink error callbacks, two media errors and final positions of 0, 5, 5 and 8 s. The first failure preceded Home and any collection. Excluded this whole profile and reran the identical package on a new simulator, shown above. The cause is unresolved. Next compare the post-unmount policy against the shipped binary in both orders without the diagnostic hooks. Keep synchronous native teardown and the initial trim even if React never gets another turn.
+
+### Compressed live chat batches
+
+Measured the independent chat path against `571b300` (unchanged release code). On macOS with Node 24.24.0, ran the mocked WebSocket hook with Pako 2.1.0 and the project's `buffer/` implementation. Generated 440-byte version-0 chat records, compressed the concatenation with `node:zlib` and wrapped it as a version-2 command 5. Counted payload bytes copied by `Buffer.from(Uint8Array)` and `Buffer.concat` during synchronous dispatch. ArrayBuffer views share storage. These counts exclude the decompressor's own buffers, UTF-8 decoding, JSON objects and transport.
+
+| Rows | Expanded bytes | Extra payload bytes copied before | After |
+| ---: | ---: | ---: | ---: |
+| 1 | 440 | 880 | 0 |
+| 20 | 8,800 | 17,600 | 0 |
+| 300 | 132,000 | 264,000 | 132,000 |
+| 2,000 | 880,000 | 1,760,000 | 880,000 |
+
+The old path copied each output chunk and then copied it again into the final buffer. Reuse the emitted views, joining once only when a batch spans chunks. The regression failed on the original extra copy. `npm run test:soak` passed 26/26 with the new assertion, including a split UTF-8 character, a short final view, the two queue bounds and rejection above 1 MiB. `npm run typecheck` passed with 44 known vendor diagnostics. This is a deterministic reduction in copying. No process PSS or playback speed gain is attributed to this change. The concurrent Home tests use cast fixtures without a chat socket.

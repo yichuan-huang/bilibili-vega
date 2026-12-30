@@ -178,6 +178,75 @@ test('late room response and stale socket callbacks cannot restart chat', async 
   assert.equal(sockets.length, 1);
   assert.equal(socket.readyState, 3);
 });
+test('compressed chat reuses one inflate chunk and joins larger batches once', async (t) => {
+  const { deflateSync } = require('node:zlib');
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  t.mock.method(api, 'data', async () => ({ room_id: 7 }));
+  t.mock.method(api, 'signed', async () => ({
+    host_list: [{ host: 'chat.bilibili.com', wss_port: 443 }],
+    token: 'fixture',
+  }));
+  let chat;
+  const tree = await mount(() => {
+    chat = useLiveChat(7, true);
+    return null;
+  });
+  t.after(() => unmount(tree));
+  const socket = sockets.at(-1);
+  function frame(body, version = 0) {
+    const packet = Buffer.alloc(body.length + 16);
+    packet.writeUInt32BE(packet.length, 0);
+    packet.writeUInt16BE(16, 4);
+    packet.writeUInt16BE(version, 6);
+    packet.writeUInt32BE(5, 8);
+    packet.writeUInt32BE(1, 12);
+    body.copy(packet, 16);
+    return packet;
+  }
+  function message(text) {
+    return frame(
+      Buffer.from(JSON.stringify({ cmd: 'DANMU_MSG', info: [null, text, [0, 'guest']] })),
+    );
+  }
+  async function receive(raw) {
+    const data = frame(deflateSync(raw), 2).buffer;
+    const from = t.mock.method(Buffer, 'from');
+    const join = t.mock.method(Buffer, 'concat');
+    try {
+      socket.onmessage({ data });
+    } finally {
+      from.mock.restore();
+      join.mock.restore();
+    }
+    const copies = from.mock.calls.filter(({ arguments: [b] }) => b instanceof Uint8Array);
+    assert.equal(copies.length, 0);
+    assert.equal(join.mock.callCount(), raw.length > 16384 ? 1 : 0);
+    await act(async () => t.mock.timers.tick(400));
+  }
+  await receive(message('小包'));
+  assert.equal(chat.messages[0].text, '小包');
+  // Put the first byte of a multibyte character at the end of an inflate chunk.
+  const split = message('跨块');
+  const padding = 16383 - split.indexOf('跨') - message('').length;
+  await receive(Buffer.concat([message('a'.repeat(padding)), split]));
+  assert.equal(chat.messages.at(-1).text, '跨块');
+  for (const size of [20, 300, 2000]) {
+    const rows = Array.from({ length: size }, (_, i) =>
+      message('弹幕'.repeat(62) + String(i).padStart(4, '0')),
+    );
+    await receive(Buffer.concat(rows));
+    assert.equal(chat.messages.at(-1).text.slice(-4), String(size - 1).padStart(4, '0'));
+    assert.equal(chat.messages.at(-1).user, 'guest');
+  }
+  assert.equal(chat.messages.length, 30);
+  assert.equal(chat.messages[0].text.slice(-4), '0285');
+  assert.equal(chat.messages[15].text.slice(-4), '1985');
+  const large = frame(deflateSync(Buffer.alloc(1024 * 1024 + 1)), 2);
+  await act(async () => socket.onmessage({ data: large.buffer }));
+  assert.equal(socket.readyState, 3);
+  assert.match(chat.state, /过大/);
+});
+
 test('receiver releases peers and timers and does not advertise after stop', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   let packets = 0,
