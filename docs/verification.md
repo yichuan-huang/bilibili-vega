@@ -1299,3 +1299,31 @@ Used the second guest after the episode runs. Home visits lasted six seconds unl
 **Initial live failures.** The first recommended card stayed in loading past the driver's initial 15 s observation and ended at Retry. Retrying that card gave zero flags through another startup budget and the timeout prompt at 35.255 s. The filtered log contained generic adaptive failures without a specific reason. Moving one card right reached three flags in 2.35 s, with motion. After the deliberate cold return the new first slot reached three flags in 2.221 s. The recommendations can change. A separate guest listing request from the host received HTTP 412. It could not establish that the same room had recovered or explain the simulator's timeout.
 
 After the last fourteen Home cycles, observed the live quality panel for 168 more seconds. The clock moved from 17 to 185 s, Auto at 10000 on line 1 of 2. All 672 quarter-second polls had three flags, with a maximum gap of 0.366 s. Seven of seven picture pairs changed and all six short output probes had non-silent buffers. PSS was 193.8 / 196.1 / 197.0 MiB. USS was 165.2 / 167.8 / 168.4 MiB over 43 readings. Back returned to the original card with zero flags. Next compare catalog navigation, remote controls and repeated browsing.
+
+### Popular, playback controls and episode navigation
+
+Used a fresh build 64 simulator guest. After the first card appeared, sampled the idle Popular grid for five minutes at five-second intervals. All 61 readings had zero media flags with the same process. Main PSS was 99.88 / 99.88 / 99.88 MiB and USS was 78.00 / 78.00 / 78.00 MiB. Last PSS was 0.42 MiB above the first. Three deliberate app cold launches on the same boot took 896, 1,668 and 1,692 ms to first observed card. PSS at that point was 88.9 / 89.0 / 89.0 MiB. The build 64 package is unchanged.
+
+| Dispatch to observed focus | N | Median / P95 / high, ms |
+| --- | ---: | ---: |
+| Popular, three columns | 36 | 69 / 76 / 164 |
+| Vertical subset | 12 | 69 / 74 / 74 |
+| Up to the episode controls | 10 | 124 / 249 / 249 |
+| Back from controls to full screen | 10 | 332 / 432 / 432 |
+| Back from statistics to controls | 6 | 340.5 / 365 / 365 |
+| Second Back to full screen | 6 | 342.5 / 531 / 531 |
+
+All grid targets and the final position after a 14-key burst were correct. Pressing OK for 900, 1,400 or 2,100 ms first showed the focused Play action at 1.059, 1.466 and 2.263 s respectively. The simulator's long preset also finished on Play. None started playback. All four Back presses restored the first card.
+
+- Advanced through Popular pages 1–6, played the lower middle card on page 6 and returned to its exact bounds, then returned to page 1 in five steps. First picture took 3,190 ms with a second changed image. Across the 14 readings including that playback, PSS was 120.68 / 175.45 / 175.45 MiB and USS was 98.99 / 148.67 / 148.67 MiB. The last reading was 74.21 MiB above the first. This includes first playback. Isolate page-only activity in a longer comparison.
+- At 1.5× and 1× the clock advanced 15 and 10 s over separate 10.02 s windows. A five-second OK hold advanced 12 s in a 7.33 s observation around the hold, followed by 6 s in 5.87 s after release. Pause held at 73 s across 3.25 s and continued to 76 s. Confirmed 640×360 after choosing 360P, then 852×480 after Auto. The 95 kbps audio track was checked and a three-second output probe contained signal in 160/160 buffers. Selected AAC, opened the episode list and switched from episode 1 (305 s) to episode 2 (306 s).
+
+### Audio failure after switching episodes
+
+On the initial visit to episode 2, the clock hesitated at 8 s, then reached 15 s. Two short output probes returned zero non-silent buffers out of 158 and 266. A filtered guest observer recorded audio output errors and media error 3. After the compatibility fallback the app reported 360P. A second media error ended at the localized Retry prompt with zero flags. The desktop was locked when checked. This temporal association does not establish a cause.
+
+Tested only synthetic media on that same boot. A local 1080p60 H.264 + AAC MP4 stopped at 8 s before the 16 s observation. A copy without the audio track played to 26 s, with moving images in three samples and the expected two flags. The video packet SHA-256 was `8e062262afb8dfc2871e20f64d93c61b41b205c88b4c7950c9c5d5fbbfd53bf9` for both using the [packet check](simulator.md#live-quality-and-media-errors). Restarted only the app and the original MP4 again stopped at 8 s. Both failed MP4 trials added seven audio output error callbacks and one media error 3 each. Stop cleared transport every time. No matching process incident in guest history. The SDK export was empty.
+
+- Cold-booted two isolated simulators with builds 9 and 64 respectively. The screen remained locked at the start and end of both tests. Both played the same AAC file from 2 to 25 s through all nine scheduled checks, with all three flags, motion in all three picture pairs and no sampled audio sink error. The original retained a stale 25/56 position on Stop. The new app cleared it. A shell GStreamer test of the output sinks also failed on a guest with working in-app playback, so it cannot classify this fault. A synthetic silent pipeline to a fake sink completed.
+- Repeated the public episode sequence on that new build 64 guest. An empty tree interrupted the first Auto control assertion. Rechecked the visible 852×480 and allowed a short retry on missing observations. Confirmed 360P, Auto, 95 kbps, AAC and episode 2 with motion at each check. The clock advanced from 7 to 117 s on episode 2. All 109 observations had three flags and the same process. Four of six additional image pairs exceeded 0.7. No recorded media error 3 or audio output callback. These observations establish clock and picture recovery on a new boot. They cannot guarantee audible output, physical-device sync or prevention of a future simulator audio failure.
+- Next use controlled HLS paths to investigate unavailable primary lines, then compare the long paging and playback windows. Retain TypeScript and C++ pending physical measurements.
