@@ -2179,3 +2179,30 @@ docker compose run --build --rm -T -e BUILD_NUMBER=116 build sh docker/build.sh
 | `bilibili-vega-1.0.1-116-armv7.vpkg` | 2,001,065 | `bd08000f9c2f190c94fd775daaa54859f2771a49c35fea0a4569bdaa69d8a21a` |
 
 Both builds passed application types, VPT, ABI and all 14 package entry checks. Copied the packages and sidecars to the local ignored `dist/` without replacement. Rechecked SHA-256 and byte equality. Repeated `vpt validate --validate-third-party` and `vpt unpack` with the host SDK. Scanned all 18 unpacked files per target for the private room markers, native instruments and allocator override. No matches. The same scanner detected the room, test playlist, memory probe and `mallopt` in 110. ARMv7 is packaging evidence only. No hardware installation or publication.
+
+### Build 116 public live session
+
+Selected the first public CS2 live search result as a guest, using the clean AArch64 build 116 and an empty profile. Used three ten-minute [observation windows](simulator.md#live-quality-and-media-errors) in one process. The menus between windows were excluded. Recorded media flags every second, retained each fifth memory sample and checked one two-second image pair per minute. The first and last quality menus showed Auto at tier 250 on line 1 of 2.
+
+| Window | Full / partial / empty flags | Main PSS median / P95 / max in MiB | USS median / P95 / max in MiB |
+| --- | --- | --- | --- |
+| Off | 600 / 0 / 0 | 174.44 / 185.43 / 187.05 | 148.67 / 159.65 / 161.27 |
+| Danmaku only | 600 / 0 / 0 | 191.03 / 197.04 / 197.12 | 165.26 / 171.28 / 171.35 |
+| Chat only | 600 / 0 / 0 | 191.11 / 193.36 / 194.98 | 165.34 / 167.59 / 169.22 |
+| Combined | 1,800 / 0 / 0 | 189.50 / 194.90 / 197.12 | 163.73 / 169.14 / 171.35 |
+
+All 30 picture pairs changed. Player statistics showed zero observed drops at the four checks. All 360 memory samples arrived. Maximum interval within a phase was 5.009 seconds. Main swap PSS and DRM were zero. Sampling cannot rule out short stalls or establish TV frame rate. On the first Home, media was clear by 1.91 seconds. Main PSS at 58 seconds was 162.72 MiB. Launch after one minute restored visibility in 0.179 s and three flags in 4.002 s. The picture changed. The [103 public session](#build-103-long-cs2-session) had different stream conditions. Neither the 10.86 MiB difference at 58 seconds nor the timing difference isolates a code change.
+
+**Chat failure.** The first five minute checks with chat open detected a connection and a message row. The final five could no longer confirm connection. A separate check matched the incomplete-data error label with ten old rows still visible. The player kept advancing. No chat payload, identity or original packet was retained. A wire-level cause is unknown.
+
+Repeated Home twice for one minute in the same process. The three media flags returned after 2.758 s and 2.500 s. The picture changed both times. All ten follow-up readings on each visit were full. Both menus showed Auto at 250 on line 1 of 2. Main PSS at 58 seconds was 164.365 and 165.311 MiB. All three direct Home readings exceeded the [background budget](https://developer.amazon.com/docs/vega/2.0/faq).
+
+Back restored the first search result and cleared media by 1.91 seconds. PSS was 184.83 MiB at 4.5 seconds and 170.31 MiB at 5.5 and ten seconds. After 25.5 seconds on the card, pressed Home for a minute. PSS at 58 seconds was 170.21 MiB. The same process returned to the card without playback. No matching crash report, media or cleanup error.
+
+### Chat after incomplete events
+
+The [116 session](#build-116-public-live-session) reproduced a visible failure. Inspection found that one incomplete packet closed the socket and healthy periods never replenished the three retries. Reproduced with synthetic plain and compressed packets, then alternated complete events and bad lengths on one authenticated socket. Also tested consecutive malformed events, reconnects separated by a healthy minute, denied and incomplete handshakes, short headers, oversized data, excessive nesting and late callbacks. No real payloads or writes.
+
+The original test failed at the first partial frame. The long recovery test also failed when a later outage used the second retry delay. The first combined test of healthy traffic and authentication-only failures accidentally carried a spent retry from one scenario to the next. Split those scenarios. A separate short-header assertion then exposed ignored partial headers. On `7c557d3` the [chat policy](../Architecture.md#live-playback-and-controls) discards the incomplete remainder of the current message without retaining fragments. A complete event at least one minute after authentication renews retries. Three incomplete messages without a complete event still close the socket. Authentication failures and size limits remain immediate.
+
+`node --require ./tools/register.cjs --test --test-name-pattern='chat|socket|room response|reconnect|handshake' tools/soak.test.cjs tools/client.test.cjs` passed ten tests. The full host commands and `sh docker/check.sh` both passed strict application types, formatting and 13 + 101 + 33 tests with no skips or failures. The 44 vendor diagnostics are unchanged. Repeat the [public chat checks](simulator.md#live-quality-and-media-errors) and verify changing messages, memory and resume again.
