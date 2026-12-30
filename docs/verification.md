@@ -1555,3 +1555,28 @@ Reopened the same anonymous public CS2 room by number on a clean simulator. The 
 - Of 30 picture pairs, 28 passed the motion threshold. All seven short output checks had signal. Chat showed a connection at all ten checks, with messages at four. Intermittent checks missed some of the interruptions visible in other observations.
 
 Home cleared the media flags by 0.65 s. A minute away left 204.2 MiB in the last background sample. Automatic return in the same process took 3.33 s. A subsequent 96-second sample on line 1 gave 379/384 full observations and five partial, four moving pairs, three sound windows with signal, no process change and 241.0 / 244.6 / 245.5 MiB PSS. The clock advanced 95 s between endpoints. Two of the 25 UI reads did not expose a clock. Back restored the card and cleared the flags. No matching app incident. Next isolate the short live segments using a fixed local timing pattern and repeat the public room.
+
+### Short live segments and repeat downloads
+
+The 10000 fMP4 source offered two lines with eight segments, four roughly one-second fragments followed by a roughly 0.17 s fragment in the measured pattern. There were no low-latency parts. Across 277 responses larger than 100,000 bytes on diagnostic 83, 57 below 500,000 bytes took 497 ms on average and the other 220 took 929 ms. Mean service time of 840 ms plus player overhead leaves little margin when one segment represents 833 ms on average. No payloads, links or room identifiers in the repository.
+
+Diagnostic 85 used the same playback code with an isolated six-card fixture and a prefetch setting for the original fMP4 tier. Strict check, 14 package entries and VPT passed. Private AArch64 SHA-256 `00965360545676e0a59e324267156f68d9bc319ad07c0d2d2ac3e04e2a797ad8`. An eight-minute sample of the public room with a prefetch limit of two stayed on line 1 at 10000, 1,841 full and 79 partial reads, zero missing flags, 16/16 moving images, 15/15 sound windows and 183.1 / 192.0 / 193.3 MiB PSS. Six UI reads were blank. Two one-second clock pairs advanced at most 50 ms. A repeated response size alone cannot prove a duplicate download.
+
+For the local control, generated a 250 s 1080p60 AVC test pattern with FFmpeg, 7.8 Mbps target, AAC tone, maximum GOP 60, forced an IDR every 250 frames and used 0.15 s fMP4 HLS cuts at keyframes. Checked 300 fragments including 60 short ones. Served a rolling eight-fragment window on loopback with two simulator reverse routes. Each manifest waited about 30 ms. Each segment waited the corresponding size-class delay in recorded order, less 15 ms for transfer. Concurrent requests each had an independent delay. This tests request latency without a shared throughput limit. Used a clean simulator per row. Timed 152 s at the quality menu. The server counted requests from open through exit, so its window includes startup and varies by a few seconds. The deeper start uses the existing recovery settings of five segments, a one-second safe seek offset and standard latency mode.
+
+| Start and prefetch limit | Full / partial / zero of 608 | Clock advance in s | PSS median / P95 / maximum in MiB | Segment requests / repeated indices |
+| --- | ---: | ---: | ---: | ---: |
+| Default, 0 | 576 / 32 / 0 | 150 | 167.2 / 171.2 / 171.9 | 196 / 0 |
+| Default, 2 | 596 / 12 / 0 | 149 | 169.8 / 173.6 / 174.1 | 212 / 7 |
+| Deeper, 2 | 607 / 1 / 0 | 152 | 171.7 / 174.1 / 175.6 | 233 / 33 |
+| Deeper, 0 | 563 / 45 / 0 | 147 | 166.5 / 174.0 / 174.8 | 195 / 1 |
+
+All four had 6/6 moving pairs, 5/5 output windows with signal and no process replacement or matching incident. Back returned the card and cleared the flags. The server counts stayed fixed through the subsequent incident checks. Only the last row had a canceled transfer. Changing the start alone was insufficient. The best playback result also redownloaded 33 fragments. In the pinned player, an HLS refresh replaces overlapping segment objects while prefetch looks them up by object identity. Next test reuse on an exact match within the current stream. Keep the request count, cancellation, timing, media and memory comparisons separate.
+
+### A full buffer can still stall
+
+Diagnostic 87 tested a single operation per unchanged fragment in the existing per-stream prefetch map. The first build stopped on Closure's union inference for destructured map entries. Iterating over keys preserved the type check. The isolated identity test, strict check, VPT and 14 package entries passed. Private AArch64 SHA-256 `29aa9221c258049dcee57300dd0f2f0666fd3229c76ea76030f9ace2ddbfd5d8`.
+
+- Repeated the deeper start with limit two on the local feed. 202 media requests, all distinct and consecutive. Maximum of two simultaneous transfers. All 608 reads full, 152 s clock advance, 6/6 moving pairs and 5/5 sound windows. PSS 171.6 / 175.2 / 176.4 MiB. Returned to the same card with zero flags and no subsequent requests.
+- Ten minutes in the original public room gave 2,051 full and 349 partial reads with no zeros and no automatic line change. 19/20 image pairs changed and 18/19 audio windows had signal. At 256 s both checks failed together. Although the clock advanced 600 s between endpoints, this included jumps as large as 5.18 s between successive numeric observations. PSS 203.7 / 215.7 / 217.5 MiB. No matching incident.
+- A subset of the stalls occurred with two or more rounded seconds buffered. Native readiness dropped at playback times 246.013, 250.180 and 254.346 s, spaced like the 250-frame fragment cycle. The filtered log recorded flushing and discontinuity events near the drops. Next compare how HLS places the same fMP4 fragments on the media timeline. This result rules out a pass based on the clock endpoints or on the synthetic source alone.
