@@ -2458,3 +2458,47 @@ Matched secondary heaps contributed 3.28 MiB of the 3.44 MiB rise across the thr
 **Episode after the live session.** In the same process, opened `ep32374` as a guest. The search automation initially waited for a focused control while the input existed without app focus. Verified the selected category and term separately. Once playback started, all 60 initial checks were full. Twelve five-second PSS samples gave 178.31 / 180.04 / 180.04 MiB. Home cleared media by 1.91 s and left 165.93 MiB PSS and 140.42 MiB USS at 58 seconds. On return, a confirmation was visible with no playback flags. OK restored all three in 2.007 s. All 20 later polls passed. The initial image pair and the first after confirmation changed. A later pair had zero difference.
 
 Reopened the episode. The first seek automation expected a duration in the preview. The preview displays only a target. Resumed at that preview and used the remote to seek to 54 s. Over 57.28 seconds of observation, the displayed time went from 56 to 114 seconds. All 57 polls were full. The sampled picture region changed in 40 of 56 adjacent pairs. It stayed unchanged over roughly 83–94 s of content. This does not by itself distinguish a still scene from missed video. Check the player frame counters over this interval. Back restored the original search card with no media flags. No matching warnings in the filtered stream. The SDK incident export contained zero files.
+
+### Isolating catalog images
+
+Built 128 from the 127 inputs with the same AArch64 Docker command using `BUILD_NUMBER=128`. Added a local condition selector, counts of requested and loaded covers, aggregate map categories, episode frame counters and a private binding to the [Vega image cache manager](https://developer.amazon.com/docs/vega-native-api/2.0/interfaces.IImageCacheManager.com_amazon_kepler_uitoolkit_view). Application types, VPT, ABI, the 14 entries and SHA-256 passed. Digest `6825e4084fed8ea44456152e0040a5a36e64a139fce8d94d66825292db493a26`.
+
+On fresh guests, navigated from Popular to Live, then to the first CS2 live search result. The live landing page returned 12 cards even with a request for six. Search returned six. The full trace with all three lists recorded 24 successful 480 × 267 image loads before playback. Other traces started after Popular. Each room selected 10000 fMP4, with both overlays disabled. Compared 24 seconds of observations followed by an 18-second Home and one automatic return. These are separate live broadcasts. Only the independent image counts and the direct mapping differences should be used to estimate cover cost.
+
+| Condition on 128 | Direct MiB before media | Direct MiB on return | Main PSS / USS at 15 s Home, MiB | Open / resume, s |
+| --- | ---: | ---: | ---: | ---: |
+| Original images | 13.94 | 14.29 | 155.95 / 129.70 | 1.51 / 1.51 |
+| Clear unused images at player mount | 13.94 | 14.29 | 152.82 / 127.01 | 1.51 / 1.00 |
+| Load just two initial rows | 11.14 | 11.50 | 146.35 / 121.38 | 2.01 / 1.00 |
+| No posters, diagnostic control | 2.12 | 2.48 | 139.15 / 114.54 | 1.75 / 1.00 |
+
+All four short trials passed 24/24 flags, three picture checks, background with zero flags by 1.91 s and automatic return in the same process. The first search card was present after Back. On the clear run the timed Back read had no focus. A separate read without input found the correct card. No matching warning, crash or reclamation file in these four guests. At the background sample, read-only and executable mappings ranged from 76.79 to 83.03 MiB across the four profiles. The total PSS difference is larger than the image contribution.
+
+Hiding all posters reduced direct allocations by about 11.8 MiB both before playback and after returning. Deferring just the six extra images saved about 2.8 MiB. Both native memory-only clear tasks ran on the UI thread. Direct allocation size did not change across either call. A separate guest requested a 3 MiB image cache limit on the UI thread before the first page. Confirmed completion, but direct allocations were still 14.10 MiB at entry and 14.45 MiB on return. The hint governs eviction. It cannot force out referenced images. Excluded both native calls. The persistent cache was untouched.
+
+That extra guest had 58/60 full playback samples, two partial samples and motion. At 58 s on Home, PSS was 161.35 MiB and USS 135.27 MiB. **The 25 s return check failed.** The app showed the offline room message, and no new live source was selected. One fallback warning. Back restored the search result. The player then opened `ep32374`. Over 100 one-second checks all flags stayed full. The sampled area was static again from roughly 84 to 95 s. The SDK frame total advanced from 2,170 to 2,442 with zero reported drops during this interval, and the image changed again afterward. This supports a still scene. It does not establish the simulator's display rate. No incident files.
+
+The initial two-row experiment kept the 12 focus targets and moved down through all four rows and back in order. It loaded three more images on each of two upward moves. In `ebe88fc`, keep all covers reached on the current page mounted. Calculate the initial count from available height and saved position, then extend it when focus or scrolling reaches another row. A page change resets it. The two new regression tests initially loaded 12 instead of 6 and 8 instead of 4. After the change, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run test:client` and `npm run test:soak` passed with the 44 known vendor diagnostics and 13 + 103 + 33 passing tests. Repeat navigation on the new code.
+
+### Downloads without a media element
+
+Used the same 120 synthetic inputs with independent network and playback paths and a snapshot of thread counters. Command as for 120 with `BUILD_NUMBER=129` and `130` respectively. Both private AArch64 builds passed application types, VPT, ABI, 14 entries and SHA-256. The first network-only script on 129 omitted Shaka's standalone network configuration. It stopped before sending a media request. The corrected build configured the pinned engine's own defaults for HTTP, HTTPS and progress callbacks. Neither test package is a release candidate.
+
+| Build | Local diagnostic SHA-256 |
+| --- | --- |
+| 129 | `8f6a42061879d6bdf554be957d4a3c35c936544c80d02dfd41a726e3e2530a5b` |
+| 130 | `334a3b99825c178fc4ce3a351ea160425a4d9a978164cf2070e081bb7938f9e5` |
+
+On 130, created a fresh Shaka networking engine for each of 12 rounds with no player, native media element or source buffers. Requested fragments 0–13 in order on the first local HLS origin at tier 10000. Waited 80 ms after the first five requests and 400 ms after each subsequent one. Recorded the allocation counters before and after transfer. Destroyed the engine, requested the native trim, waited 400 ms, collected JS and trimmed, then sampled 850 ms later. Waited 700 ms between rounds. Stayed in the foreground for this control. All 76 one-second observations had no media flags. All 168 requests completed, 18,653,173 bytes per round.
+
+| Network-only main process, MiB | Round 1 | Round 6 | Round 12 |
+| --- | ---: | ---: | ---: |
+| PSS after transfer | 116.64 | 117.89 | 118.42 |
+| PSS after cleanup | 107.07 | 107.10 | 107.29 |
+| Matched secondary heaps after cleanup | 19.25 | 19.26 | 19.44 |
+| Bytes in use after cleanup | 23.21 | 23.15 | 23.20 |
+| Direct allocator mappings after cleanup | 2.29 | 2.29 | 2.29 |
+
+Post-cleanup PSS briefly reached 109.21 and 109.26 MiB on rounds 8–9, then fell back to 107.25. The same transfer path created pressure during each round without reproducing the sustained rise on full player visits. It does not rule out interaction with concurrent requests or the media engine. All 36 internal checks read 32 threads. Among recorded minor fault increments in the transfer intervals, 49,337 of 49,948 were on one thread labeled for curl. These counters describe first touches and other soft page faults. They cannot establish which thread still owns a page.
+
+The network-only profiles each exported zero incident files. The failed setup on 129 was excluded from all totals.
