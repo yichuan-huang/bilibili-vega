@@ -1413,3 +1413,37 @@ The original ARMv7 artifacts remain unchanged. For this additional simulator con
 | 0.8.7 B, 6 | `8eccf19528a2ac34249feae894d30ace409a678fb63186bd0009117aa744ec58` | 1,971,884 | `c2917fc0b2cbd12de7a489ac11de4b5973c46f77aa5fc82f41713bdbc11890d9` |
 
 Next run the same local clips through each original receiver on separate empty guests. Keep this comparison separate from the comparison of the independent releases.
+
+### Fixed-interval cancellation comparison
+
+Ran 69, 71, 71, 69 on four clean AArch64 boots with the private two-origin room responses described [above](#canceling-an-adaptive-startup). A healthy start and exit preceded a one-minute warm period. Every 16 seconds, enter the room, interrupt a delayed playlist or a delayed first segment, wait for the original card, then press OK immediately on a healthy stream. Use delays of 0.15, 1.75, 3.70, 4.40 and 5.30 seconds after observing the first delayed request for each kind. Compare two pictures 1.55 s apart and exit. Collect foreground main-process PSS every five seconds through five minutes of idle time. No builds ran alongside these trials.
+
+| Two runs per variant, median / P95 / maximum | 69 before combined cancellation | 71 with combined cancellation |
+| --- | ---: | ---: |
+| Back to original card, 20 observations in s | 0.55 / 0.59 / 0.60 | 0.56 / 0.59 / 0.59 |
+| OK to three playback flags, 20 in s | 2.77 / 4.37 / 4.43 | 0.79 / 1.34 / 1.37 |
+| PSS 1.5 s after the second Back, 20 in MiB | 188.54 / 203.15 / 204.09 | 192.31 / 204.73 / 207.74 |
+| Warm PSS, 24 in MiB | 156.52 / 168.58 / 172.92 | 156.66 / 167.14 / 170.28 |
+| Cycling PSS, 64 in MiB | 179.01 / 199.17 / 203.22 | 182.71 / 201.55 / 207.65 |
+| Five minutes idle, 120 in MiB | 177.49 / 177.89 / 204.14 | 181.53 / 183.97 / 183.98 |
+| Last minute, 24 in MiB | 173.65 / 177.89 / 177.89 | 180.31 / 183.97 / 183.97 |
+| Last minute minus warm, per run in MiB | +13.05, +21.38 | +27.31, +20.82 |
+
+Every replay had a changing picture, original process and correct focus on exit. Media flags cleared in every idle sample. The longest sample interval was 5.19 s. No matching app incident was found. There were five cleanup timeouts and 13 duplicate first-segment fetches on the healthy replays in 69, zero of either in 71. Four requests in 69 and two in 71 reached the delayed route more than 50 ms after Back dispatch. All preceded restoration of the card. Card restoration marks the end of the cancellation window here.
+
+The smaller replay delay reproduced with reversed order. Last-minute PSS changed from 169.41 to 183.97 MiB in the first pairing and from 177.89 to 176.64 MiB in the second. Exit memory is sensitive to the run. This comparison supports faster replay with no consistent reduction in PSS. Next repeat the interruptions through the unmodified cast receiver using the two release packages.
+
+## Delivery verification · 1.0.1 build 72
+
+The release source is `0425c36b05914174951c90c5eae6d269e6cc793a`. Exported that commit with `git archive` to a clean directory. Ran the two [documented builds](../README.md#check-and-build) in order on 2026-12-30. Used Docker on Apple Silicon, the linux/amd64 builder, Vega 2.0.15159 and Amazon Shaka 4.16.13-r1.2. Both passed strict application checking with 44 pinned dependency diagnostics, VPT validation, metadata, production Hermes entry, ELF and native module checks, notices and all 14 digest entries. Checked each SHA-256 file in the build output and again in the local distribution directory.
+
+| Package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-72-armv7.vpkg` | 1,996,855 | `f76a6dc17ebf1b6813671a90b47c82fa7d62d2cc6528627d7ec60172b77ed85d` |
+| `bilibili-vega-1.0.1-72-aarch64.vpkg` | 2,036,428 | `105ef13b3cf255682fdd9a3d61fc4308433b9064c29617d83aae77f12fb5ef7b` |
+
+Compared the local copies byte for byte against the exported build outputs. Repeated VPT validation and unpacked both in a disposable SDK container. Inspected 18 files including signature metadata per target. A raw credential pattern matched a locale followed by adjacent bytes in Hermes storage. The SDK compiler's `-dump-bytecode` listing confirmed that the match crossed string boundaries. File names and payload checks found no outstanding credential, development host path, signed URL or private artifact match.
+
+The JS bundles differed between targets. The Vega module serializer hashes absolute paths for local modules. Recreated all 59 differing IDs with the first 20 hexadecimal characters of each source path's SHA-256. After substituting the relative names and the temporary build root for comparison, the two Metro payloads matched byte for byte. All 15,851 Hermes string table records also matched as a multiset. The packages were left intact. Other target differences were confined to the native library and SDK metadata.
+
+The host command `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs` passed all three FFmpeg checks. No device or account was used. Next verify the AArch64 package on clean simulators and compare it with earlier builds.
