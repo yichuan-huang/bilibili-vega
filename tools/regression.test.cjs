@@ -2017,11 +2017,11 @@ test('Home collects only after the player unmounts, once per playback', async (t
 });
 
 test('a quiet library collects once after Back and defers while the remote is in use', async (t) => {
-  const collect = t.mock.fn();
-  appFixture(t, collect);
+  const calls = [];
+  appFixture(t, () => calls.push('collect'));
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
-  const trim = t.mock.method(memory, 'releaseFreePages');
+  t.mock.method(memory, 'releaseFreePages', () => calls.push('trim'));
   const tree = await mount(rn.App, {});
   t.after(() => unmount(tree));
   await act(async () => events.emit('url', { url: link }));
@@ -2029,18 +2029,38 @@ test('a quiet library collects once after Back and defers while the remote is in
   await act(async () => t.mock.timers.tick(4500));
   await act(async () => events.emit('remote', { eventType: 'right', eventKeyAction: 0 }));
   await act(async () => t.mock.timers.tick(4999));
-  assert.equal(collect.mock.callCount(), 0);
-  assert.equal(trim.mock.callCount(), 0);
+  assert.deepEqual(calls, []);
   await act(async () => t.mock.timers.tick(1));
   await act(async () => t.mock.timers.tick(11000));
-  assert.equal(trim.mock.callCount(), 1);
-  assert.equal(collect.mock.callCount(), 1);
+  assert.deepEqual(calls, ['trim', 'collect', 'trim']);
   await act(async () => events.emit('change', 'background'));
-  assert.equal(collect.mock.callCount(), 1);
+  assert.deepEqual(calls.slice(3), ['trim']);
   await act(async () => events.emit('change', 'active'));
   await act(async () => t.mock.timers.tick(11000));
   await act(async () => events.emit('change', 'background'));
-  assert.equal(collect.mock.callCount(), 1);
+  assert.deepEqual(calls.slice(3), ['trim', 'trim']);
+});
+
+test('a failed initial trim cannot skip a quiet collection or its final trim', async (t) => {
+  const calls = [];
+  appFixture(t, () => calls.push('collect'));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  t.mock.method(memory, 'releaseFreePages', () => {
+    calls.push('trim');
+    if (calls.length === 1) throw Error('private allocator details');
+  });
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  await act(async () => events.emit('url', { url: link }));
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(5000));
+  assert.deepEqual(calls, ['trim', 'collect', 'trim']);
+  assert.deepEqual(
+    warnings.mock.calls.map((c) => c.arguments.join(' ')),
+    ['Memory trim unavailable'],
+  );
 });
 
 function delayMediaRelease(t) {

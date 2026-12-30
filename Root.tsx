@@ -144,8 +144,9 @@ function App() {
             return;
           postponeCleanup.current = null;
           mediaPending.current = false;
-          collectReleasedMedia();
+          // Return already free pages first, then any pages freed by collection.
           releaseFreePages();
+          if (collectReleasedMedia()) releaseFreePages();
         });
       }, 5000);
     }
