@@ -1,4 +1,18 @@
 import type { Live } from '../types';
+
+// This short-lived hint only ranks candidates from a fresh API response.
+export type LiveReturn = {
+  savedAt: number;
+  setting: number;
+  preferred: number;
+  actual: number;
+  host: string;
+  format: 'fmp4' | 'ts';
+};
+
+const RETURN_WINDOW_MS = 120000;
+const RECENT_PROGRESS_MS = 3000;
+
 // A retry budget belongs to a room and a user choice. Every attempt fetches
 // fresh URLs. Only the selected quality is persisted by the player.
 export class LiveRecovery {
@@ -21,7 +35,13 @@ export class LiveRecovery {
   private cooldown = 45000;
   private fallback = 0;
   private decodeFailures = new Set<number>();
+  private setting = 0;
+  private rerouted = false;
+  private progressedAt?: number;
   reset(q: number) {
+    this.setting = q;
+    this.rerouted = false;
+    this.progressedAt = undefined;
     this.restoredAt = 0;
     this.preferred = q;
     this.target = q;
@@ -35,7 +55,41 @@ export class LiveRecovery {
     this.fallback = 0;
     this.decodeFailures.clear();
   }
+  start(q: number, hint: LiveReturn | undefined, now: number) {
+    this.reset(q);
+    if (!hint || hint.setting !== q || now < hint.savedAt || now - hint.savedAt > RETURN_WINDOW_MS)
+      return;
+    this.rerouted = true;
+    this.format = hint.format;
+    if (hint.actual < hint.preferred) {
+      this.target = hint.actual;
+      this.preferred = hint.preferred;
+    }
+    return hint.host;
+  }
+  checkpoint(now: number): LiveReturn | undefined {
+    const host = this.hosts.at(-1);
+    if (
+      !this.rerouted ||
+      !host ||
+      !this.actual ||
+      this.progressedAt === undefined ||
+      now < this.progressedAt ||
+      now - this.progressedAt > RECENT_PROGRESS_MS
+    )
+      return;
+    return {
+      savedAt: now,
+      setting: this.setting,
+      preferred: this.preferred,
+      actual: this.actual,
+      host,
+      format: this.format,
+    };
+  }
   received(live: Live, now: number) {
+    this.rerouted ||= this.recovering || live.line > 1;
+    this.progressedAt = undefined;
     this.actual = live.qn;
     this.lineCount = live.lines || 2;
     this.format = live.format === 'ts' ? 'ts' : 'fmp4';
@@ -64,6 +118,7 @@ export class LiveRecovery {
     return true;
   }
   retry(decode = false) {
+    this.progressedAt = undefined;
     if (++this.failures > 7) return null;
     // A media error can be transient even at the lowest available quality.
     // Allow one fresh decoder per tier until playback is stable again.
@@ -96,6 +151,7 @@ export class LiveRecovery {
   }
   tick(now: number, time: number, paused: boolean, buffered: boolean, buffering = false) {
     if (paused || !Number.isFinite(time)) {
+      this.progressedAt = undefined;
       this.stableAt = now;
       this.movedAt = now;
       this.recentWaits.length = 0;
@@ -112,6 +168,8 @@ export class LiveRecovery {
     // data and forward progress before ignoring the buffering signal.
     const waiting =
       (buffering && (!buffered || advance < 0.05)) || (!buffered && now - this.movedAt >= 900);
+    if (waiting) this.progressedAt = undefined;
+    else if (buffered && advance >= 0.05) this.progressedAt = now;
     this.recentWaits.push(waiting);
     if (this.recentWaits.length > 16) this.recentWaits.shift();
     if (this.recentWaits.length === 16 && this.recentWaits.filter(Boolean).length >= 9)

@@ -154,7 +154,7 @@ test('Home preserves updateend if the SDK cannot abort a write on the second tra
   const drain = new Promise((resolve) => {
     finish = resolve;
   });
-  t.mock.method(api, 'playback', async () => ({ manifest: { format: 'hls' } }));
+  api.playback.mock.mockImplementation(async () => ({ manifest: { format: 'hls' } }));
   t.mock.method(
     require('../src/media/adaptive'),
     'attachAdaptive',
@@ -435,6 +435,134 @@ test('a live background return relaunches a fresh stream unless paused', async (
   t.after(() => unmount(tree));
   assert.match(JSON.stringify(tree.toJSON()), /继续观看/);
   assert.equal(tree.root.findAllByType(Player).length, 0);
+});
+
+async function warmRoom(t, quality = 10000) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 100000 });
+  appFixture(t);
+  // Use the real API selector with a different signed query on every request.
+  api.playback.mock.restore();
+  const { saveSuspended } = require('../src/media/resume');
+  await saveSuspended('guest', { item: { roomId: 7, title: 'Room' }, paused: false });
+  storage.set('bilitv.quality.live', String(quality));
+  const requests = [];
+  const loads = [];
+  const hosts = ['first.invalid', 'second.invalid'];
+  global.fetch.mock.mockImplementation(async (url) => {
+    const ok = (data) => ({ ok: true, json: async () => ({ code: 0, data }) });
+    if (!url.includes('getRoomPlayInfo')) return ok({ isLogin: false, live_status: 1 });
+    const qn = Number(new URL(url).searchParams.get('qn'));
+    requests.push(qn);
+    const codec = {
+      codec_name: 'avc',
+      current_qn: qn,
+      accept_qn: [10000, 250],
+      base_url: '/live',
+      url_info: hosts.map((name) => ({
+        host: 'https://' + name,
+        extra: '?ticket=' + requests.length,
+      })),
+    };
+    const stream = [{ format: [{ format_name: 'fmp4', codec: [codec] }] }];
+    return ok({ live_status: 1, playurl_info: { playurl: { stream } } });
+  });
+  t.mock.method(require('../src/media/adaptive'), 'attachAdaptive', async (v, source) => {
+    loads.push(source.live);
+    v.readyState = 4;
+    return { player: { isBuffering: () => false } };
+  });
+  const tree = await mount(rn.App, {});
+  t.after(() => unmount(tree));
+  const tick = (ms) => act(async () => t.mock.timers.tick(ms));
+  const change = (state) => act(async () => events.emit('change', state));
+  async function fail(delay) {
+    await act(async () => {
+      const v = players.at(-1);
+      v.error = { code: 2 };
+      v.dispatchEvent(new Event('error'));
+    });
+    await tick(delay);
+  }
+  async function advance(seconds) {
+    await act(async () => {
+      const v = players.at(-1);
+      for (let i = 0; i < seconds; i++) {
+        v.currentTime++;
+        v.dispatchEvent(new Event('timeupdate'));
+        t.mock.timers.tick(1000);
+      }
+    });
+  }
+  return { requests, loads, hosts, change, tick, fail, advance, tree };
+}
+
+test('warm live return requests a fresh URL on the last working line', async (t) => {
+  const { loads, change, tick, fail, advance } = await warmRoom(t);
+  await fail(500);
+  assert.equal(loads[1].line, 2);
+  await advance(32);
+  await change('background');
+  assert.doesNotMatch(storage.get('bilitv.suspended.guest'), /invalid|ticket/);
+  await tick(60000);
+  await change('active');
+  assert.equal(loads[2].url, 'https://second.invalid/live?ticket=3');
+  assert.equal(loads[2].hasUntriedLine, true);
+  await fail(500);
+  assert.equal(loads[3].url, 'https://first.invalid/live?ticket=4');
+});
+
+test('warm live return keeps a temporary downgrade until the preferred probe succeeds', async (t) => {
+  const { requests, change, fail, advance } = await warmRoom(t);
+  await fail(500);
+  await fail(1000);
+  assert.deepEqual(requests, [10000, 10000, 250]);
+  await advance(4);
+  await change('background');
+  await change('active');
+  assert.equal(requests[3], 250);
+  assert.equal(storage.get('bilitv.quality.live'), '10000');
+  await advance(44);
+  assert.equal(requests.length, 4);
+  await advance(1);
+  assert.equal(requests[4], 10000);
+});
+
+for (const reason of ['expired', 'removed', 'changed setting', 'stalled', 'new room', 'paused']) {
+  test('warm live return ignores a previous route when ' + reason, async (t) => {
+    const { loads, requests, hosts, change, tick, fail, advance, tree } = await warmRoom(t);
+    await fail(500);
+    await advance(3);
+    if (reason === 'stalled') await tick(4000);
+    if (reason === 'paused') await act(async () => players.at(-1).pause());
+    await change('background');
+    if (reason === 'expired') await tick(120001);
+    if (reason === 'removed') hosts.pop();
+    if (reason === 'changed setting') storage.set('bilitv.quality.live', '250');
+    await change('active');
+    if (reason === 'paused') {
+      assert.equal(loads.length, 2);
+      await act(async () => tree.root.findAllByType('Pressable')[0].props.onPress());
+    }
+    if (reason === 'new room') {
+      assert.equal(loads[2].line, 2);
+      await act(async () => tree.root.findByType(Player).props.play({ roomId: 8, title: 'Other' }));
+    }
+    assert.equal(loads.at(-1).line, 1);
+    assert.equal(requests.at(-1), reason === 'changed setting' ? 250 : 10000);
+  });
+}
+
+test('warm live return keeps Auto after a downgrade and probes the previous tier', async (t) => {
+  const { requests, change, fail, advance } = await warmRoom(t, 0);
+  await fail(500);
+  await fail(1000);
+  await advance(3);
+  await change('background');
+  await change('active');
+  assert.deepEqual(requests, [10000, 10000, 250, 250]);
+  await advance(45);
+  assert.equal(requests[4], 10000);
+  assert.equal(storage.get('bilitv.quality.live'), '0');
 });
 
 function liveSource(qn, host = 'primary') {

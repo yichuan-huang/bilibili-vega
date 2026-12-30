@@ -7,6 +7,7 @@ export function selectLivePlayback(
   preferredFormat = 'fmp4',
   avoidedHosts: string[] = [],
   supports: (codec: string) => boolean = () => false,
+  recentHost?: string,
 ) {
   const payload = record(response);
   if (payload.code && payload.code !== 0) throw new Error('Live API: ' + payload.code);
@@ -43,6 +44,9 @@ export function selectLivePlayback(
           // Failure history is oldest first. If every host failed, rotate to
           // the least recently tried host instead of repeatedly pinning primary.
           const candidate =
+            (recentHost && !avoidedHosts.includes(recentHost)
+              ? infos.find((item) => item.host === recentHost)
+              : undefined) ||
             infos.find((item) => !avoidedHosts.includes(item.host)) ||
             avoidedHosts.map((host) => infos.find((item) => item.host === host)).find(Boolean) ||
             infos[0];

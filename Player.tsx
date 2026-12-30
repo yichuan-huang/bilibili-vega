@@ -79,6 +79,7 @@ export default function Player({
   play,
   scope = 'guest',
   snapshot,
+  liveReturn,
   section,
 }: {
   item: Item;
@@ -88,6 +89,7 @@ export default function Player({
   scope?: string;
   section?: (v: import('./src/types').ViewKey) => void;
   snapshot?: React.Ref<() => import('./src/media/resume').ResumePoint | null>;
+  liveReturn?: import('./src/media/liveRecovery').LiveReturn;
 }) {
   const t = useMessage();
   const hold = useRef(new SpeedHold()).current;
@@ -285,6 +287,10 @@ export default function Player({
           startAt: item.roomId ? undefined : lastTime.current || resumeAt.current,
         },
         paused: isPaused.current,
+        live:
+          item.roomId && !isPaused.current
+            ? liveRecovery.current.checkpoint(Date.now())
+            : undefined,
       };
     },
     [broken, item.roomId],
@@ -858,8 +864,9 @@ export default function Player({
         retry === 0 ? await readSetting(item.roomId ? 'quality.live' : 'quality', 0) : quality;
       if (!alive) return;
       setQuality(q);
+      let recentHost: string | undefined;
       if (item.roomId) {
-        if (retry === 0) recovery.reset(q);
+        if (retry === 0) recentHost = recovery.start(q, liveReturn, Date.now());
         q = recovery.target;
       }
       let source: Source | undefined;
@@ -873,6 +880,7 @@ export default function Player({
             forceMP4.current,
             recovery.hosts,
             recovery.format,
+            recentHost,
           ));
         if (!alive) return;
         if (source.live)

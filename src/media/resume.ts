@@ -2,8 +2,9 @@ import Store from '@amazon-devices/react-native-async-storage__async-storage';
 import { readSetting, saveSetting } from '../../preferences';
 import { record, str } from '../types';
 import type { Item } from '../types';
+import type { LiveReturn } from './liveRecovery';
 
-export type ResumePoint = { item: Item; paused: boolean };
+export type ResumePoint = { item: Item; paused: boolean; live?: LiveReturn };
 const LIVE_LIFETIME = 30 * 60 * 1000;
 const VIDEO_LIFETIME = 24 * 60 * 60 * 1000;
 

@@ -52,6 +52,7 @@ function App() {
   const manager = useKeplerAppStateManager();
   const [foreground, setForeground] = useState(() => manager.getCurrentState() !== 'background');
   const [confirmResume, setConfirmResume] = useState(false);
+  const [liveReturn, setLiveReturn] = useState<ResumePoint['live']>();
   const snapshot = useRef<(() => ResumePoint | null) | null>(null);
   const hidden = useRef(!foreground);
   const mediaCleanup = useRef<'idle' | 'pending' | 'trimmed'>('idle');
@@ -73,6 +74,7 @@ function App() {
               console.warn('Resume checkpoint unavailable'),
             );
             setItem(point.item);
+            setLiveReturn(point.live);
             setConfirmResume(!point.item.roomId || point.paused);
           }
         }
@@ -147,17 +149,20 @@ function App() {
   }, []);
   function close() {
     if (route === 'library') return false;
+    setLiveReturn(undefined);
     setItem(null);
     setConfirmResume(false);
     setRoute('library');
     return true;
   }
   function play(v: Item) {
+    setLiveReturn(undefined);
     setConfirmResume(false);
     setItem(v);
     setRoute('player');
   }
   function section(v: ViewKey) {
+    setLiveReturn(undefined);
     cache.current = null;
     setItem(null);
     setView({ ...v, parent: view, focus: 0, page: 1, cursors: [null] });
@@ -292,6 +297,7 @@ function App() {
         ].join('-')}
         item={item}
         snapshot={snapshot}
+        liveReturn={liveReturn}
         scope={scope}
         section={section}
         close={close}
