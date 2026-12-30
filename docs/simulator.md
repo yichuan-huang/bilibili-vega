@@ -39,6 +39,20 @@ rm .measure-memory
 
 Set the revision to the package source if it differs from HEAD. The sampler takes its first reading immediately. The example uses the measured phase for all 61 samples over five minutes. Change the scene and labels for other runs. Compare matching recordings with `node tools/compare-memory.cjs baseline.json candidate.json` from the checkout. Residuals need warm and exit phases on a common monotonic timeline. Record any missing samples and restarts. The comparison counts missed five-second intervals, allowing ordinary scheduling jitter.
 
+For residual memory, replace the top-level `phase` and `count` with `phases`. The following plan takes 12 warm samples, 48 during a four-minute sequence of plays and exits, then 60 during five minutes of idle time.
+
+```json
+{
+  "phases": [
+    { "phase": "warm", "count": 12 },
+    { "phase": "play", "count": 48 },
+    { "phase": "exit", "count": 60 }
+  ]
+}
+```
+
+The first play sample is due at 60 seconds and the first idle sample at 300 seconds. Start and end the workload on the same schedule. The sampler labels observations without issuing any input. Check the actual playback flags and report late transitions. Use the same schedule for each version and keep foreground and background recordings separate. Each phase can appear once in order, with at most 7,200 samples in total. The comparison subtracts the warm median from the exit median, using up to the last minute of each phase.
+
 ## Playback checks
 
 - Start in a fresh Chinese guest profile. Check paging, all grid sizes, card focus after Back, and short and held OK. A held press should keep focus until release, open the card menu once and wait for another OK.

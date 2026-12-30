@@ -142,3 +142,48 @@ test('only matching Vega incident headers contribute to public counts', () => {
   assert.equal(classify(process), 'other');
   assert.equal(classify('caused by ' + process), null);
 });
+
+test('a single host recording can include warm, playback and exit on the same clock', () => {
+  const { samplePhases } = require('./memory-sample.cjs');
+  const plan = samplePhases({
+    phases: [
+      { phase: 'warm', count: 1 },
+      { phase: 'play', count: 36 },
+      { phase: 'exit', count: 1 },
+    ],
+  });
+  const run = sample();
+  assert.deepEqual(
+    plan,
+    run.samples.map((s) => s.phase),
+  );
+  assert.deepEqual(samplePhases({ phase: 'play', count: 2 }), ['play', 'play']);
+  assert.deepEqual(samplePhases({ phase: 'warm', count: 1 }), ['warm']);
+  for (const invalid of [
+    {},
+    { phases: [] },
+    { phase: 'warm', count: 1, phases: [{ phase: 'play', count: 1 }] },
+    { phases: [{ phase: 'warm', count: 0 }] },
+    { phases: [{ phase: 'play', count: 0.5 }] },
+    { phases: [{ phase: 'other', count: 1 }] },
+    {
+      phases: [
+        { phase: 'play', count: 7200 },
+        { phase: 'exit', count: 1 },
+      ],
+    },
+    {
+      phases: [
+        { phase: 'play', count: 1 },
+        { phase: 'warm', count: 1 },
+      ],
+    },
+    {
+      phases: [
+        { phase: 'warm', count: 2 },
+        { phase: 'warm', count: 2 },
+      ],
+    },
+  ])
+    assert.throws(() => samplePhases(invalid), /sampling/);
+});
