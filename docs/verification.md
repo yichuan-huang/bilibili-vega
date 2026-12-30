@@ -2217,3 +2217,20 @@ Exported `7c557d33a121cdb0b246cf8405d379ee1335c410` to an empty directory. The o
 | `bilibili-vega-1.0.1-117-armv7.vpkg` | 2,001,048 | `302028bbae462641e239b7b37d7062d6f753a30bc8786b2d4089b9e391ad5816` |
 
 The AArch64 package was verified before every installation in a new, empty simulator. The ARMv7 checks were offline. No real device, account, external publication or replacement.
+
+### Build 117 interrupted run and audio control
+
+Opened the first CS2 guest result in 2.751 s to two consecutive full polls. The picture changed. On Auto with tier 250 on line 1 of 2 the first ten minutes passed all 600 media checks and ten image pairs. Main PSS was 174.47 / 186.74 / 187.25 MiB. During minute seven with danmaku, only 31 of 60 checks were full, nine partial and 20 empty. The run stopped after 20 consecutive empty readings at second 429 of that window. Retry was focused. The filtered observer counted 14 audio sink callbacks, two media errors and one fallback. No Home, library collection or concurrent build preceded the incident.
+
+Pressed Retry. All three flags returned after 3.505 s. A picture pair changed, but only one flag remained at its last read. The app returned to Retry and the cumulative counts reached 28 audio sink callbacks, four media errors and two fallbacks. Back restored the search result. Kept this as a failed live run, separate from completed sessions.
+
+Used [the same H.264 packet comparison](simulator.md#live-quality-and-media-errors) on this guest. Remuxed the synthetic `flash.mp4` with `ffmpeg -nostdin -n -i flash.mp4 -map 0:v:0 -an -c:v copy -movflags +faststart videoonly.mp4`. The video stream SHA-256 was `8e062262afb8dfc2871e20f64d93c61b41b205c88b4c7950c9c5d5fbbfd53bf9` in both. Temporarily served the video-only copy on a spare fixture route. Checked transport every two seconds to 26 s and sampled three pairs of images.
+
+| Same 117 AArch64 package | Last position | Changed pairs | Additional sink callbacks / media errors |
+| --- | --- | --- | --- |
+| Affected guest, H.264 + AAC | Stopped at 8 s | 2/3 | 7 / 1 |
+| Same process, H.264 alone | Playing at 26 s | 3/3 | 0 / 0 |
+| Same guest after terminating and relaunching only the app, H.264 + AAC | Stopped at 8 s | 2/3 | 7 / 1 |
+| Empty new guest, H.264 + AAC | Playing at 25 s | 3/3 | 0 / 0 |
+
+The video-only session had the expected two flags throughout. The fresh AAC control passed all 13 three-flag checks. Stop cleared transport after each run. No matching crash report. Restored the unchanged fixture routes. This follows the [earlier audio failure across versions](#audio-failure-after-switching-episodes) and implicates audio output in that simulator boot. It does not identify a host cause or establish TV audio behavior. Retained bounded retry with the visible Retry action. An app restart alone did not clear this condition.
