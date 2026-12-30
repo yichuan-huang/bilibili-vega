@@ -1447,3 +1447,54 @@ Compared the local copies byte for byte against the exported build outputs. Repe
 The JS bundles differed between targets. The Vega module serializer hashes absolute paths for local modules. Recreated all 59 differing IDs with the first 20 hexadecimal characters of each source path's SHA-256. After substituting the relative names and the temporary build root for comparison, the two Metro payloads matched byte for byte. All 15,851 Hermes string table records also matched as a multiset. The packages were left intact. Other target differences were confined to the native library and SDK metadata.
 
 The host command `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs` passed all three FFmpeg checks. No device or account was used. Next verify the AArch64 package on clean simulators and compare it with earlier builds.
+
+### Interrupting a slow stream on the release receiver
+
+Used the [two synthetic origins](simulator.md#two-live-origins) and unmodified AArch64 releases in the order 64, 72, 72, 64. Each test used a fresh guest. Delay the playlist (`tier`) or primary media segments (`chunks`) for 17 s. Warm up with a working cast, exit and wait one minute. Start a delayed high-tier cast every 20 s. Interrupt at approximately 1.1, 2.3, 4.0, 5.0 and 6.1 s after sending the URI. Repeat each time with Stop and Back, alternating their order. Require the same card, zero media flags and an empty transport with a cleared clock. Immediately play the healthy second origin, record three flags, compare two pictures 2.65 s apart, check the clock and stop. Sample another five minutes after the cycles. Both tier labels serve the same 56-second loopback test media.
+
+| Main-process foreground samples, median / P95 / maximum | 64 playlist | 72 playlist | 64 segments | 72 segments |
+| --- | ---: | ---: | ---: | ---: |
+| Time to clear, 10 in s | 1.45 / 1.51 / 1.51 | 1.44 / 1.51 / 1.51 | 1.44 / 1.53 / 1.53 | 1.39 / 1.51 / 1.51 |
+| New URI to three flags, 10 in s | 3.34 / 4.03 / 4.03 | 0.53 / 0.56 / 0.56 | 3.18 / 3.82 / 3.82 | 0.54 / 0.56 / 0.56 |
+| Cleanup timeouts | 10 | 0 | 10 | 0 |
+| Warm PSS, 12 in MiB | 152.03 / 170.82 / 170.82 | 153.86 / 173.08 / 173.08 | 154.28 / 173.44 / 173.44 | 162.73 / 169.00 / 169.00 |
+| Cycling PSS, 40 in MiB | 177.76 / 190.71 / 206.32 | 168.75 / 197.04 / 200.90 | 166.37 / 191.92 / 194.48 | 178.27 / 203.51 / 207.85 |
+| Idle PSS, 60 in MiB | 183.68 / 183.68 / 206.41 | 171.50 / 171.50 / 178.66 | 174.48 / 174.48 / 174.48 | 180.51 / 180.51 / 180.51 |
+| Last minute minus warm, MiB | +31.65 | +17.64 | +20.20 | +17.78 |
+
+All 40 interruptions occurred while the receiver reported `TRANSITIONING`. All 40 replays had changing pictures, three seconds of progress, correct focus and the original process. The pooled delay for 20 replays on each version was 3.20 / 3.89 / 4.03 s on 64 and 0.54 / 0.56 / 0.56 s on 72. This includes the time to send both transport commands. It is a playback readiness proxy. No idle flags or matching incident. Maximum sample gap 5.08 s. On 72 the playlist case used less memory while the segment case had higher cycling PSS and a higher starting point. There is no general memory saving across these workloads.
+
+For each profile on 72, also ran `node tools/simulator-cast.cjs room 1 10000 wait 2 stop status room 2 250 wait 3 status wait 3 status stop wait 1 status`. The receiver reported no media, then playback at 3 and 7 seconds, then no media again. Next exercise live sources independently of the controlled inputs.
+
+### Public recommendations and one unresolved upstream connection
+
+On build 72, five of six recommendations reached changing pictures. The first did not play. None of the six cards matched the saved lists from the earlier comparisons. For the five successes, the observed startup time was 2,851 / 3,801 / 3,801 ms and PSS at the opening check was 179.1 / 193.3 / 193.3 MiB. Two rooms supplied 10000 and three supplied 250. Back restored all six cards. All media flags were clear at the first zero observation, 1.25 / 1.26 / 1.26 s. Corresponding PSS was 181.15 / 194.10 / 194.10 MiB. No matching incident.
+
+Rechecked the same first recommendation by card identity, then chose Retry. Both ended with Retry focused and no media flags at 32.95 and 33.31 s. The panel showed 10000 and both line numbers. A separate host lookup of the recommendations list returned HTTP 412. It provided no match. Used the built-in public live search for an exact title and author match on an isolated build 81 exported from the release source. This temporary package added a text input adapter for the test remote and classified numeric errors, HLS format, tier and line. It did not change playback decisions. It passed strict checking, VPT and 14 entries. Its AArch64 SHA-256 was `9d01f62aa0edcc225b6fd9eebe5c8dfe72e0a0bac06cd68326d2853f831d961f`. Excluded it from release assets.
+
+- All four selections offered only TS HLS, tier 10000, on two lines. Attempts alternated 1, 2, 1, 2. Each ended with Shaka 1003 on the top-level playlist. Retry appeared at 34.56 s. No matching app incident.
+- On build 64 direct entry of the same room gave Timeout and Retry at 35.18 s, no active flags or matching incident.
+- Outside the simulator a fresh guest playback request with the app headers and production stream selector returned HTTP 200, API success, live status and the same two choices. Both playlist requests timed out independently after 20.00 s without receiving response headers. This room remained a playback failure on the test network. There was no alternate tier or successful path to reproduce a client regression. The observations do not identify the cause beyond the client.
+
+Next sample public search and category results. Keep source availability failures in the denominator.
+
+### CS2 search, quality and manual line changes
+
+Used a separate release 72 guest and the six cards returned by a CS2 search. Five had moving pictures, with startup 3,428 / 4,304 / 4,304 ms and PSS 180.8 / 193.7 / 193.7 MiB at the opening check. Two panels showed 10000 and one showed 250. Two panel reads missed the tree. Back restored all six cards. The first clear media sample was at 0.94 / 1.26 / 1.26 s with 181.7 / 194.6 / 194.6 MiB. No matching lifecycle incident.
+
+The first result differed from the failing recommendation. It ended at Retry initially and again at 34.06 s. On the next clean diagnostic guest, the identical public title and author moved to slot three. Build 81 recorded TS HLS 10000 only and top-level playlist timeouts on lines 1, 2 and 1 before the room reported that it had gone offline. A separate guest API read then returned live status zero. No lower tier was offered in those responses.
+
+| Release 72 foreground check | Seconds | Samples at 4 Hz | All three flags | PSS in MiB, median / P95 / max | Audio windows with signal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Manual Original, supplied 250 on line 1 | 168 | 672 | 672 | 188.3 / 191.6 / 191.9 | 6/6 |
+| Same room, Auto then switch to line 2 | 96 | 384 | 312 | 192.9 / 196.4 / 196.4 | 3/3 |
+| Same room, switch again through end of broadcast | 140 | 560 | 77 | 194.6 / 194.6 / 194.8 | 1/5 |
+| Another active room, 10000, switch to line 2 | 128 | 512 | 465 | 205.9 / 213.5 / 213.7 | 3/4 |
+| Fresh release guest, matching diagnostic control, 250 on line 2 | 136 | 544 | 544 | 187.8 / 191.1 / 191.4 | 5/5 |
+
+- During manual selection the panel kept the requested 10000 and reported the temporary 250 with an advancing clock from 12 to 180 s. No higher tier became available in that interval. After switching to line 2 there was a 9.46 s zero-flag gap, one unchanged picture pair and an automatic return to line 1. The menu opened and closed ten times. Up to focus took 120 / 268 / 268 ms and Back took 323.5 / 525 / 525 ms, including the input and polling overhead.
+- On the second switch to line 2 the broadcast ended. There were no flags from 19.80 s onward and the UI showed the offline message in the last 30 panel samples. The four later audio windows were silent. Manual Retry still showed offline. Back restored the card.
+- The 10000 room had a 9.00 s zero-flag interval after a line change. Playback recovered automatically on line 1. The clock reached 114 s. All five picture pairs changed. One of four system sound windows had no signal. These two interruptions are relevant to viewers even though neither required a restart.
+- A different active CS2 stream in diagnostic 81 on line 2 supplied 250 with 536/536 full samples, five moving pairs and signal in all five audio windows over 134 s. Entered the same public room by number in a fresh 72 guest. The picture started in 2.32 s on line 1. Selected line 2, observed the final table row, six changing pairs and a clock advancing from 13 to 148 s. This rules out a general inability to switch lines. It does not establish continuous service on every route. No matching app incident in either guest.
+
+Next measure extended live playback. Separate source availability, motion, audio activity and resource flags. A flag alone cannot establish sound or frame continuity.
