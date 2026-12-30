@@ -4,7 +4,17 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
-The end of this log contains the latest simulator evidence. Earlier sections preserve the original behavior, failed trials and their next steps in chronological order. Use the [simulator guide](simulator.md) to repeat the checks. Physical Fire TV testing is deferred. The project keeps TypeScript and C++ pending device measurements.
+Use the [simulator guide](simulator.md) to repeat these checks. See [architecture](../Architecture.md) for the ownership of media, network and remote state. Earlier checkpoints and rejected experiments appear below in chronological order. The last checkpoint records the next step at that revision.
+
+| Question | Where to start |
+| --- | --- |
+| Which snapshots isolate the migration? | Sections A and B below plus the [matching AArch64 builds](#historical-aarch64-migration-controls) |
+| What was broken on the public release? | [Build 9 controls](#remote-and-process-lifetime), [simulator memory](#simulator-memory) and [reproduction steps](#paired-guest-procedure) |
+| How do focus, video and memory compare? | [Remote grid](#remote-grid-comparison), [quick input after Back](#back-immediately-followed-by-a-direction), [episode comparison](#same-episode-on-builds-9-and-64) and [Home](#build-64-suspension-cold-starts-and-longer-live-returns) |
+| What happens in a match or a network outage? | [Two half-hour CS2 sessions](#two-half-hour-cs2-sessions), [line recovery](#live-playlist-retry-tradeoff) and [immediate replay](#canceling-an-adaptive-startup) |
+| Which results still need confirmation? | [Background memory](#home-and-exit-after-each-live-run), [sound timing](#packaged-media-timing-control) and [an isolated output failure](#audio-failure-after-switching-episodes) |
+
+Physical Fire TV testing remains deferred. Retain TypeScript and C++ pending device measurements. The simulator uses a different architecture, decoder and audio path. The native release and allocation changes measurably affect resource use on the simulator. No third-generation stick measurement identifies a repeatable CPU hotspot for a Rust trial. Reconsider one isolated module only after matching device runs show a remaining bottleneck, with equivalent output, improved end-to-end metrics beyond run-to-run variation and no material playback regression.
 
 ## A · JavaScript 0.8.7
 
