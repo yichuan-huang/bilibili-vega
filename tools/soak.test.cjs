@@ -6,6 +6,26 @@ const { createCommentSchedule } = require('../src/media/danmaku');
 const { useLiveChat } = require('../liveChat');
 const { cast, controls, startReceiver, stopReceiver } = require('../cast/receiver');
 const api = require('../api');
+test('only a canceled foreground load wakes the Shaka player waiting on a preload', async () => {
+  const { adaptPreload, settleCancellation } = require('./vega-shaka.cjs');
+  const reason = Error('Canceled');
+  for (const [preload, attached] of [
+    [true, false],
+    [false, false],
+    [true, true],
+  ]) {
+    const spare = Promise.withResolvers();
+    settleCancellation(preload, attached, spare, reason);
+    spare.resolve('unaffected');
+    assert.equal(await spare.promise, 'unaffected');
+  }
+  const active = Promise.withResolvers();
+  const lock = Promise.race([new Promise(() => {}), active.promise]);
+  settleCancellation(false, true, active, reason);
+  active.resolve('unexpected success');
+  await assert.rejects(lock, (e) => e === reason);
+  assert.throws(() => adaptPreload('changed preload manager'), /Unexpected Shaka/);
+});
 test('Shaka releases only pending operations on a detached source during destruction', () => {
   const { adapt, cancelOnClose } = require('./vega-shaka.cjs');
   const calls = [];

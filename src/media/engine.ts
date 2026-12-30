@@ -37,6 +37,7 @@ export interface Engine {
       };
     }): void;
     getNetworkingEngine(): {
+      destroy(): Promise<void>;
       registerRequestFilter(cb: (type: number, req: Request) => void): void;
       addEventListener(name: 'retry', cb: (event: NetworkRetry) => void): void;
       removeEventListener(name: 'retry', cb: (event: NetworkRetry) => void): void;

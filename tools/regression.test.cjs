@@ -860,6 +860,7 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
   const startupRequests = [];
   const listeners = new Set();
   let duringLoad;
+  const abortNetwork = t.mock.fn();
   const retryConfig = () => ({
     headers: {},
     retryParameters: {
@@ -883,6 +884,7 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
     }
     getNetworkingEngine() {
       return {
+        destroy: abortNetwork,
         registerRequestFilter: (filter) => filters.push(filter),
         addEventListener: (name, fn) => {
           assert.equal(name, 'retry');
@@ -1029,6 +1031,52 @@ test('adaptive loading stops after disposal and cast segment timeouts tolerate s
     assert.deepEqual(refresh.retryParameters, prior, 'leave later playlist refreshes alone');
     await resource.destroy();
   }
+  assert.equal(abortNetwork.mock.callCount(), 0, 'normal cleanup belongs to the player');
+  await t.test('cancel in-flight requests even if destroy waits for load', async () => {
+    const live = liveSource(10000);
+    live.live.hasUntriedLine = true;
+    for (const offer of [source, live]) {
+      const before = disposals;
+      const calls = abortNetwork.mock.callCount();
+      const loading = Promise.withResolvers();
+      const response = Promise.withResolvers();
+      duringLoad = () => {
+        loading.resolve();
+        return response.promise;
+      };
+      abortNetwork.mock.mockImplementation(async () => response.reject(Error('Aborted request')));
+      const pending = start({}, offer);
+      await loading.promise;
+      const stopped = assert.rejects(pending, /Aborted request/);
+      await Promise.all([resource.destroy(), resource.destroy()]);
+      assert.equal(abortNetwork.mock.callCount(), calls + 1);
+      await stopped;
+      assert.equal(disposals, before + 1);
+      assert.equal(listeners.size, 0);
+      assert.equal(global.gmedia, null);
+    }
+  });
+  await t.test('a network teardown error cannot skip player destruction', async () => {
+    const before = disposals;
+    const loading = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    duringLoad = () => {
+      loading.resolve();
+      return response.promise;
+    };
+    abortNetwork.mock.mockImplementation(() => {
+      response.resolve();
+      throw Error('Network teardown');
+    });
+    const pending = start({}, source);
+    await loading.promise;
+    await Promise.all([
+      assert.rejects(resource.destroy(), /Network teardown/),
+      assert.rejects(pending, /canceled/i),
+    ]);
+    assert.equal(disposals, before + 1);
+    assert.equal(global.gmedia, null);
+  });
 });
 
 test('observed drops never go backwards on transient zero counters or decoder replacement', () => {

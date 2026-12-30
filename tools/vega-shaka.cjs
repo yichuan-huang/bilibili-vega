@@ -1,5 +1,5 @@
 // Build adaptation for the pinned Amazon distribution. The SDK and its player
-// remain in the local image. Only this change is part of the checkout.
+// remain in the local image. Only the adaptations are part of the checkout.
 const { createHash } = require('node:crypto');
 const { readFileSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
@@ -38,9 +38,37 @@ function adapt(input) {
   return input.slice(0, i) + change + input.slice(i);
 }
 
-if (require.main === module) {
-  const file = path.resolve('lib/media/media_source_engine.js');
-  writeFileSync(file, adapt(readFileSync(file, 'utf8')));
+// A normal load waits for the manifest or a terminal result while holding
+// the player's load lock. Ignoring an abort leaves detach waiting forever.
+function settleCancellation(preload, attached, result, error) {
+  if (!preload && attached) result.reject(error);
 }
 
-module.exports = { adapt, cancelOnClose };
+function adaptPreload(input) {
+  const digest = '6ddd659244e91ee4e0289f1b4748880b2a2b461741e92ab6b68ccabe20f787a9';
+  if (createHash('sha256').update(input).digest('hex') !== digest)
+    throw Error('Unexpected Shaka preload manager. Review the foreground cancellation path.');
+  const end = '          this.successPromise_.reject(error);\n        }';
+  const i = input.indexOf(end);
+  if (i < 0 || input.lastIndexOf(end) !== i)
+    throw Error('Ambiguous Shaka preload failure location');
+  const change = [
+    ' else {',
+    '          // Modified by BiliTV Vega to release canceled foreground loads.',
+    '          (' + settleCancellation.toString() + ')(this.isPreload_,',
+    '              this.hasBeenAttached_, this.successPromise_, error);',
+    '        }',
+  ].join('\n');
+  return input.slice(0, i + end.length) + change + input.slice(i + end.length);
+}
+
+if (require.main === module) {
+  const file = path.resolve('lib/media/media_source_engine.js');
+  const preload = path.resolve('lib/media/preload_manager.js');
+  const mediaSource = adapt(readFileSync(file, 'utf8'));
+  const manager = adaptPreload(readFileSync(preload, 'utf8'));
+  writeFileSync(file, mediaSource);
+  writeFileSync(preload, manager);
+}
+
+module.exports = { adapt, adaptPreload, cancelOnClose, settleCancellation };

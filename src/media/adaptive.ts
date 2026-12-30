@@ -100,13 +100,19 @@ export async function attachAdaptive(
     player = new api.Player();
   global.gmedia = media;
   let disposal: Promise<void> | undefined;
+  let cancelLoad: (() => Promise<void>) | undefined;
   register({
     destroy() {
-      disposal ??= Promise.resolve()
-        .then(() => player.destroy())
-        .finally(() => {
-          if (global.gmedia === media) global.gmedia = null;
-        });
+      // Shaka waits for its load lock before detaching. Abort this player's
+      // startup requests independently so a late playlist cannot retry
+      // behind that lock. The networking engine tolerates repeated destroy.
+      disposal ??= Promise.allSettled([
+        Promise.resolve().then(cancelLoad),
+        Promise.resolve().then(() => player.destroy()),
+      ]).then((results) => {
+        if (global.gmedia === media) global.gmedia = null;
+        for (const result of results) if (result.status === 'rejected') throw result.reason;
+      });
       return disposal;
     },
   });
@@ -221,9 +227,11 @@ export async function attachAdaptive(
   };
   const alternate = source.live?.hasUntriedLine;
   if (alternate) network.addEventListener('retry', onRetry);
+  cancelLoad = () => network.destroy();
   try {
     await player.load(uri, start || null, type);
   } finally {
+    cancelLoad = undefined;
     if (alternate) network.removeEventListener('retry', onRetry);
     shortenRetry = undefined;
   }
