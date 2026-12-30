@@ -2127,3 +2127,17 @@ The two private profiles both passed 180 room polls, six motion pairs and 36 cas
 | 4K cast 2 | 230.05 / 199.26 | 164.45 / 132.93 |
 
 One sequence per setting. The last allocator samples showed 28.9 and 29.3 MiB in use, respectively. Main PSS differed by 31.52 MiB. These results make allocation patterns worth investigating. They cannot establish the effect of a language rewrite, safe concurrent initialization or repeatable savings on the TV. See the [language decision](../Architecture.md#language-choice-for-memory-work).
+
+### Reversing the quiet library comparison
+
+Used 112 then 105, followed by 105 then 112 in four empty AArch64 guests. Both have the same offline room data. Neither build contains allocator instrumentation. The player in 105 is the control from build 103. There were no concurrent builds. Each cell shows main PSS in MiB at 4.5 s and 10 s after Back, then at 7.8 s after Home. Followed the [same quiet exit protocol](simulator.md#quiet-library-after-back).
+
+| Media | 105 first pair | 112 first pair | 105 second pair | 112 second pair |
+| --- | --- | --- | --- | --- |
+| Rolling room | 154.67 / 139.89 / 131.87 | 158.59 / 135.32 / 135.42 | 159.30 / 141.59 / 133.30 | 159.41 / 135.42 / 135.56 |
+| HLS 1 | 169.28 / 153.46 / 137.84 | 167.55 / 140.30 / 140.43 | 163.90 / 144.41 / 138.58 | 160.26 / 147.09 / 147.23 |
+| 4K 1 | 203.05 / 167.86 / 150.70 | 226.64 / 151.02 / 151.16 | 231.63 / 182.14 / 150.53 | 233.83 / 163.59 / 163.59 |
+| HLS 2 | 182.40 / 167.10 / 158.45 | 182.56 / 159.87 / 154.61 | 179.15 / 161.81 / 142.15 | 186.41 / 166.53 / 163.20 |
+| 4K 2 | 206.66 / 175.36 / 157.62 | 220.85 / 153.33 / 153.48 | 215.72 / 162.92 / 143.95 | 239.78 / 172.31 / 172.45 |
+
+All four runs passed all 216 flag checks each. The 24 room image pairs changed. Each cast advanced and returned to empty transport. No matching incident. The median paired difference at ten seconds favored 112 by 6.70 MiB, with lower PSS on seven of ten exits. The two room readings improved by 4.57 and 6.17 MiB. After Home, 112 had **higher** PSS in eight of ten comparisons, with a median paired increase of 3.07 MiB and a maximum of 28.50 MiB. Playback PSS was also higher in eight pairs, by a median of 3.95 MiB over all ten pairs. Some differences predated cleanup. Results varied even for identical packages. Withhold this policy from the final build and test whether ordering the free-page hint before collection changes the result.
