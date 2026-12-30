@@ -2391,3 +2391,37 @@ Main PSS at ten seconds after Home was 132.31, 136.46, 139.53, 141.49, 143.21, 1
 | Direct allocator mappings | 2.48 | 2.48 | 2.48 |
 
 At each return the protected sizes of all 31 secondary heaps matched the 31 aligned anonymous mappings, including multiplicities. The two main heap ranges together matched arena zero. The secondary mappings accounted for **14.68 MiB of a 16.00 MiB increase** inside the process. The allocator's bytes in use grew by 2.58 MiB across all arenas. Its free count grew much more than resident memory because free space can already be nonresident. The rows overlap. This locates most of the growth in allocator-managed pages. It cannot identify a particular allocation call, prove an unbounded leak or show what a language rewrite would save.
+
+### Separating the first download from playback
+
+Used the same archive and command with `BUILD_NUMBER=121`. Application types, ABI, VPT, 14 entries and SHA-256 passed. Local diagnostic SHA-256 `5fded33cbc2b6f3d53e6d23ad823eddba74c045e339eaff21060d25395459ec2`. A private response filter held the first large segment for 1.6 s. No other large fragment crossed that gate during the wait. The first fragment was 1,322,910 bytes. Sampled before its request, at the end of the hold, 5.2 s after releasing it and before rendering on return. The initial open took the allocator from 27 to 29 to 32 arenas. Compare individual arena numbers only after the count stabilized and only inside this run.
+
+The first download added one direct allocation of 1,312 KiB. Subsequent opens had 2.48 MiB in direct allocations before and after that first download. On plays 2–6, arena 12 rose from 0.76–0.90 MiB PSS to 2.83–4.16 MiB at the gate, then fell to 0.73–0.85 MiB by the next return. Other arenas first grew **after** the gate. On play 4, arena 16 stayed at 256 KiB through the hold, reached 3,452 KiB during playback and retained 2,396 KiB on return with about 11 KiB in use. Its remaining free space was mostly outside the size bins. This is consistent with free space at the end of an arena. The later interval includes more downloads, media processing and rendering. It cannot distinguish a decoder from a networking or display thread.
+
+Observed 24 seconds after the first play and 12 seconds after each of five subsequent returns, plus a final return and Back. All 84 checks and 13 picture comparisons passed. Six Home readings ranged from 130.10 to 142.46 MiB. No media or cleanup warning. The incident export contained zero files. This shorter, deliberately delayed run is for attribution only.
+
+### Testing smaller media writes
+
+In diagnostic 122 only, capped the data supplied to each MSE append at 256 KiB, waiting for each update before the next write. Used the original full network responses. Fixed an escaped newline and used the pinned player's byte-view helper after its compiler rejected direct `ArrayBuffer.slice`. The final private build used the same command with `BUILD_NUMBER=122`. Strict application types, ABI, VPT, 14 entries and local SHA-256 passed. Digest `cacc8dfdc298363420a71afb1bf58cc0b9a94df0c99c449c6d53560a8a06dced`.
+
+Repeated the full [120 sequence](#where-the-retained-pages-appeared), including the original 180-second observation and 11 shorter windows. Both guests made 247 fragment requests, 208 playlist requests and 13 initialization requests on tier 10000, line 1. All 312 flags and 30 motion pairs passed on 122. All 12 returns kept the same process and Back restored the first card. Return median and maximum were 0.59 and 0.84 s. Home cleared all media flags within 1.98 s. No observed media or cleanup warning. The incident export contained zero files.
+
+| Metric, MiB | Original writes, 120 | 256 KiB writes, 122 |
+| --- | ---: | ---: |
+| Foreground median PSS / USS, 69 samples | 160.66 / 132.57 | 150.87 / 125.81 |
+| Foreground peak PSS / USS | 175.14 / 147.04 | 174.93 / 149.86 |
+| First Home PSS / USS | 132.31 / 104.22 | 132.48 / 107.41 |
+| Last Home PSS / USS | 148.38 / 120.29 | 151.28 / 126.23 |
+| Secondary heap PSS, first to last return | 30.89 → 45.57 | 35.04 → 52.73 |
+
+Six of 12 background samples on 122 met the target. The later ones exceeded it even with about 4 MiB less PSS in read-only and executable file mappings. Rejected the split. This experiment shows no reliable background saving and would complicate cancellation between partial writes.
+
+### Does removing the overlay code help?
+
+Diagnostic 123 used the 120 archive without the player overlay, mask and chat imports, comment download effect or SVG module declaration. Kept the test on the same room with the original write size. This comparison measured the cost of including dormant code. It did not measure a busy chat. The package was 418,103 bytes smaller than 120. The same build command with `BUILD_NUMBER=123` passed application types, VPT, ABI, 14 entries and SHA-256. Local diagnostic digest `ce66cee8a4ba0cc461ec01ca3dbfa639c968940dea377fc00fb4391c1b87d2c0`.
+
+On the full synthetic sequence, the first Home gave 129.01 MiB PSS and 100.89 MiB USS, 3.30 and 3.33 MiB below 120. The sixth gave 140.32 and 112.21 MiB. The last gave **150.14 and 122.02 MiB**, both above the respective last readings on 120. Six of 12 were within the target. The matched secondary heaps rose from 29.54 to 49.38 MiB. Excluded an unmatched aligned 1 MiB mapping with just 20 KiB resident. Allocator bytes in use rose from 25.19 to 27.73 MiB.
+
+All 312 checks and 30 motion pairs passed. The 69 foreground samples gave main PSS of 158.33 / 175.72 / 177.53 MiB at median / P95 / maximum. All 12 automatic returns kept the same process. Median return time was 0.61 s and maximum 1.61 s. Initial startup took 2.10 s. The run made 249 media requests on tier 10000, line 1. No media or cleanup warning and no incident files. The automation tree was missing the cards on one setup read before any key was sent. The final timed Back assertion also failed because it saw no focused card. Media had stopped. Without input, another incomplete tree was followed by three reads of the expected first card at its original bounds. Keep the failed assertion separate from the successful recheck. A subsequent profiler-only launch also exited before the UI appeared.
+
+Removing features did not prevent the growth. Keep the controls and check whether ordinary sessions can avoid starting the SVG renderer. The project's production Babel and Metro transforms showed that building the shape table on module load accessed seven SVG component exports even with the mask hook disabled. Chat and mask decompression were already deferred.
