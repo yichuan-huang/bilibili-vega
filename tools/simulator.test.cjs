@@ -7,6 +7,31 @@ const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { roomPlan } = require('./simulator-media.cjs');
 
+test('the cast sender can replay only the two fixture lines and tiers', async () => {
+  const { commands, run } = require('./simulator-cast.cjs');
+  const sent = [];
+  await run(commands('room 1 10000 stop room 2 250 stop'.split(' ')), (...args) => sent.push(args));
+  assert.deepEqual(
+    sent.filter(([action]) => action === 'SetAVTransportURI'),
+    [
+      ['SetAVTransportURI', '/tier10000/tv.m3u8', 43879],
+      ['SetAVTransportURI', '/tier250/tv.m3u8', 43880],
+    ],
+  );
+  for (const args of [
+    'room 1',
+    'room 0 250',
+    'room 3 250',
+    'room 1 ../250',
+    'room 1 250;stop',
+    'room 1 80',
+    'room 43879 250',
+    'play /tier250/tv.m3u8',
+  ]) {
+    assert.throws(() => commands(args.split(' ')));
+  }
+});
+
 test('loopback live faults target only the selected route, tier and request', () => {
   const top = '/tier10000/tv.m3u8';
   const low = '/tier250/tv.m3u8';

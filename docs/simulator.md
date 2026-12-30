@@ -114,6 +114,16 @@ Use this optional experiment for a controlled outage. It requires a private AArc
 
 Also use `allslow` and press Back at two seconds. Check again after the late reply. Repeat with immediate replay on `normal`. Record any cleanup timeouts separately from the final media flags. Discard the instrumented copy and test only unmodified releases against public rooms.
 
+For repeatable cancellation timing, observe only when the local server receives the first delayed GET. Test a delay on the initial playlist, then on the initial segment. In each case press Back 0.15, 1.75, 3.7, 4.4 and 5.3 seconds after that request on separate visits. Wait for the exact card bounds, select `normal` and dispatch OK immediately. Record Back to card and OK to the first three flags separately. Compare cropped pictures 1.55 seconds apart. Verify the same process, zero flags and the same card on exit. Check once more after 17 seconds. Count playlist and first-segment requests on the healthy path to catch a late retry even when the picture is correct.
+
+For a check using the release package, use the cast receiver with the same two origins. Under `tier`, start the high playlist on the first origin. Under `chunks`, the first playlist should load but its segments are slow. In both cases try controller Stop and remote Back while loading. After checking a clear transport, start the lower playlist on the second origin. It works in both profiles. Both tiers use the same media. Inspect the picture, playback clock, counters and late responses separately.
+
+With both mappings active, the following command uses only the two fixed line and tier numbers. The room command tests a receiver with HLS input. Its job is to verify cancellation and a fresh start. It does not select a Bilibili room or invoke the live quality controller.
+
+```sh
+node tools/simulator-cast.cjs room 1 10000 wait 2 stop status room 2 250 wait 3 status wait 3 status stop wait 1 status
+```
+
 ## Reproduce the cast checks
 
 The following optional host tools use Node, FFmpeg with libx264 and drawtext, and the SDK's VDA. Start with a dedicated guest, the app visible and the receiver enabled. Use a private network. The host serves generated media only on loopback. Leave the first command running in a separate terminal until testing ends.

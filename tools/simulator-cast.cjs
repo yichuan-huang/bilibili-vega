@@ -15,6 +15,15 @@ function commands(args) {
       if (!['small.mp4', 'flash.mp4', 'large.mp4', 'timing.mp4', 'tv.m3u8'].includes(file))
         throw Error('Expected a fixture');
       steps.push(['SetAVTransportURI', src], ['Play']);
+    } else if (command === 'room') {
+      const line = args[++i];
+      const tier = args[++i];
+      if (!['1', '2'].includes(line) || !['250', '10000'].includes(tier))
+        throw Error('Expected a test line and tier');
+      steps.push(
+        ['SetAVTransportURI', '/tier' + tier + '/tv.m3u8', line === '1' ? 43879 : 43880],
+        ['Play'],
+      );
     } else if (command === 'seek' || command === 'wait') {
       const value = args[++i];
       const max = command === 'seek' ? 55 : 60;
@@ -38,10 +47,10 @@ function report(transport, position) {
 }
 
 async function run(steps, send, output) {
-  for (const [action, value] of steps) {
+  for (const [action, value, port] of steps) {
     if (action === 'wait') await delay(value * 1000);
     else if (action === 'status') output(report(send('GetTransportInfo'), send('GetPositionInfo')));
-    else send(action, value);
+    else send(action, value, port);
   }
 }
 
@@ -123,11 +132,11 @@ function guest(command) {
 
 // Derive the receiver inside the guest. Only prevalidated fixture paths and numeric times
 // can appear in the command. Keep sender and receiver addresses out of the test output.
-function send(action, value) {
+function send(action, value, port = 43879) {
   const ns = 'urn:schemas-upnp-org:service:AVTransport:1';
   let args = '<InstanceID>0</InstanceID>';
   if (action === 'SetAVTransportURI')
-    args += `<CurrentURI>http://$a:43879${value}</CurrentURI><CurrentURIMetaData/>`;
+    args += `<CurrentURI>http://$a:${port}${value}</CurrentURI><CurrentURIMetaData/>`;
   if (action === 'Play') args += '<Speed>1</Speed>';
   if (action === 'Seek')
     args += `<Unit>REL_TIME</Unit><Target>00:00:${value < 10 ? '0' : ''}${value}</Target>`;
