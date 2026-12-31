@@ -4,14 +4,20 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
+**[Local build 140](#local-build-140)** on `perf/background-memory` uses source `a0530d7`. [Published 1.0.1 build 90](#delivery-verification--101-build-90) is unchanged. Only the AArch64 simulator has run the new package. The [150 MB background target](https://developer.amazon.com/docs/vega/2.0/faq) is still unmet after sustained playback. We compare main-process PSS with 150,000,000 bytes (143.05 MiB). The device's own accounting and behavior still need verification.
+
+- **Memory.** The app [limits initial cover loading](#isolating-catalog-images) and [clears the decoded image cache](#releasing-decoded-covers-in-the-app). Compared with 117, all [six matched short casts](#build-140-and-117-matched-casts) had lower background PSS, by a median 8.12 MiB. Only one met the target. On the [same 30-minute HLS fixture](#build-140-and-117-sustained-hls), PSS at 58 seconds on Home went from 172.85 to 161.85 MB. Both runs had 1,800 complete media checks and 30 changing picture pairs.
+- **Attribution.** [Secondary native heaps](#where-the-retained-pages-appeared) account for most of the measured growth over repeated exits. Many pages [overlap free blocks](#resident-pages-in-free-blocks). Most large increases that persisted first appeared [during early playback](#which-mappings-survived-the-first-write). The allocating function remains unknown. [Removing the overlay code](#does-removing-the-overlay-code-help) did not solve it. Keep the existing controls and [TypeScript and C++ boundaries](../Architecture.md#language-choice-for-memory-work).
+- **Public playback.** [Two timeouts](#build-140-interrupted-public-live-session) needed manual Retry across the first three [public broadcasts](#other-build-140-public-broadcasts). Two windows ended at an offline-room message. In the first guest, three later Home returns were automatic in 2.75–3.75 s. [DASH playback, confirmation on return and 18 remote moves](#build-140-navigation-and-on-demand-playback) passed.
+
+### Prior checkpoints
+
 **Local build 117** on `perf/background-memory` uses [source `7c557d3` and these two SHA-256 checksums](#local-build-117). It has not been published. The first long run [stopped on a simulator audio error](#build-117-interrupted-run-and-audio-control). A fresh guest [completed 30 minutes of public live playback](#build-117-completed-public-live-session) with 1,800 full media checks, 30 changing picture pairs and 10 connected chat checks. Main PSS was 191.57 MiB at the median, 202.20 MiB at peak and between 165.42 and 170.91 MiB after 58 seconds on Home. All three returns reached full media flags in 2.251 to 2.260 s. The [150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq) remains at risk.
 
 - A recent successful fallback can now [guide the next fresh live request](#return-with-a-stale-backup). In controlled outages the same working route restored three media flags in about half a second. Reversing the outage while away took 3.5 seconds, slower than starting on a newly healthy primary.
 - In the [comparison of unmodified packages](#build-117-and-103-package-comparison), build 117 used less memory ten seconds after Back in all four pairs. The median paired saving was 10.08 MiB. A [diagnostic comparison](#returning-free-pages-before-idle-collection) found a similar saving across ten pairs. Direct Home and Home after Back showed no consistent improvement. See the [native allocation experiment](#process-wide-allocation-policy) before trying new languages.
 - The [controlled live series](#repeated-live-returns-on-a-controlled-stream) reproduced growth across repeated Home visits. [Tracked player objects](#tracking-retired-players-across-home) did not accumulate. The JS heap grew by about 4 KiB while process PSS grew by 26.15 MiB before rendering again. Keep [TypeScript and the existing C++ modules](../Architecture.md#language-choice-for-memory-work) pending better attribution.
 - [Chat recovery](#chat-after-incomplete-events) now tolerates isolated incomplete packets after authentication. [DASH playback and all 12 focus moves](#build-117-remote-and-on-demand-playback) passed. One confirmed video resume took 6.76 s. The full offline run passed 147 tests.
-
-### Prior checkpoints
 
 **Local build 103** uses [source `c08dc16` and these two SHA-256 checksums](#local-build-103) on `perf/background-memory`. The client [reduces copies when decompressing chat](#compressed-live-chat-batches) and requests collection after the retired media adapter finishes cleanup while the app is hidden. In [12 matched simulator casts](#build-103-cast-comparison), median background PSS fell from 152.52 to 144.72 MiB for HLS and from 168.79 to 158.17 MiB for 4K MP4. Playback memory varied. [Guest controls, video resume and short live playback](#build-103-guest-playback-and-focus) passed. The background budget remains a risk, especially after 4K or live playback.
 
@@ -25,6 +31,7 @@ Use the [simulator guide](simulator.md) to repeat these checks. See [architectur
 
 | Question | Where to start |
 | --- | --- |
+| How can I repeat the memory comparison? | [Run the simulator fixture](simulator.md#comparing-cover-cleanup-in-unmodified-packages) and [estimate retained free memory](simulator.md#estimating-resident-free-space) |
 | Which snapshots isolate the migration? | Sections A and B below plus the [matching AArch64 builds](#historical-aarch64-migration-controls) |
 | How did the original JavaScript app handle Home? | [Matched HLS playback on 0.8.7 and 1.0.1](#home-during-the-same-1080p60-cast) |
 | What was broken on the public release? | [Build 9 controls](#remote-and-process-lifetime), [simulator memory](#simulator-memory) and [reproduction steps](#paired-guest-procedure) |
@@ -2759,3 +2766,47 @@ Added `node tools/simulator-media.cjs --rolling` to the [host-only simulator har
 The private benchmark server reset its clock immediately before each cast and used the same two-second step and eight-entry window. It used the repository's sender and generated 1,148 fragments. Compared the new planner against every supported window in that existing fixture at the same elapsed times. All 4,560 variants across the two lines and two quality labels agreed. This verifies playlist contents. It does not imply identical HTTP timing. The two quality labels point at the same underlying generated video.
 
 After stopping the first comparison guest, ran the new CLI and FFmpeg in a dedicated temporary directory. Confirmed both loopback origins, no clock start on HEAD, matching GETs, clock advance, reset, init file, a 500-byte range across lines and rejection of unsupported paths and methods. Both base playlists had SHA-256 `0cf2400caace76368fc78e256b0fbd92f0d58a671d5923d451859b03febd27e4`. Exiting via closed stdin removed the generated files. The private fixture's concatenated init file and fragments 0–20 gave `7c8ebf163508b2afa2ec7b32f03178cfdb015ad0f4078758e753be736f363d11`. Only generated test media was served.
+
+### Build 140 and 117 matched casts
+
+Followed the [same catalog and generated stream protocol](simulator.md#comparing-cover-cleanup-in-unmodified-packages). Fresh AArch64 simulator profiles, verified packages, no instrumentation in either app. Order was [117](#local-build-117), [140](#local-build-140), 140, 117. The three visits on each guest shared a process. Matched by visit number within each pair of profiles. The media was fixed. Public catalog thumbnails can change between visits. All guests reported six Popular cards, nine Live cards within the sampled automation tree and six results at search. This is a count of card positions in the tree, independent of the number of decoded images.
+
+| Build in run order | First idle PSS / USS (MiB) | Home PSS at 15 s, visits 1 / 2 / 3 (MiB) | First background poll with zero flags (s) |
+| --- | --- | --- | --- |
+| 117 | 116.77 / 95.68 | 154.19 / 161.75 / 159.27 | 0.852 / 0.410 / 0.402 |
+| 140 | 115.56 / 94.53 | 142.66 / 148.86 / 149.58 | 1.907 / 1.907 / 1.908 |
+| 140 | 116.41 / 94.93 | 143.92 / 150.22 / 156.06 | 0.853 / 1.909 / 1.903 |
+| 117 | 114.62 / 95.93 | 146.93 / 156.77 / 159.16 | 1.905 / 1.906 / 0.403 |
+
+All 12 casts advanced from 13–14 s to 31–32 s between the two sender reads. Each played 25 seconds from dispatch. Each origin had 12 playlist requests, one initialization and 15 media requests through the last poll. Across all runs, 264/264 one-second checks from second 3 through 24 had all three flags. All 24 picture pairs changed. All returns kept the process and restored the same card with no media and an empty receiver. Main swap PSS and DRM remained zero. All four incident exports were empty. No observed cover cleanup, media or release warnings.
+
+The first two result columns below are medians across six visits on each build. The difference column is the median of the six paired differences, 140 minus 117.
+
+| Measure (MiB) | 117 | 140 | Paired difference | Lower on 140 |
+| --- | ---: | ---: | ---: | ---: |
+| Within-visit median playback PSS | 179.73 | 174.56 | −5.40 | 5/6 |
+| Last playback PSS | 180.73 | 175.57 | −4.92 | 5/6 |
+| Home PSS at 10 s | 157.96 | 149.22 | −8.12 | 6/6 |
+| Home PSS at 15 s | 157.97 | 149.22 | −8.12 | 6/6 |
+| Home USS at 15 s | 133.23 | 123.61 | −9.12 | 6/6 |
+| Library PSS on return | 159.33 | 152.33 | −5.90 | 6/6 |
+
+The 15-second savings ranged from 3.01 to 12.89 MiB. Only the first visit on the first 140 guest met the 143.05 MiB comparison target. A lower PSS also did not guarantee earlier release. On 140, five of six visits first showed background with no flags around 1.9 s, compared with two of six on 117. No visit required a cold start. The intervals include the guest's resource reporting delay. Keep the elapsed checks alongside memory and repeat before concluding that release latency changed.
+
+### Build 140 and 117 sustained HLS
+
+On the first two guests above, after the short visits, used the same generated rolling 1080p60 fMP4 video and AAC with the clock reset. One 30-minute run per build. For each, all **1,800/1,800** one-second checks were full, 30/30 picture pairs differed and all seven sender reads showed playing. The sender advanced from 13 s to 1,813 s on both. Each run requested 905 media fragments and one initialization. The playlist was requested 902 times on 117 and 903 times on 140. No operator recovery. Main swap PSS and DRM were zero. No repeated measurements of TV frame rate, audio output or sync.
+
+| Measure | 117 | 140 |
+| --- | ---: | ---: |
+| PSS before long cast (MiB) | 160.63 | 152.75 |
+| Playback PSS median / P95 / peak (MiB), 360 samples | 193.52 / 193.74 / 193.75 | 181.52 / 184.02 / 184.97 |
+| Playback USS median / P95 / peak (MiB) | 167.86 / 168.09 / 168.09 | 155.90 / 158.41 / 159.36 |
+| First / final five-minute PSS median (MiB) | 192.28 / 193.74 | 180.18 / 181.69 |
+| First background with zero flags (s) | 0.403 | 1.908 |
+| PSS at 10 s / 58 s on Home (MiB) | 164.86 / 164.84 | 154.37 / 154.35 |
+| USS at 58 s on Home (MiB) | 139.20 | 128.76 |
+| PSS on Home at 58 s in decimal MB | 172.85 | 161.85 |
+| PSS when back on the same card (MiB) | 165.93 | 157.22 |
+
+The newer build used 10.49 MiB less PSS at 58 seconds, about 11.00 MB. It **still exceeded 150 MB by 11.85 MB**. The two processes already differed by 7.88 MiB before the sustained cast. From that pre-cast state to the 58-second reading, the increases were 4.21 and 1.61 MiB, respectively. Both returned to the original card with no transport state. These measurements support lower retained memory in this workload. They cannot establish a universal saving, remove the risk of termination, or explain the separate public room timeouts.

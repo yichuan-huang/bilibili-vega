@@ -8,8 +8,8 @@
 
 **已知限制**
 
-- 在模拟器上连续播放半小时直播后，后台占用超过了 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)。不同场次中，[已发布的 build 90 主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)，[本地 build 117 三次切到后台约为 165–171 MiB](docs/verification.md#build-117-completed-public-live-session)。本地分支能[在返回列表后更早回收内存](docs/verification.md#build-117-and-103-package-comparison)，离开应用期间系统仍可能结束进程。
-- 在本地 build 117 上，直播中按 Home 再返回，[三次都在约 2.3 秒后恢复播放](docs/verification.md#build-117-completed-public-live-session)。遇到线路故障后，播放器会在两分钟内[优先尝试最近可用的备用线路](docs/verification.md#return-with-a-stale-backup)。如果这条线路在离开期间失效，重新切换需要更多时间。
+- 长时间播放后，模拟器上的后台占用仍超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)，离开应用期间系统可能结束进程。已发布的 build 90 在两场公开直播后的[主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)。另一次[使用相同本地直播流的半小时对照](docs/verification.md#build-140-and-117-sustained-hls)中，后台主进程 PSS 从 build 117 的 172.85 MB 降至本地 build 140 的 161.85 MB。
+- 本地 build 140 的[三次直播返回测试](docs/verification.md#build-140-interrupted-public-live-session)均在约 2.8–3.8 秒后自动恢复。部分公开直播在播放中超时，停在错误页时可选择「重试」。播放器会在两分钟内[优先尝试最近可用的备用线路](docs/verification.md#return-with-a-stale-backup)。如果这条线路失效，重新连接需要更多时间。
 - 模拟器反复中断播放时，可以尝试重新启动模拟器。一次[音频输出故障](docs/verification.md#build-117-interrupted-run-and-audio-control)中，单独重启应用未能解决问题。
 - [一路 1440p120 直播](docs/verification.md#high-frame-rate-case-and-a-ts-only-room)在模拟器上有卡顿。如果房间提供其他档位，可尝试较低帧率或画质。部分 TS 播放列表在两条线路上均超时，可换房间或稍后重试。
 
