@@ -28,8 +28,7 @@ import {
 } from './presentation';
 import { useExtras } from './playbackExtras';
 import Overlay from './Overlay';
-import { useMask } from './MaskedComments';
-import { useLiveChat } from './liveChat';
+import { extras } from './src/profile';
 import {
   Pressable,
   View,
@@ -49,7 +48,6 @@ import {
   reportHistory,
 } from './api';
 import { Button, C } from './controls';
-import { cast, controls } from './cast/receiver';
 
 import { saveProgress, readSetting, saveSetting, latestPosition } from './preferences';
 import {
@@ -61,8 +59,13 @@ import {
   canFindCastQuality,
 } from './src/media/quality';
 import { representations, attachAdaptive } from './src/media/adaptive';
-import { attachProgressive, probeMp4Size } from './src/media/progressive';
-import { ProgressiveSeek } from './src/media/progressiveSeek';
+import type { ProgressiveSeek } from './src/media/progressiveSeek';
+
+// These bindings never change for the lifetime of an installation.
+const cast = extras?.transport.cast;
+const useMask = extras?.masks.useMask ?? (() => null);
+const useLiveChat = extras?.chat.useLiveChat ?? (() => ({ messages: [], state: '' }));
+
 function bufferedSeconds(v: VideoPlayer, at: number) {
   try {
     const ranges = v.buffered;
@@ -226,7 +229,7 @@ export default function Player({
   useEffect(
     () => () => {
       lookupRequest.current?.abort();
-      if (item.castKey && item.castKey === cast.activeKey) cast.reportState({ playState: 'stop' });
+      if (item.castKey && item.castKey === cast?.activeKey) cast.reportState({ playState: 'stop' });
     },
     [item.castKey],
   );
@@ -323,7 +326,7 @@ export default function Player({
     lastTime.current = position;
     stayPaused.current = pause;
     attempts.current = 0;
-    if (item.castKey && item.castKey === cast.activeKey) {
+    if (item.castKey && item.castKey === cast?.activeKey) {
       // A sender can issue Play immediately after Seek, before the new player exists.
       cast.reportState({ playState: pause ? 'paused' : 'loading' });
       cast.reportProgress({ position, duration });
@@ -414,6 +417,8 @@ export default function Player({
     return () => sub.remove();
   }, []);
   useEffect(() => {
+    if (!extras || !item.castKey) return;
+    const { cast, controls } = extras.transport;
     const handler = (c: Intent) => {
       const v = ref.current;
       if (!item.castKey || cast.activeKey !== item.castKey) return;
@@ -473,7 +478,7 @@ export default function Player({
     if (broken || atEnd) return;
     const cancel = new AbortController();
     function reportCast(playState: 'error' | 'paused' | 'playing' | 'end') {
-      if (item.castKey && cast.activeKey === item.castKey) cast.reportState({ playState });
+      if (item.castKey && cast?.activeKey === item.castKey) cast.reportState({ playState });
     }
     let lastSaved = -1,
       lastReport = 0,
@@ -726,7 +731,7 @@ export default function Player({
           parts.current.slice(0, part.current).reduce((a, p) => a + p.seconds, 0) + t;
         if (
           item.castKey &&
-          cast.activeKey === item.castKey &&
+          cast?.activeKey === item.castKey &&
           Math.floor(position) !== Math.floor(cast.status.progress)
         )
           cast.reportProgress({
@@ -741,6 +746,7 @@ export default function Player({
           surface.current &&
           !stayPaused.current &&
           !v.paused &&
+          cast &&
           cast.status.playState !== 'playing'
         )
           reportCast('playing');
@@ -894,9 +900,9 @@ export default function Player({
             },
           };
         lastSource.current = source;
-        if (info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
+        if (extras && info.directUrl && /^http:\/\//i.test(info.directUrl) && source.parts) {
           pending.current = resumeAt.current || 0;
-          const result = await attachProgressive(
+          const result = await extras.progressive.attachProgressive(
             v,
             info.directUrl,
             (p) => {
@@ -905,7 +911,7 @@ export default function Player({
             recover,
           );
           if (!alive) return;
-          progressiveSeek.current = new ProgressiveSeek(
+          progressiveSeek.current = new extras.seeks.ProgressiveSeek(
             v,
             () => recover('MP4'),
             (position) => {
@@ -1052,12 +1058,13 @@ export default function Player({
       await loadPart(n, at);
       if (
         alive &&
+        extras &&
         info.directUrl &&
         !observed &&
         (info.format === 'mp4' || /\.mp4(?:[?#]|$)/i.test(info.directUrl))
       ) {
         try {
-          const video = await probeMp4Size(info.directUrl, cancel.signal);
+          const video = await extras.progressive.probeMp4Size(info.directUrl, cancel.signal);
           if (alive && video) setTrackSize(pixels(video.width, video.height));
         } catch {
           if (alive) console.info('BiliTV cast MP4 dimensions unavailable');
@@ -1113,7 +1120,7 @@ export default function Player({
           .join(' · ')
       : '';
   const hasManifestChoices = (variants?.choices?.length || 0) > 1;
-  const canLookup = canFindCastQuality(item, variants);
+  const canLookup = extras && canFindCastQuality(item, variants);
   function openQuality() {
     setMenu('quality');
     if (canLookup && !lookup && !manualBv) {
@@ -1438,6 +1445,10 @@ export default function Player({
                             setRetry((n) => n + 1);
                           },
                         ],
+                      ] as [string, () => void][])
+                    : []),
+                  ...(details.roomId && extras
+                    ? ([
                         [
                           'chat',
                           () => {
@@ -1445,18 +1456,13 @@ export default function Player({
                             setMenu('');
                           },
                         ],
-                        [
-                          prefs.danmaku ? '关闭弹幕' : '开启弹幕',
-                          () => {
-                            change('danmaku', !prefs.danmaku).catch((e) => fail(errorText(e)));
-                            setMenu('');
-                          },
-                        ],
                       ] as [string, () => void][])
                     : []),
                   ...(details.cid
+                    ? ([['字幕', () => setMenu('subtitles')]] as [string, () => void][])
+                    : []),
+                  ...(extras && (details.roomId || details.cid)
                     ? ([
-                        ['字幕', () => setMenu('subtitles')],
                         [
                           prefs.danmaku ? '关闭弹幕' : '开启弹幕',
                           () => {

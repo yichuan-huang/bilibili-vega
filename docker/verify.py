@@ -1,6 +1,7 @@
 """Verify the unpacked release against the checkout and SDK digest table."""
 import hashlib
 import json
+import os
 import pathlib
 import sys
 
@@ -60,7 +61,23 @@ def check_modules(filename, expected):
     for module in expected:
         require(module in modules, "Missing " + module)
 
-check_modules("libbilicast.so", ("Cast", "BiliMemory"))
+viewer = os.environ.get("VEGA_PROFILE", "full") == "viewer"
+bundle = read("bundle/index.hermes.bundle")
+for marker in (b"releaseFreePages", b"/x/player/wbi/playurl", b"getRoomPlayInfo"):
+    require(marker in bundle, "Missing playback or memory code")
+for marker in (b"getDanmuInfo", b"/x/v2/dm/web/seg.so", b"Cast receiver failed",
+               b"urn:schemas-upnp-org:device:MediaRenderer", b"mp4box",
+               b"@amazon-devices/react-native-svg"):
+    require((marker in bundle) != viewer, "Unexpected profile for " + marker.decode())
+if viewer:
+    check_modules("libbilimemory.so", ("BiliMemory",))
+    require(not (lib_dir / "libbilicast.so").exists(), "Unexpected cast library")
+    require(not any(mod == "Cast" or mod.startswith("RNSVG")
+                    for entry in config["appLibraries"]
+                    for mod in entry.get("turbomodules", [])), "Unexpected viewer module")
+    require(b".svg_" not in read("manifest.toml"), "Unexpected SVG requirement")
+else:
+    check_modules("libbilicast.so", ("Cast", "BiliMemory"))
 image_lib = "libkeplerscript-stable-fast-image-app-lib-8.so"
 image_view = "com.amazon.kepler.uitoolkit.react.fastimageapp"
 check_modules(image_lib, ("FastImageAppTurboModule",))

@@ -14,4 +14,8 @@ docker compose run --rm -T check sh -ec '
   npm test
   npm run test:client
   npm run test:soak
+  export VEGA_PROFILE=viewer
+  node tools/stage-viewer.cjs
+  npm run typecheck
+  npm run test:viewer
 '

@@ -9,7 +9,7 @@ import {
 } from './src/media/quality';
 import CookieManager from '@amazon-devices/react-native-cookies__cookies';
 import Storage from '@amazon-devices/react-native-async-storage__async-storage';
-import { formatOf } from './cast/metadata';
+import { extras } from './src/profile';
 import { MediaSource } from '@amazon-devices/react-native-w3cmedia';
 import { sourceRate } from './src/media/statistics';
 import { selectLivePlayback } from './upstream/liveStream';
@@ -455,6 +455,8 @@ export async function playback(
   recentHost?: string,
 ): Promise<Source> {
   if (item.directUrl) {
+    if (!extras) throw Error('Casting is not included in this build');
+    const { formatOf } = extras.metadata;
     let format = item.format || formatOf(item.directUrl);
     if (!format) {
       const probe = new AbortController();

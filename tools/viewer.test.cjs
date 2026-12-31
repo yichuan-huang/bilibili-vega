@@ -1,0 +1,185 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { act, mount, unmount, storage, events, players, sockets, native, rn } = require('./tv.cjs');
+
+// A local test run keeps the working tree intact. Docker tests the real
+// staged entry, manifest and autolinking configuration instead.
+const staged = process.env.VEGA_PROFILE === 'viewer';
+if (!staged) {
+  require('../src/profile.viewer');
+  require.cache[require.resolve('../src/profile')] =
+    require.cache[require.resolve('../src/profile.viewer')];
+}
+require('../index');
+const api = require('../api');
+const adaptive = require('../src/media/adaptive');
+
+function labels(tree) {
+  return tree.root.findAllByType('Pressable').map((button) =>
+    button
+      .findAllByType('Text')
+      .map((node) => node.children.join(''))
+      .join(''),
+  );
+}
+
+async function press(tree, name) {
+  const index = labels(tree).indexOf(name);
+  assert.ok(index >= 0, name);
+  await act(async () => tree.root.findAllByType('Pressable')[index].props.onPress());
+}
+
+function noOptionalModules() {
+  for (const id of [
+    '../src/features',
+    '../cast/receiver',
+    '../cast/useReceiver',
+    '../cast/metadata',
+    '../liveChat',
+    '../TimedComments',
+    '../MaskedComments',
+    '../upstream/danmakuSegments',
+    '../upstream/maskSegments',
+    '../src/media/progressive',
+    '../src/media/progressiveSeek',
+  ]) {
+    assert.equal(require.cache[require.resolve(id)], undefined, id);
+  }
+}
+
+test('the viewer has no optional modules, native cast entry, SVG dependency or direct URL playback', async (t) => {
+  assert.equal(require('../src/profile').extras, null);
+  if (staged) {
+    const cfg = require('../react-native.config.js');
+    const table = cfg.dependency.platforms.kepler.autolink;
+    assert.deepEqual(Object.keys(table), ['BiliMemory']);
+    assert.deepEqual(table.BiliMemory.turbomodules, ['BiliMemory']);
+    assert.doesNotMatch(require('node:fs').readFileSync('manifest.toml', 'utf8'), /\.svg_/);
+    for (const dep of [
+      '@amazon-devices/react-native-svg',
+      'events',
+      'mp4box',
+      'pako',
+      '@xmldom/xmldom',
+    ]) {
+      assert.ok(!Object.hasOwn(require('../package.json').dependencies, dep));
+    }
+  }
+  const request = t.mock.method(global, 'fetch');
+  const item = { directUrl: 'https://example.invalid/clip.mp4', title: 'Fixture' };
+  await assert.rejects(api.playback(item, new AbortController().signal), /Casting is not included/);
+  assert.equal(request.mock.callCount(), 0);
+  noOptionalModules();
+});
+
+async function viewer(t, initialRoom) {
+  storage.clear();
+  storage.set('cast.enabled', '1');
+  storage.set(
+    'bilitv.display',
+    JSON.stringify({ lang: 'zh', filter: 'fixture', danmaku: true, mask: true }),
+  );
+  const requests = [];
+  t.mock.method(global, 'fetch', async (url) => {
+    requests.push(new URL(url).pathname);
+    return {
+      ok: true,
+      json: async () => ({
+        code: 0,
+        data: url.includes('/nav') ? { isLogin: false } : { list: [] },
+      }),
+    };
+  });
+  const start = t.mock.method(native, 'start');
+  if (initialRoom) {
+    await require('../src/media/resume').saveSuspended('guest', {
+      item: initialRoom,
+      paused: false,
+    });
+  }
+  const tree = await mount(rn.App, {});
+  t.after(async () => {
+    await unmount(tree);
+    assert.equal(start.mock.callCount(), 0);
+    assert.equal(sockets.length, 0);
+    assert.ok(!requests.some((p) => /getDanmuInfo|\/dm\/|mask/i.test(p)));
+    assert.equal(storage.get('cast.enabled'), '1');
+    assert.equal(JSON.parse(storage.get('bilitv.display')).danmaku, true);
+    noOptionalModules();
+  });
+  return tree;
+}
+
+test('the viewer omits cast and overlay controls without modifying saved preferences', async (t) => {
+  const tree = await viewer(t);
+  assert.ok(labels(tree).includes('直播'));
+  assert.ok(!labels(tree).includes('投屏'));
+  await press(tree, '设置');
+  const text = tree.root
+    .findAllByType('Text')
+    .map((n) => n.children.join(''))
+    .join(' ');
+  assert.match(text, /精简版/);
+  assert.match(text, /字幕/);
+  assert.doesNotMatch(text, /弹幕|人物防挡|合并重复|透明度/);
+});
+
+for (const live of [true, false]) {
+  test(
+    'viewer keeps ' +
+      (live ? 'live recovery and line selection' : 'DASH and subtitles') +
+      ' with old overlays enabled',
+    async (t) => {
+      const item = live
+        ? { roomId: 42, title: 'Synthetic fixture' }
+        : { id: 'BV1234567890', cid: 455, aid: 442, title: 'Synthetic fixture' };
+      t.mock.method(api, 'videoDetails', async () => item);
+      t.mock.method(api, 'roomOffline', async () => false);
+      const signed = t.mock.method(api, 'signed', async () => ({}));
+      const video = { id: 16, width: 640, height: 360 };
+      t.mock.method(api, 'playback', async () =>
+        live
+          ? {
+              live: {
+                url: 'https://one.invalid/a.m3u8',
+                qn: 250,
+                format: 'fmp4',
+                line: 1,
+                lines: 1,
+                accept: [{ qn: 250, label: 'Fixture HD' }],
+              },
+            }
+          : {
+              dash: { duration: 90, video: [video], audio: [] },
+              support: [{ quality: 16, new_description: 'Fixture SD' }],
+            },
+      );
+      t.mock.method(adaptive, 'attachAdaptive', async (v) => {
+        v.readyState = 4;
+        return {
+          video: live ? undefined : video,
+          options: live ? [] : [16],
+          player: { isBuffering: () => false },
+        };
+      });
+      const tree = await viewer(t, live ? item : undefined);
+      if (!live)
+        await act(async () =>
+          events.emit('url', { url: 'pkg://com.yichuanhuang.bilibilivega.main?bvid=BV1234567890' }),
+        );
+      assert.ok(players.at(-1)?.active);
+      assert.equal(signed.mock.callCount(), 0);
+      await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+      assert.ok(labels(tree).includes(live ? '切换线路' : '字幕'));
+      assert.doesNotMatch(labels(tree).join(' '), /弹幕|聊天栏/);
+      await press(tree, '画质');
+      assert.ok(labels(tree).includes(live ? 'Fixture HD' : 'Fixture SD'));
+      await act(async () => events.emit('change', 'background'));
+      assert.equal(players.at(-1).active, false);
+      if (live) {
+        await act(async () => events.emit('change', 'active'));
+        assert.ok(players.at(-1).active);
+      }
+    },
+  );
+}

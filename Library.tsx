@@ -1,3 +1,4 @@
+import { extras } from './src/profile';
 import type { Item, ViewState, ViewKey, Results } from './src/types';
 import { errorText } from './src/types';
 export type LibraryProps = {
@@ -392,6 +393,7 @@ export default function Library({
     if (v.target) select(v.target, current);
     else play(v);
   }
+  const name = account()?.name;
   const nav = (label: string, fn: () => void, i?: number, literal = false) => (
     <Button literal={literal} key={label} preferred={i === 0} scale={s * 0.85} onPress={fn}>
       {label}
@@ -407,11 +409,11 @@ export default function Library({
               ['栏目', () => setSide(!side)],
               ['搜索', () => open('search')],
               ['live', () => select({ kind: 'live', title: 'live' }, view)],
-              ['投屏', () => open('cast')],
-              [account()?.name || '我的', () => open('login')],
+              ...(extras ? ([['投屏', () => open('cast')]] as [string, () => void][]) : []),
+              [name || '我的', () => open('login'), Boolean(name)],
               ['设置', () => open('settings')],
-            ] satisfies [string, () => void][]
-          ).map(([t, f], i) => nav(t, f, undefined, i === 4 && Boolean(account()?.name)))}
+            ] satisfies [string, () => void, boolean?][]
+          ).map(([t, f, literal]) => nav(t, f, undefined, literal))}
         </View>
       </View>
       {!side && view.kind === 'live' && (

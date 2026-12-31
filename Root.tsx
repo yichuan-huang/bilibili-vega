@@ -23,12 +23,14 @@ import Player from './Player';
 import Login from './Login';
 import ItemMenu from './ItemMenu';
 import Settings from './Settings';
-import useReceiver from './cast/useReceiver';
+import { extras } from './src/profile';
 import { readSetting, saveSetting } from './preferences';
 import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume';
 import { pendingMediaRelease, releaseForBackground } from './src/media/lifetime';
 import type { ResumePoint } from './src/media/resume';
 import BiliMemory from './src/NativeBiliMemory';
+
+const useReceiver = extras?.receiver.default ?? (() => null);
 
 function releaseFreePages() {
   try {
@@ -359,7 +361,7 @@ function App() {
         notice={notice}
       />
     );
-  if (route === 'cast')
+  if (route === 'cast' && receiver)
     return (
       <View
         style={{

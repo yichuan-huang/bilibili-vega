@@ -8,6 +8,7 @@
     "prepare-player": "node tools/prepare-player.cjs",
     "prebuild": "node tools/package-notices.cjs",
     "test:client": "node --require ./tools/register.cjs --test tools/client.test.cjs tools/regression.test.cjs",
+    "test:viewer": "node --require ./tools/register.cjs --test tools/viewer.test.cjs",
     "typecheck": "node tools/check-types.cjs",
     "format:check": "prettier --check \"*.{ts,tsx}\" \"src/**/*.{ts,tsx}\" \"cast/*.ts\" \"upstream/*.ts\" \"tools/*.cjs\" --ignore-path .gitignore",
     "test:soak": "node --require ./tools/register.cjs --test tools/soak.test.cjs tools/memory.test.cjs tools/simulator.test.cjs"

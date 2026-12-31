@@ -1,6 +1,7 @@
 import zh from './zh-CN.json';
 export type Key = keyof typeof zh;
 const en: Record<Key, string> = {
+  viewerEdition: 'Viewer edition',
   resume: 'Continue watching',
   back: 'Back',
   live: 'Live',
@@ -87,6 +88,7 @@ const en: Record<Key, string> = {
   unknownVideo: 'Unsupported for this source',
 };
 const es: Record<Key, string> = {
+  viewerEdition: 'Edición ligera',
   resume: 'Seguir viendo',
   back: 'Volver',
   live: 'En directo',

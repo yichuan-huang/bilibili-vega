@@ -5,9 +5,19 @@ import { Text, Display, useMessage, statusMessage } from './presentation';
 import { ScrollView, TextInput, View } from 'react-native';
 import { Button, C } from './controls';
 import { account, confirmSession, data } from './api';
-import { castTrace } from './cast/receiver';
+import { extras } from './src/profile';
 import { version } from './package.json';
 import privacy from './docs/privacy.json';
+
+const overlaySettings: ReadonlySet<keyof Prefs> = new Set([
+  'dm',
+  'mask',
+  'area',
+  'density',
+  'speed',
+  'opacity',
+  'merge',
+]);
 
 export default function Settings({
   s,
@@ -47,8 +57,7 @@ export default function Settings({
           ms +
           ' ms　·　' +
           t(signed ? '登录有效' : '访客') +
-          '\n' +
-          castTrace(),
+          (extras ? '\n' + extras.transport.castTrace() : ''),
       );
     } catch (e) {
       setMessage(errorText(e));
@@ -78,7 +87,7 @@ export default function Settings({
       </View>
       <Text style={{ color: C.muted, fontSize: 25 * s }}>
         {account() ? (account()?.vip ? '大会员' : '已登录') : '访客'}　·　BiliTV {version}　·　Vega
-        OS
+        OS{extras ? '' : '　·　' + t('viewerEdition')}
       </Text>
       <View style={{ flexDirection: 'row' }}>
         <Button scale={s} onPress={login}>
@@ -237,45 +246,51 @@ export default function Settings({
             ],
           ],
         ] satisfies [string, keyof Prefs, [string, Prefs[keyof Prefs]][]][]
-      ).map(([label, key, options]) => (
-        <View
-          key={key}
-          style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 3 * s }}
-        >
-          <Text style={{ width: 300 * s, color: C.muted, fontSize: 26 * s }}>{label}</Text>
-          {options.map(([t, v]) => (
+      )
+        .filter(([, key]) => extras || !overlaySettings.has(key))
+        .map(([label, key, options]) => (
+          <View
+            key={key}
+            style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 3 * s }}
+          >
+            <Text style={{ width: 300 * s, color: C.muted, fontSize: 26 * s }}>{label}</Text>
+            {options.map(([t, v]) => (
+              <Button
+                key={t}
+                scale={s * 0.87}
+                onPress={() => change(key, v).catch((e) => setMessage(e.message))}
+              >
+                {((key === 'lang' ? languagePreference : prefs[key]) === v ? '✓ ' : '') + t}
+              </Button>
+            ))}
+          </View>
+        ))}
+      {extras && (
+        <>
+          <Text style={{ color: C.muted, fontSize: 23 * s }}>弹幕过滤词</Text>
+          <View style={{ flexDirection: 'row' }}>
+            <TextInput
+              value={blocked}
+              onChangeText={setBlocked}
+              maxLength={240}
+              placeholder={t('用逗号分隔')}
+              style={{
+                width: 550 * s,
+                color: C.text,
+                fontSize: 25 * s,
+                backgroundColor: C.panel,
+                padding: 10 * s,
+              }}
+            />
             <Button
-              key={t}
-              scale={s * 0.87}
-              onPress={() => change(key, v).catch((e) => setMessage(e.message))}
+              scale={s}
+              onPress={() => change('filter', blocked).catch((e) => setMessage(e.message))}
             >
-              {((key === 'lang' ? languagePreference : prefs[key]) === v ? '✓ ' : '') + t}
+              保存
             </Button>
-          ))}
-        </View>
-      ))}
-      <Text style={{ color: C.muted, fontSize: 23 * s }}>弹幕过滤词</Text>
-      <View style={{ flexDirection: 'row' }}>
-        <TextInput
-          value={blocked}
-          onChangeText={setBlocked}
-          maxLength={240}
-          placeholder={t('用逗号分隔')}
-          style={{
-            width: 550 * s,
-            color: C.text,
-            fontSize: 25 * s,
-            backgroundColor: C.panel,
-            padding: 10 * s,
-          }}
-        />
-        <Button
-          scale={s}
-          onPress={() => change('filter', blocked).catch((e) => setMessage(e.message))}
-        >
-          保存
-        </Button>
-      </View>
+          </View>
+        </>
+      )}
       <Text style={{ fontSize: 24 * s, color: C.muted }}>sponsorPrivacy</Text>
       <View style={{ flexDirection: 'row', gap: 12 * s }}>
         <Button

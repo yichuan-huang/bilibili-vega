@@ -2,6 +2,12 @@
 set -eu
 target=${VEGA_TARGET:-armv7}
 case "$target" in armv7|aarch64) ;; *) echo "Unsupported target" >&2; exit 2;; esac
+export VEGA_PROFILE=${VEGA_PROFILE:-full}
+case "$VEGA_PROFILE" in
+  full) name=bilibili-vega ;;
+  viewer) name=bilibili-vega-viewer ;;
+  *) echo "Unsupported build profile" >&2; exit 2 ;;
+esac
 export KEPLER_SDK_PATH="$(vega -v --json | jq -er .sdkPath)"
 test "${KEPLER_SDK_PATH##*/}" = 2.0.15159
 work=$(mktemp -d)
@@ -11,6 +17,9 @@ tar --exclude=.git --exclude=node_modules --exclude=dist --exclude=build --exclu
   --exclude=assets/raw/Dependency-notices.txt --exclude=.env\* --exclude=.measure-memory -cf - . | tar -xf - -C "$work"
 cd "$work"
 npm ci --ignore-scripts --no-audit --no-fund
+if [ "$VEGA_PROFILE" = viewer ]; then
+  node tools/stage-viewer.cjs
+fi
 # FastImage ships the view and its TurboModule in the same library. Install
 # only the view alias for this target without enabling package scripts.
 (
@@ -28,7 +37,7 @@ set -- "build/$target-release/"*.vpkg
 test "$#" = 1
 test -s "$1"
 sh docker/verify.sh "$1" "$target" "$version" "$number"
-name="bilibili-vega-$version-$number-$target.vpkg"
+name="$name-$version-$number-$target.vpkg"
 cp "$1" "/output/$name"
 cd /output
 sha256sum "$name" > "$name.sha256"

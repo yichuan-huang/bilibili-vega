@@ -1,13 +1,14 @@
 import { lookupSegments, normalizeSegments } from './src/media/segments';
-import type { Fields, Item, Comment } from './src/types';
+import type { Fields, Item } from './src/types';
 import { list, num, record, str } from './src/types';
 import type { Prefs } from './presentation';
 type Cue = { from: number; to: number; content: string };
 type Shot = { image: string[]; index: number[]; img_x_len: number; img_y_len: number };
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { data, signed, mediaHeaders } from './api';
-import { createDanmakuSegments, parseDanmakuSegment } from './upstream/danmakuSegments';
-import TextDecoderPolyfill from './src/media/polyfills/TextDecoderPolyfill';
+import { extras } from './src/profile';
+
+const useTimedComments = extras?.comments.useTimedComments ?? (() => ({ lines: [], reload() {} }));
 
 const cdn = (u: unknown) =>
   String(u || '')
@@ -35,19 +36,15 @@ export function useExtras(
   }, [item.id, item.cid, item.castKey, item.roomId, prefs.sponsor]);
   const [meta, setMeta] = useState<Fields | null>(null),
     [shot, setShot] = useState<Shot | null>(null),
-    [lines, setLines] = useState<Comment[]>([]),
     [cues, setCues] = useState<Cue[]>([]),
     [err, setErr] = useState('');
   const [track, setTrack] = useState(''),
-    [translated, translate] = useState(''),
-    [attempt, newAttempt] = useState(0);
-  const manager = useRef<ReturnType<typeof createDanmakuSegments> | null>(null),
-    clock = useRef(time);
-  clock.current = time;
+    [translated, translate] = useState('');
+  const { lines, reload } = useTimedComments(item.cid, time, total, prefs.danmaku, setErr);
   // Leave optional track and chapter data out of short previews. Once opened,
   // the controls keep their selection for this player, including while hidden.
   const needMetadata = Boolean(
-    controlsUsed || prefs.subLang || prefs.secondary || (prefs.mask && prefs.danmaku),
+    controlsUsed || prefs.subLang || prefs.secondary || (extras && prefs.mask && prefs.danmaku),
   );
   useEffect(() => setShot(null), [item.aid, item.cid]);
   useEffect(() => {
@@ -60,7 +57,11 @@ export function useExtras(
       signed('/x/player/wbi/v2', { aid: item.aid, cid: item.cid }, c.signal)
         .then((v) => {
           if (live) {
-            setMeta({ dm_mask: v.dm_mask, subtitle: v.subtitle, view_points: v.view_points });
+            setMeta({
+              dm_mask: extras ? v.dm_mask : undefined,
+              subtitle: v.subtitle,
+              view_points: v.view_points,
+            });
             setTrack(prefs.subLang || '');
           }
         })
@@ -147,40 +148,6 @@ export function useExtras(
       c.abort();
     };
   }, [sub?.subtitle_url]);
-  useEffect(() => {
-    setLines([]);
-    if (!prefs.danmaku || !item.cid) return;
-    const c = new AbortController();
-    TextDecoderPolyfill.install();
-    const dm = createDanmakuSegments({
-      fetchSegment: async (n) => {
-        const r = await fetch(
-          'https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=' +
-            Number(item.cid) +
-            '&segment_index=' +
-            n,
-          { headers: mediaHeaders, signal: c.signal },
-        );
-        if (!r.ok) throw Error('弹幕 HTTP ' + r.status);
-        return parseDanmakuSegment(new Uint8Array(await r.arrayBuffer()));
-      },
-      fetchFallback: async () => {
-        if (!c.signal.aborted) setErr('本段弹幕暂不可用');
-        return [];
-      },
-      onItems: setLines,
-    });
-    manager.current = dm;
-    dm.update(clock.current, total, true);
-    return () => {
-      c.abort();
-      dm.dispose();
-      manager.current = null;
-    };
-  }, [item.cid, prefs.danmaku, attempt]);
-  useEffect(() => {
-    manager.current?.update(time, total, true);
-  }, [time, total]);
   const subtitle =
     range(cues, time, 'from', 20).find((v) => v.from <= time && v.to > time)?.content || '';
   useEffect(() => {
@@ -233,7 +200,7 @@ export function useExtras(
       content: str(v.content),
     })),
     error: err,
-    reload: () => newAttempt((n) => n + 1),
+    reload,
   };
 }
 function range(rows: Cue[], t: number, field: 'from', window: number) {
