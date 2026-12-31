@@ -8,7 +8,7 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 - **Memory.** The app [limits initial cover loading](#isolating-catalog-images) and [clears the decoded image cache](#releasing-decoded-covers-in-the-app). Compared with 117, all [six matched short casts](#build-140-and-117-matched-casts) had lower background PSS, by a median 8.12 MiB. Only one met the target. On the [same 30-minute HLS fixture](#build-140-and-117-sustained-hls), PSS at 58 seconds on Home went from 172.85 to 161.85 MB. Both runs had 1,800 complete media checks and 30 changing picture pairs.
 - **Attribution.** [Secondary native heaps](#where-the-retained-pages-appeared) account for most of the measured growth over repeated exits. Many pages [overlap free blocks](#resident-pages-in-free-blocks). Most large increases that persisted first appeared [during early playback](#which-mappings-survived-the-first-write). The allocating function remains unknown. [Removing the overlay code](#does-removing-the-overlay-code-help) did not solve it. Keep the existing controls and [TypeScript and C++ boundaries](../Architecture.md#language-choice-for-memory-work).
-- **Public playback.** [Two timeouts](#build-140-interrupted-public-live-session) needed manual Retry across the first three [public broadcasts](#other-build-140-public-broadcasts). Two windows ended at an offline-room message. In the first guest, three later Home returns were automatic in 2.75–3.75 s. [DASH playback, confirmation on return and 18 remote moves](#build-140-navigation-and-on-demand-playback) passed.
+- **Public playback.** A [fourth broadcast](#build-140-completed-public-live-session) completed 30 minutes with all 1,800 media checks and 30 picture pairs passing. Home PSS was 157.14, 159.70 and 160.82 MB. Automatic return took 1.76–2.26 s. Across the [first three broadcasts](#other-build-140-public-broadcasts), [two timeouts](#build-140-interrupted-public-live-session) needed manual Retry, and two windows ended at an offline-room message. Three other automatic returns took 2.75–3.75 s. [DASH playback, confirmation on return and 18 remote moves](#build-140-navigation-and-on-demand-playback) passed.
 
 ### Prior checkpoints
 
@@ -2810,3 +2810,19 @@ On the first two guests above, after the short visits, used the same generated r
 | PSS when back on the same card (MiB) | 165.93 | 157.22 |
 
 The newer build used 10.49 MiB less PSS at 58 seconds, about 11.00 MB. It **still exceeded 150 MB by 11.85 MB**. The two processes already differed by 7.88 MiB before the sustained cast. From that pre-cast state to the 58-second reading, the increases were 4.21 and 1.61 MiB, respectively. Both returned to the original card with no transport state. These measurements support lower retained memory in this workload. They cannot establish a universal saving, remove the risk of termination, or explain the separate public room timeouts.
+
+### Build 140 completed public live session
+
+A fourth empty AArch64 profile used the live search for `24h` to reduce the chance of the broadcast ending. The automation driver did not populate the Chinese term `24小时`, including with a UTF-8 request. The field still contained its empty placeholder. The ASCII query worked. This tests automation input, with no conclusion about a physical TV keyboard. Chose the second result and verified Auto, 250, line 1 of 2. Left both overlays off. The initial full reading took 3.004 s. No manual recovery or changes to the quality setting.
+
+**30 minutes completed.** All 1,800 one-second checks had all three media flags. All 30 central picture pairs changed. Four quality menu observations reported the same selection. The player clock read 0:13 before the window, 10:37 near sample 619, 20:37 near 1220 and 29:39 near 1762. Main PSS over 360 five-second readings was 174.28 / 175.70 / 175.94 MiB at median / P95 / peak. USS was 148.49 / 149.91 / 150.15 MiB. Swap PSS and DRM were zero. The checks cannot establish uninterrupted sound or individual frame delivery. Different rooms and an initial tier of 250 make this a separate workload from the [earlier interrupted session](#build-140-interrupted-public-live-session).
+
+| One-minute Home visit | First background with zero flags (s) | PSS at 10 s (MiB) | PSS / USS at 58 s (MiB) | PSS at 58 s (MB) | Automatic return (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.900 | 149.88 | 149.86 / 124.11 | 157.14 | 2.002 |
+| 2 | 0.856 | 152.33 | 152.30 / 126.56 | 159.70 | 1.760 |
+| 3 | 0.410 | 153.39 | 153.37 / 127.62 | 160.82 | 2.260 |
+
+All three returns kept the same process. Timing starts at launch dispatch and ends at the start of the first complete poll of two, 250 ms apart. All 32 follow-up checks were full and all six return picture pairs changed. The first visit was below 150 MiB but above 150 MB. The last visit retained 3.51 MiB more than the first. Waiting from 10 to 58 seconds saved less than 0.03 MiB each time. The first timed check after Back showed no focused element and zero flags. A read without input then found the expected second search result, confirmed again before the next Home.
+
+On the same guest, pressed Home once more from the search results after Back. PSS changed from 159.72 MiB before Home to 159.62 MiB (167.38 MB) at both 10 and 58 s. USS was 133.88 MiB at 58 s. The first background reading with zero flags took 0.404 s. Launch returned to the second card in the same process without playback. Main PSS was 160.72 MiB at the two return checks. No incident files or matching player, cleanup or trim warnings. This sequence included three prior live returns and reloading the grid. It does not isolate the cost of Back.
