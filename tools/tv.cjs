@@ -56,12 +56,6 @@ class VideoPlayer extends EventTarget {
     this.paused = true;
     players.push(this);
   }
-  get currentTime() {
-    return this.timeSeconds;
-  }
-  set currentTime(value) {
-    this.timeSeconds = value;
-  }
   async initialize() {
     this.active = true;
   }

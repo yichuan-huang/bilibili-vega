@@ -771,7 +771,6 @@ export default function Player({
         }
       },
       playing: () => {
-        v.alignLiveStart = false;
         completed.current = false;
         measure();
         if (stayPaused.current) {
@@ -1025,10 +1024,6 @@ export default function Player({
           if (source.live) {
             recovery.received(source.live, Date.now());
             updateLiveLabels(source.live);
-            v.alignLiveStart =
-              source.live.format === 'fmp4' &&
-              !source.live.recovering &&
-              (start == null || start === 0);
           }
           const result = await attachAdaptive(
             v,
