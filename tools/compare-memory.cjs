@@ -17,6 +17,63 @@ const labels = [
 function check(flag, message) {
   if (!flag) throw Error(message);
 }
+
+// One pair of secondary heap snapshots, in whole KiB. The
+// caller excludes the main heap, direct allocations and unrelated mappings.
+function estimateSecondaryHeaps({ unit, arenas, mappings }) {
+  check(
+    unit === 'KiB' &&
+      Array.isArray(arenas) &&
+      arenas.length &&
+      Array.isArray(mappings) &&
+      arenas.length === mappings.length,
+    'Expected paired secondary heap samples in KiB',
+  );
+  const size = (n) => Number.isSafeInteger(n) && n >= 0;
+  const groups = new Map();
+  let capacity = 0,
+    inUse = 0,
+    free = 0,
+    pss = 0;
+  for (const { extent, current, free: unused } of arenas) {
+    check(
+      size(extent) &&
+        extent > 0 &&
+        size(current) &&
+        size(unused) &&
+        unused <= current &&
+        current <= extent,
+      'Invalid heap sizes',
+    );
+    capacity += extent;
+    check(size(capacity), 'Unsafe heap total');
+    inUse += current - unused;
+    free += unused;
+    // Equal extents can be indistinguishable. Pool them before estimating.
+    const group = groups.get(extent) ?? { unmatched: 0, outsideFree: 0, resident: 0 };
+    group.unmatched++;
+    group.outsideFree += extent - unused;
+    groups.set(extent, group);
+  }
+  for (const { extent, pss: resident, privateDirty } of mappings) {
+    const group = groups.get(extent);
+    check(group?.unmatched > 0, 'Unmatched heap extent');
+    check(
+      size(resident) && resident <= extent && resident === privateDirty,
+      'Expected private dirty heap pages',
+    );
+    group.unmatched--;
+    group.resident += resident;
+    pss += resident;
+  }
+  // Even if all space outside the free blocks is resident, any excess
+  // must overlap the free blocks. This does not measure reclaimable pages.
+  let minimumFreePss = 0;
+  for (const { resident, outsideFree } of groups.values())
+    minimumFreePss += Math.max(0, resident - outsideFree);
+  return { unit, heaps: arenas.length, pss, inUse, free, minimumFreePss };
+}
+
 function stats(values) {
   const a = values.filter(Number.isFinite).sort((x, y) => x - y);
   const n = a.length;
@@ -167,4 +224,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = { stats, summarize, compare };
+module.exports = { stats, summarize, compare, estimateSecondaryHeaps };

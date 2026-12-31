@@ -300,6 +300,27 @@ Use a private archive for this diagnostic. Keep the normal release packages free
 
 For a stage comparison, take separate snapshots before requesting the first full media fragment, after receipt but before letting the player consume it, during playback and on return. Keep the initialization segment separate and count all concurrent fragments behind the same gate. Exclude these delayed opens from timing comparisons. Repeat any candidate with ordinary playback and no memory probes before drawing conclusions.
 
+### Estimating resident free space
+
+The offline helper in [compare-memory.cjs](../tools/compare-memory.cjs) uses the two numeric snapshots described above. Run it outside playback. Exclude arena zero, the main heap ranges, direct allocations and any aligned region whose size never appears in the secondary arena list. Reject an extra match of a size that does occur. Do not guess individual assignments when several extents have the same size.
+
+For each secondary arena, use the protected extent, current size and sum of the fast and rest free sizes. Truncate to KiB after summing the free sizes. For each corresponding mapping, use its length, PSS and private dirty size. The helper rejects samples where PSS differs from private dirty or the size counts disagree.
+
+```sh
+node - <<'NODE'
+const { estimateSecondaryHeaps } = require('./tools/compare-memory.cjs');
+console.log(estimateSecondaryHeaps({
+  unit: 'KiB',
+  arenas: [{ extent: 2048, current: 1792, free: 1536 }],
+  mappings: [{ extent: 2048, pss: 1280, privateDirty: 1280 }],
+}));
+NODE
+```
+
+For each extent size, subtract the group's full capacity outside reported free blocks from its total PSS. Add only positive differences. In the example, at most 512 KiB lies outside free blocks, leaving an estimated minimum overlap of 768 KiB. The calculation allows all bytes beyond the current heap size to be resident. Equal sizes are pooled. It needs no memory addresses.
+
+Interpret `minimumFreePss` as a lower estimate under this accounting model. The two snapshots occur in sequence. Concurrent work, the probe itself, allocator metadata and rounding can change the estimate. Free blocks can share a page with data in use. This figure overlaps PSS and cannot predict what a trim will return. See the [repeated measurements](verification.md#resident-pages-in-free-blocks).
+
 ### Separating transfer, append and media size
 
 Use a new simulator profile for each condition. Start with the original 1920 × 1080, 60 fps, 5,300 kbps target and two-second fragments. Check that the same audio and video tracks advance after every return. Compare PSS and USS as well as the matched heap sizes. A different resident share of the same file-backed libraries can shift PSS across profiles.

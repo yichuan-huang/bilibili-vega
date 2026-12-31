@@ -2682,3 +2682,19 @@ The 12-visit synthetic run on 126 passed 312/312 full checks, 30/30 motion pairs
 ### Local package candidate checks
 
 Ran `sh docker/check.sh` after the image change with application sources at `d36551e`. Locked installation, strict application types, format and 13 + 105 + 33 tests passed in Docker, zero skips. The same 44 vendor diagnostics and the previously noted deprecated type package were present. The release source contains the progressive grid and decoded cover cleanup. The experimental probes, changed stream settings and extra allocator passes are confined to the private tests.
+
+### Resident pages in free blocks
+
+Reanalyzed 34 retained numeric snapshots with the [offline matched-extent calculation](simulator.md#estimating-resident-free-space). Each had 31 matched secondary heaps. The same total PSS and private dirty size were present in each included mapping. Excluded one additional distinct extent on each of the six audio-and-video returns on 139. All arena current sizes summed to the corresponding allocator totals. Across all 32 arenas, the in-use estimates from the XML exceeded the earlier `mallinfo2` observation by 31 to 89 KiB. The probe allocates its own stream and the observations are sequential.
+
+| Before rendering again | Visits | Matched secondary PSS (MiB) | Secondary in use (MiB) | Estimated minimum PSS overlapping free space (MiB) |
+| --- | --- | --- | --- | --- |
+| [120 generated stream](#where-the-retained-pages-appeared) | 1 / 6 / 12 | 30.89 / 42.67 / 45.57 | 21.97 / 22.53 / 23.03 | 8.84 / 20.03 / 21.11 |
+| [127 public live after 30 minutes](#half-an-hour-without-live-overlays) | 1 / 2 / 3 | 42.79 / 45.66 / 46.07 | 30.05 / 30.17 / 30.12 | 12.49 / 14.24 / 14.96 |
+| [137 first-write series](#which-mappings-survived-the-first-write) | 1 / 6 | 29.22 / 41.65 | 22.14 / 22.61 | 7.08 / 19.18 |
+| [139 with AAC](#early-playback-with-and-without-audio) | 1 / 6 | 28.12 / 38.61 | 21.72 / 22.18 | 6.51 / 15.40 |
+| [139 video only](#early-playback-with-and-without-audio) | 1 / 6 | 29.82 / 42.76 | 21.37 / 21.74 | 8.64 / 20.63 |
+
+The public profile also had one on-demand return, included only in the helper checks. Treat the last column as an estimate conditional on the matched snapshots. Differences between two lower estimates cannot quantify the actual increase. The estimates indicate a substantial share of private pages remains in free blocks even after the app requests cleanup. They cannot distinguish page fragmentation from the allocator retaining completely empty pages. Never advise the kernel to discard these ranges based on aggregate sizes.
+
+Ran `node --test --test-name-pattern='secondary|nonresident' tools/memory.test.cjs`. Three tests failed before implementing the host helper and passed afterward. Cross-checked against an independent Python calculation using the 34 snapshots in their original order and two separate shuffles of each pair of lists. All 102 comparisons agreed, including the estimated overlap and the matched PSS. The [synthetic example](simulator.md#estimating-resident-free-space) returned 768 KiB. This analysis code runs on the host. The native counters remain outside the client.

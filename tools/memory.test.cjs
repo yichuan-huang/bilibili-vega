@@ -1,6 +1,69 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stats, compare, summarize } = require('./compare-memory.cjs');
+const { stats, compare, summarize, estimateSecondaryHeaps } = require('./compare-memory.cjs');
+
+test('equal secondary extents do not imply a particular arena to mapping assignment', () => {
+  const arenas = [
+    { extent: 1024, current: 1024, free: 768 },
+    { extent: 1024, current: 1024, free: 256 },
+    { extent: 2048, current: 1792, free: 1792 },
+  ];
+  const mappings = [
+    { extent: 1024, pss: 256, privateDirty: 256 },
+    { extent: 1024, pss: 896, privateDirty: 896 },
+    { extent: 2048, pss: 1920, privateDirty: 1920 },
+  ];
+  for (const order of [mappings, [mappings[1], mappings[2], mappings[0]]]) {
+    assert.deepEqual(estimateSecondaryHeaps({ unit: 'KiB', arenas, mappings: order }), {
+      unit: 'KiB',
+      heaps: 3,
+      pss: 3072,
+      inUse: 1024,
+      free: 2816,
+      // 128 KiB across the identical extents, plus 1664 in the larger one.
+      minimumFreePss: 1792,
+    });
+  }
+});
+
+test('nonresident space in another heap cannot offset resident free pages', () => {
+  const sample = {
+    unit: 'KiB',
+    arenas: [
+      { extent: 512, current: 512, free: 128 },
+      { extent: 1024, current: 1024, free: 0 },
+    ],
+    mappings: [
+      { extent: 512, pss: 512, privateDirty: 512 },
+      { extent: 1024, pss: 0, privateDirty: 0 },
+    ],
+  };
+  assert.equal(estimateSecondaryHeaps(sample).minimumFreePss, 128);
+});
+
+test('exclude incomplete, shared, invalid or ambiguous secondary heap snapshots', () => {
+  const arena = { extent: 512, current: 384, free: 128 };
+  const mapping = { extent: 512, pss: 256, privateDirty: 256 };
+  const sample = { unit: 'KiB', arenas: [arena], mappings: [mapping] };
+  assert.equal(estimateSecondaryHeaps(sample).minimumFreePss, 0);
+  for (const invalid of [
+    { unit: 'bytes' },
+    { mappings: [], arenas: [] },
+    { mappings: [mapping, mapping] },
+    { arenas: [arena, arena] },
+    { mappings: [{ ...mapping, extent: 768 }] },
+    { mappings: [{ ...mapping, privateDirty: 252 }] },
+    { mappings: [{ ...mapping, pss: 513, privateDirty: 513 }] },
+    { arenas: [{ ...arena, free: -1 }] },
+    { arenas: [{ ...arena, free: 129.5 }] },
+    { arenas: [{ ...arena, free: 385 }] },
+    { arenas: [{ ...arena, current: 513 }] },
+    { arenas: [{ ...arena, current: null }] },
+    { arenas: [arena, arena], mappings: [mapping, { ...mapping, extent: 1024 }] },
+  ])
+    assert.throws(() => estimateSecondaryHeaps({ ...sample, ...invalid }), /heap/);
+});
+
 function sample() {
   const env = {
     platform: 'offline',
