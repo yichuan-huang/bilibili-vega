@@ -2715,3 +2715,29 @@ docker compose run --build --rm -T -e BUILD_NUMBER=140 build sh docker/build.sh
 | `bilibili-vega-1.0.1-140-armv7.vpkg` | 2,300,516 | `17d18e41c3d9d4a1dab18914c9550c820fb11c9a1cd400aa49ea633d1ba717b8` |
 
 Both builds passed application types, VPT third-party validation, Hermes and ELF identification, FastImage registration and alias checks, notices, all 16 manifest digest entries and external SHA-256 verification. Relative to [117](#local-build-117), the packages grew by 294,329 and 299,468 bytes, respectively. Repeated validation and unpacking on the host. Checked each target's relative FastImage link against the real library in the same directory. Scanned the unpacked content for diagnostic methods, fixture strings, loopback test routes and build paths. A positive control on private 130 identified the probes. Both 140 packages were clear of the checked markers. Copied only these two packages and their sidecars to the local output directory and checked byte equality with the builds. ARMv7 was built and inspected only.
+
+### Build 140 interrupted public live session
+
+Installed the verified AArch64 package on an empty Apple Silicon simulator profile. No account. Opened Popular, Live, Search, then the first CS2 result. The first of two consecutive complete readings at 250 ms intervals came 3.751 s after OK. The picture changed. The quality menu reported Auto, 10000, line 1 of 2. No live overlays. It reported the same setting on two later checks, around seconds 613 and 1601. These are discrete observations. An attempted menu check at 20 minutes did not run.
+
+**Failed continuous playback.** Sampled every second for 1,800 seconds including recovery and time on the error screen. At seconds 445–480 the player had 36 incomplete readings, including 29 without media flags. A fallback was logged. It recovered without input. All 719 checks from seconds 481 through 1199 were full. The three media flags then disappeared again at seconds 1223–1247. Playback briefly returned. At 1259–1581 all three flags were absent. The app remained in the foreground, displayed a timeout and focused Retry. That interval includes the time waiting for user input. It cannot be treated as automatic retry time.
+
+A second filtered observer, active from about minute ten, counted initialization, playing and numeric clock events. Two attempts near seconds 1222 and 1236 each reached native initialization within 1.1 s. The clock ran from 2 to 10 s on the latter player. A new initialization began around second 1259 without an observed completion before the next attempt 16 s later. That next attempt reached native initialization, with no observed playing event. The counters cannot distinguish teardown delays, media startup and network conditions. No numeric cause was recovered for the earlier fallback.
+
+Pressed OK once on the verified Retry control just after sample 1578. Full flags returned after approximately 3.4 s and the clock advanced. The remaining 218 one-second checks were full. Of all 1,800 checks, **1,364 were full, 59 partial and 377 empty**. Of 30 picture pairs, 23 changed. The 360 five-second samples, including the idle timeout, gave main PSS of 177.21 / 183.36 / 184.44 MiB and USS of 151.85 / 158.00 / 159.09 MiB at median / P95 / peak. The first 20 minutes alone gave 178.19 / 183.58 / 184.44 MiB PSS. Main swap PSS and DRM were zero. The guest's cumulative full memory pressure reading held at 411 µs at three checks around minutes 6, 16 and 27. The test does not establish a memory-related cause.
+
+| Home visit after this window | First background with zero flags (s) | PSS at 10 s (MiB) | PSS / USS at 58 s (MiB) | Launch to full flags (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1.905 | 156.95 | 156.92 / 131.62 | 3.255 |
+| 2 | 1.901 | 156.80 | 156.76 / 131.46 | 3.753 |
+| 3 | 0.855 | 156.05 | 156.03 / 130.73 | 2.753 |
+
+All three visits exceeded the target. All returned automatically in the original process. All 32 follow-up polls were complete, and all six return picture pairs differed. One difference was small. The third return's clock advanced from 5 to 20 s. Ten seconds after Back the first result was focused with no media flags and 164.57 MiB PSS. No observed cover cleanup, media release or audio sink warning.
+
+### Build 140 navigation and on-demand playback
+
+Continued in the same process after the interrupted session. On the Live page, three Down and three Up presses visited four distinct first-column cards and retraced them in order. From dispatch to observing the matching card took 519–686 ms including an intentional 200 ms wait, polling and automation overhead. On Popular, the three Right, Down, Left, Up circuits reached all 12 expected cards. Median / maximum were 331 / 343 ms with no initial delay. These figures do not measure frame time or TV input latency.
+
+Opened `ep32374` through guest search and verified DASH in the controls. All 60 one-second polls were complete, with a changing picture. The 12 five-second readings gave PSS of 182.35 / 183.28 / 183.28 MiB at median / P95 / peak. After Home, flags cleared by 1.91 s. At 58 s the main process used 167.25 MiB PSS and 141.73 MiB USS. This includes the prior live and library activity.
+
+Returning showed a focused confirmation control with zero media flags. OK to complete flags took 3.006 s. The first picture pair changed. The later comparison around position 89 s was unchanged, consistent with the [earlier still-scene control](#isolating-catalog-images). The native clock went from 74 to 100 s, all 20 additional checks were full, and Back restored the first Popular card with zero flags. The incident export succeeded with no files. Shut down that guest.
