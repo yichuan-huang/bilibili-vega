@@ -4,13 +4,29 @@
 
 这是面向第三代 Fire TV Stick 4K 和 Vega OS 2.x 的第三方哔哩哔哩电视客户端。使用 React Native for Vega、W3C Media、Amazon Shaka 和 C++ 投屏模块。独立包名为 `com.yichuanhuang.bilibilivega`，可以与上游原版共存。默认简体中文，设置中可切换英语、西班牙语或跟随电视语言。
 
-播放和遥控器测试在 AArch64 Vega 模拟器上进行。ARMv7 电视包已通过构建和包校验，实际电视上的内存、帧率和音画同步仍待真机验证。详见[本次验证结果](docs/verification.md#current-results)。
+## [下载 1.0.2 · build 154](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2)
 
-**已知限制**
+第三代 Fire TV Stick 4K 选 **ARMv7**，Apple Silicon 上的 Vega 模拟器选 **AArch64**。请一并下载同名的 `.sha256` 文件，[校验后再安装](#安装)。两个安装包均已通过构建和完整性检查。尚未在实体机上安装，电视上的播放、内存、帧率和音画同步仍待验证。
 
-- 长时间播放后，模拟器上的后台占用仍超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)，离开应用期间系统可能结束进程。已发布的 build 90 在两场公开直播后的[主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)。在[使用同一本地直播流的半小时对照](docs/verification.md#build-148-sustained-hls)中，按 Home 后第 58 秒，build 117、140 和 148 的主进程 PSS 分别为 172.85、161.85 和 161.79 MB。
-- 用方向键预览进度后，整张预览大图可能留在内存里。本地 build 148 会为支持的视频请求较小的预览图。在同一集视频的[三种退出场景](docs/verification.md#build-148-and-143-seek-preview-comparison)中，后台占用比 build 143 少约 41–55 MB。预览图可能稍模糊或加载较慢，加载失败时会重试原图，不影响视频画质。
-- 本地 build 148 的[一次公开直播测试](docs/verification.md#build-148-public-live-return)约 2 秒自动恢复。build 140 的六次直播返回约需 1.8–3.8 秒，其中[三次在连续播放半小时后进行](docs/verification.md#build-140-completed-public-live-session)。部分公开直播在[播放中超时](docs/verification.md#build-140-interrupted-public-live-session)，停在错误页时可选择「重试」。播放器会在两分钟内[优先尝试最近可用的备用线路](docs/verification.md#return-with-a-stale-backup)。如果这条线路失效，重新连接需要更多时间。
+本版随浏览进度加载封面，离开页面后清理已解码的图片，并在支持的视频上请求更小的进度预览图。预览图可能略模糊，加载失败时会重试原图，视频画质不变。返回直播间时，播放器会重新获取播放地址，两分钟内可优先尝试[最近可用的备用线路](docs/verification.md#return-with-a-stale-backup)。
+
+## 后台内存与下一步计划
+
+**播放后，后台内存仍超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)。** 离开应用期间，系统可能结束进程。下表是 AArch64 模拟器测得的主进程 PSS，单位为十进制 MB。build 154 沿用 build 148 测试过的应用代码。[发布验证记录](docs/verification.md#release-102-build-154)分别列出了包校验和播放实测结果。
+
+| 模拟器测试场景 | 较早的本地构建 | build 148 |
+| --- | ---: | ---: |
+| [1080p60 HLS 播放半小时](docs/verification.md#build-148-sustained-hls)，按 Home 后第 58 秒 | 172.85 MB（117） | **161.79 MB** |
+| [短时公开直播](docs/verification.md#build-148-public-live-return)，按 Home 后第 58 秒 | — | 154.41 MB |
+| [点播预览进度后以三种方式退出](docs/verification.md#build-148-and-143-seek-preview-comparison)，按 Home 后第 15 秒 | 208.41–220.37 MB（143） | 153.64–179.69 MB |
+
+半小时对照使用同一本地视频流，开始前均进行了三次短投屏。后台占用比 build 117 下降 11.06 MB，**仍超出预算 11.79 MB**。1,800 次播放状态检查全部通过，30 组画面均有变化。另一次公开直播测试中，从主页返回后约 2 秒自动恢复播放。
+
+[诊断结果](docs/verification.md#page-residency-after-updateend)显示，许多仍然驻留的内存页落在推测已空闲的原生堆区域内，具体分配函数尚未确定。下一步将追踪首次写入媒体缓冲区前后几秒的内存分配和释放，与只下载、不播放的情况对照，再用不带诊断代码的包复测。获得授权后再验证实体机上的后台占用和恢复播放表现。
+
+## 播放限制
+
+- 备用线路失效可能延长重连时间。部分公开直播会在[播放中超时](docs/verification.md#build-140-interrupted-public-live-session)，停在错误页时可选择「重试」。
 - 模拟器反复中断播放时，可以尝试重新启动模拟器。一次[音频输出故障](docs/verification.md#build-117-interrupted-run-and-audio-control)中，单独重启应用未能解决问题。
 - [一路 1440p120 直播](docs/verification.md#high-frame-rate-case-and-a-ts-only-room)在模拟器上有卡顿。如果房间提供其他档位，可尝试较低帧率或画质。部分 TS 播放列表在两条线路上均超时，可换房间或稍后重试。
 
@@ -45,12 +61,12 @@ docker compose run --build --rm -T -e VEGA_TARGET=aarch64 build sh docker/build.
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.1-90-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.1-90-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.2-154-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.2-154-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.1-90-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
+新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.2-154-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
 
 如果模拟器中多个原本能播放的片源突然没有声音并报错 3，可以先换片源，再重启模拟器，保留原有数据。在[一次模拟器测试](docs/verification.md#interrupted-order-control-and-audio-isolation)中，新旧两个版本都遇到了音频输出故障。仅凭错误码无法确定原因。
 

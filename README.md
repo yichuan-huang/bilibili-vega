@@ -4,13 +4,29 @@
 
 A community Bilibili client for the third-generation Fire TV Stick 4K with Vega OS 2.x. It uses React Native for Vega, W3C Media, Amazon's Shaka integration and a C++ casting module. Its package ID is `com.yichuanhuang.bilibilivega`, separate from the upstream app. The interface starts in Simplified Chinese. English, Spanish and the TV locale are available in Settings.
 
-Playback and remote checks use the AArch64 Vega simulator. The ARMv7 TV package has passed build and package checks. Actual Fire TV memory, frame rate and audio sync still need hardware measurements. See [the current results](docs/verification.md#current-results).
+## [Download 1.0.2 · build 154](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2)
 
-**Known limitations**
+Choose **ARMv7** for a third-generation Fire TV Stick 4K or **AArch64** for the Apple Silicon Vega simulator. Download the matching `.sha256` file and [verify it before installation](#sideload). Both packages passed build and integrity checks. Physical TV playback, memory, frame rate and audio sync remain untested.
 
-- The simulator still exceeds [Amazon's 150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq) after sustained playback. Vega may stop the app while you are away. The published build 90 reached [179 and 205 MiB of main-process PSS](docs/verification.md#build-90-cs2-category-and-home) after two public broadcasts. In a [30-minute test with the same local stream](docs/verification.md#build-148-sustained-hls), background PSS at 58 seconds was 172.85 MB on build 117, 161.85 MB on build 140 and 161.79 MB on build 148.
-- Seeking can leave a large preview image in memory. Local build 148 requests a smaller image for supported videos. In [three tests on the same episode](docs/verification.md#build-148-and-143-seek-preview-comparison), it used 41–55 MB less background memory than build 143. The preview may look softer or take longer to appear. If it fails to load, the app retries the original size. Playback quality is unchanged.
-- [One public stream on local build 148](docs/verification.md#build-148-public-live-return) resumed automatically in about two seconds. Six returns on build 140 took about 1.8–3.8 seconds, including [three after 30 minutes of playback](docs/verification.md#build-140-completed-public-live-session). Some public streams [timed out during playback](docs/verification.md#build-140-interrupted-public-live-session). Choose Retry if the player stops on the error screen. The player can [remember a working backup line](docs/verification.md#return-with-a-stale-backup) for up to two minutes. A failed backup can delay reconnection.
+This release loads covers as you browse, clears decoded images when you leave and requests smaller seek previews where supported. Preview tiles can look softer. If loading fails, the app retries the original image. The video quality stays the same. When you return to live playback, the player can try a [recently working backup line](docs/verification.md#return-with-a-stale-backup) for up to two minutes using a fresh playback address.
+
+## Background memory and next steps
+
+**Background memory still exceeds [Amazon's 150 MB budget](https://developer.amazon.com/docs/vega/2.0/faq) after playback.** Vega may stop the app while you are away. The table shows main-process PSS in decimal MB on the AArch64 simulator. Build 154 uses the application code tested in build 148. The [release checks](docs/verification.md#release-102-build-154) distinguish package verification from playback tests.
+
+| Simulator test | Earlier local build | Build 148 |
+| --- | ---: | ---: |
+| [30 minutes of 1080p60 HLS](docs/verification.md#build-148-sustained-hls), 58 s after Home | 172.85 MB (117) | **161.79 MB** |
+| [Short public live session](docs/verification.md#build-148-public-live-return), 58 s after Home | — | 154.41 MB |
+| [Three exits after seek previews](docs/verification.md#build-148-and-143-seek-preview-comparison), 15 s after Home | 208.41–220.37 MB (143) | 153.64–179.69 MB |
+
+The half-hour test used the same local stream after three short casts. Memory fell by 11.06 MB compared with build 117 and remained **11.79 MB over budget**. All 1,800 playback checks passed and all 30 picture pairs showed movement. The separate public live session resumed automatically in about two seconds.
+
+[Diagnostics](docs/verification.md#page-residency-after-updateend) found that many pages stayed resident where the native allocator appeared to have free space. The allocating function is still unknown. Next, trace allocations and releases around the first media buffer write and the following few seconds, compare with downloads alone, then repeat the playback tests without instrumentation. Check memory and resume behavior on a physical TV once device testing is authorized.
+
+## Playback limitations
+
+- A backup line can go offline while you are away and delay reconnection. Some public streams [timed out during playback](docs/verification.md#build-140-interrupted-public-live-session). Choose Retry if the player stops on the error screen.
 - If playback repeatedly stops on the simulator, try a fresh simulator boot. In one [audio output failure](docs/verification.md#build-117-interrupted-run-and-audio-control), restarting only the app did not help.
 - A [1440p120 live stream](docs/verification.md#high-frame-rate-case-and-a-ts-only-room) stuttered on the simulator. Choose a lower frame rate or quality if the room offers one. Some TS playlists timed out on both lines. Try another room or retry later.
 
@@ -47,12 +63,12 @@ Install and activate the host Vega SDK. Pair an authorized device in developer m
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.1-90-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.1-90-armv7.vpkg
+shasum -a 256 -c bilibili-vega-1.0.2-154-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-1.0.2-154-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.1-90-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
+For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.2-154-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
 
 If several otherwise playable clips lose sound and show error 3 on one simulator, try another clip, then restart the virtual device. Keep the existing profile intact. In [one simulator trial](docs/verification.md#interrupted-order-control-and-audio-isolation) the audio output failed across two app versions. The error code alone cannot identify the cause.
 
