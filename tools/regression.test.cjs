@@ -73,7 +73,8 @@ test('Home aborts both outstanding writes before synchronous native release', as
     sdk.MediaSource = Source;
   });
   sdk.MediaSource = class {};
-  const { MediaLifetime, PlaybackVideo, releaseForBackground } = require('../src/media/lifetime');
+  const { MediaLifetime, releaseForBackground } = require('../src/media/lifetime');
+  const { PlaybackVideo } = require('../src/media/playbackVideo');
   const calls = [];
   const media = new PlaybackVideo();
   const track = (id, updating = true) => ({
@@ -119,7 +120,7 @@ test('a buffer that stays busy after abort keeps its native event route', (t) =>
     sdk.MediaSource = Source;
   });
   sdk.MediaSource = class {};
-  const { PlaybackVideo } = require('../src/media/lifetime');
+  const { PlaybackVideo } = require('../src/media/playbackVideo');
   const media = new PlaybackVideo();
   const source = new sdk.MediaSource();
   const buffer = { updating: true, abort: t.mock.fn() };
