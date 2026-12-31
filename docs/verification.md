@@ -3092,3 +3092,43 @@ Repeated the [same four casts](simulator.md#comparing-cover-cleanup-in-unmodifie
 | PSS at 58 s (MB) | 172.85 | 161.85 | **161.79** |
 
 On 148 the six five-minute PSS medians were 181.88, 182.35, 183.63, 182.38, 183.17 and 183.28 MiB. Swap PSS and DRM were zero. At 58 s on Home the process used 0.99 MiB less than it did immediately **before** the sustained cast, after three earlier exits. That starting state was already above 150 MB. The final PSS was 11.06 MB below 117, still **11.79 MB over target**. The 0.06 MB difference from 140 is well within ordinary variation. The preview is never opened in this test. The app returned to the original card with zero media flags, an empty receiver and PSS of 156.59 MiB. No matching warnings or incident files. These results do not establish a continuing leak during a single uninterrupted play.
+
+## Following individual pages during playback
+
+Additional measurements only in temporary AArch64 archives based on `6f66f8a5b0c9f5473476b71d7c80fc5036e77f37`. The simulator, SDK and release packages were unchanged. Used the [generated live workload](simulator.md#repeated-home-during-the-same-live-session) with six fixture cards, no covers, chat or danmaku, a 1.6 s hold on the first large media response and six Home visits. Observed the first play for 24 seconds after the initial picture check and each subsequent play for 12 seconds. The last relaunch checked the picture and Back. These measurements include native probes and intentional delays. They cannot replace the [unmodified package comparison](#build-148-sustained-hls).
+
+### User-space sampling control
+
+After the [Heaptrack startup failure](#native-heap-investigation) and [SDK profiler incompatibility](#trimming-before-media-detach), tested whether the application could sample its own minor page faults. Built local diagnostic 149 with `docker compose run --build --rm -T -e BUILD_NUMBER=149 -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Strict application types, ABI, VPT and 16 entries passed. SHA-256 `91c803a3ece8fc785ff0ef7d5df648e00f0e5b50934c7a649f7edf9d8d1955b0`.
+
+The first [user-mode event request](https://man7.org/linux/man-pages/man2/perf_event_open.2.html) on the calling thread returned `ENOSYS` (38). The control stopped at that point and disabled collection. No fault samples or call chains were recorded. No attempt to change system settings. A separate offline reader initially accepted a nonzero failure stage with a zero error code. After fixing this in the private harness, 104 generated tests covered valid batches, missing or truncated data, failed calibration and error markers. These parser tests do not establish profiler availability.
+
+The ordinary mapping counters continued. All 84 one-second observations were full and 13 picture pairs changed. Six readings at 10 s on Home were 122.94, 126.70, 129.41, 129.34, 132.69 and 133.80 MiB. Back restored the card. No observed matching warnings or incident files.
+
+### Checking the page counts against private memory
+
+Built 150 with the same Docker command and `BUILD_NUMBER=150`, using a separate temporary source archive. Application types, VPT, ABI and all 16 entries passed. Local diagnostic SHA-256 `c79a032f804ca6ec48cb6fe0a39478774d4738491a7b04ed6e9a8808f7cdaac4`. Replaced the event sampler with a C++ residency check using [mincore](https://man7.org/linux/man-pages/man2/mincore.2.html) on the app's own writable anonymous regions. The control started with zero of 64 new 4 KiB pages resident. After writing one byte on every other page, the answers matched all 64 expected states.
+
+The six visits produced 72 snapshots. On every snapshot, one or two regions had different counts from the `smaps` PSS or private dirty values. Sum of absolute PSS differences within a snapshot ranged from 8 to 44 KiB. The readings are sequential and residency alone need not imply an equal private charge. In four snapshots immediately after the first large append the allocator's protected sizes also differed from the mapping sizes. **No complete visit on 150 passed the page-level checks.** Excluded these page counts from attribution.
+
+All 84 one-second checks and 13 picture pairs passed. PSS at 10 seconds on Home was 132.03, 137.59, 138.11, 138.59, 140.19 and 145.13 MiB. The last reading exceeded 150 MB. Back restored the card with zero flags. No matching warnings or incident files. The diagnostic itself holds histories of page residency. Its total PSS is unsuitable for estimating the cost of the release build.
+
+### Excluding regions with inconsistent page counts
+
+Built local diagnostic 151 with the same Docker command and `BUILD_NUMBER=151`. Application types, ABI, VPT and 16 entries passed. SHA-256 `c87f99542bacbcab1b734f0e287040a8dc0ff5b4746184d557d7caf0244ab983`. Used the [per-region checks](simulator.md#checking-the-same-heap-pages-across-returns). The C++ probe now also excludes a whole region from the interval if its resident page count differs from private dirty or PSS at any point. It still requires complete allocator matches in each visit before assigning a stage. The first control remained a 64-page alternating pattern.
+
+Checked the C++ summary routine with a host `clang++ -std=c++17 -Wall -Wextra -Werror` test. Used 120 synthetic histories of 110 page positions over 13 observations, with a pair of same-size regions and an excluded region. Compared all regions, then just the retained subset, against a separate Python calculation using set operations. All 240 summaries, 2,880 transition rows and 120 independent PSS series agreed. The test supplies page states directly. It exercises aggregation without relying on the simulator's page API.
+
+Followed the previous schedule on a new guest, extending it to 12 Home visits. Changed the picture check to [retry black samples](simulator.md#comparing-seek-previews-in-unmodified-packages). The raw phase reconciliation initially failed on an observation that also failed the mandatory allocator match. Reject any such visit before attempting to reconcile its page changes. Never include it in the interval totals.
+
+All 156 one-second observations and 25 picture pairs passed. All 50 captures were nonblack. Home cleared the flags by 1.984 s. PSS at 10 s grew from 132.50 to 158.64 MiB with a peak of 159.93 MiB. Three of 12 readings were within 150 MB. The 12 returns stayed in the process and Back restored the card. No observed matching warnings or incident files.
+
+Across the 12 pre-render readings, first to last, main PSS moved from 132.45 to 158.72 MiB, secondary heap PSS from 29.68 to 53.73 MiB, and allocator bytes in use from 25.46 to 28.05 MiB. These are aggregate point measurements. The independent Python check matched 135 of 144 allocator snapshots to their mapping extents and reproduced all 135 interior capacities. Every mismatch was immediately after the first large append. Excluded visits 1–8 and 10 from the page transitions. Only visits 9, 11 and 12 had all 12 observations matched.
+
+| Visit on 151 | Covered share of final secondary PSS | Newly resident pages | No longer resident | New pages in estimated free blocks at heap ends | Estimated resident interior at return (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 9 | 78.38% | 1,106 | 769 | 1,009 | 29.58 |
+| 11 | 78.39% | 1,041 | 639 | 863 | 28.12 |
+| 12 | 77.96% | 459 | 648 | 384 | 27.43 |
+
+These are 4 KiB page positions within the 30 of 31 regions that matched PSS and private dirty throughout each selected interval. Of 2,606 new positions, **2,256 (86.57%)** overlapped the estimated free blocks at heap ends on return. Another 2,056 positions disappeared, so the net rise across those intervals was only 550 pages. Of the 2,606 new positions, 1,334 first appeared before the first large append, 12 across the synchronous write, 804 between its updateend and the 5.2 s checkpoint, 191 later by Home and 265 during exit or before the next render. There were 2,549 with no later observed gap in their own interval. Counts include concurrent work. Do not extrapolate from these three later visits to the excluded early visits, the other regions or another device. Repeat with a different sampling point after the write.
