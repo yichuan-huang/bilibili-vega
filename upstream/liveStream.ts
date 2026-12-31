@@ -1,4 +1,6 @@
-import { list, record, str, num } from '../src/types';
+import { list, record, str } from '../src/types';
+import type { Live } from '../src/types';
+import { qualityId } from '../src/media/quality';
 // Keep source and quality metadata from the same response. The API normally
 // lists TS first; C4 measurements favored the fMP4 source at unchanged quality.
 // Retain TS for devices/streams that cannot start the preferred source.
@@ -8,19 +10,31 @@ export function selectLivePlayback(
   avoidedHosts: string[] = [],
   supports: (codec: string) => boolean = () => false,
   recentHost?: string,
+  requested = 0,
 ) {
   const payload = record(response);
   if (payload.code && payload.code !== 0) throw new Error('Live API: ' + payload.code);
   const playurl = record(record(record(payload.data).playurl_info).playurl);
-  const names: Record<number, string> = {};
-  for (const q of list(playurl.g_qn_desc)) names[num(q.qn)] = str(q.desc);
+  // The global descriptions include tiers unrelated to this room. Only
+  // working HLS candidates contribute choices to the menu.
+  const names = new Map<number, string>();
+  for (const q of list(playurl.g_qn_desc)) {
+    const label = str(q.desc).trim();
+    if (label) names.set(qualityId(q.qn), label);
+  }
+  const tiers = new Set<number>();
+  let best: Live | undefined;
+  let bestScore = -1;
   const order = preferredFormat === 'ts' ? ['ts', 'fmp4'] : ['fmp4', 'ts'];
   for (const format of order) {
     for (const stream of list(playurl.stream)) {
       for (const entry of list(stream.format)) {
         if (entry.format_name !== format) continue;
         for (const codec of list(entry.codec)) {
-          if (!codec.base_url || (codec.codec_name !== 'avc' && !supports(str(codec.codec_name))))
+          if (
+            !str(codec.base_url) ||
+            (codec.codec_name !== 'avc' && !supports(str(codec.codec_name)))
+          )
             continue;
           const infos = list(codec.url_info)
             .map((info) => {
@@ -51,8 +65,19 @@ export function selectLivePlayback(
             avoidedHosts.map((host) => infos.find((item) => item.host === host)).find(Boolean) ||
             infos[0];
           if (!candidate) continue;
+          const qn = qualityId(codec.current_qn);
+          const offered = Array.isArray(codec.accept_qn)
+            ? codec.accept_qn.map(qualityId).filter(Boolean)
+            : [];
+          for (const id of offered) tiers.add(id);
+          if (qn) tiers.add(qn);
+          // Prefer an exact response, then a compatible route that lists
+          // the requested tier. Equal scores preserve the container policy.
+          const score = !requested ? 0 : qn === requested ? 2 : offered.includes(requested) ? 1 : 0;
+          if (score <= bestScore) continue;
+          bestScore = score;
           const { info } = candidate;
-          return {
+          best = {
             url: str(info.host) + str(codec.base_url) + str(info.extra),
             format,
             line: infos.indexOf(candidate) + 1,
@@ -60,14 +85,16 @@ export function selectLivePlayback(
             hasUntriedLine: infos.some(
               ({ host }) => host !== candidate.host && !avoidedHosts.includes(host),
             ),
-            qn: num(codec.current_qn),
-            accept: (Array.isArray(codec.accept_qn) ? codec.accept_qn.map(num) : [])
-              .sort((a, b) => b - a)
-              .map((qn) => ({ qn, label: names[qn] || String(qn) })),
+            qn,
+            accept: [],
           };
         }
       }
     }
   }
-  throw new Error('No playable live HLS stream');
+  if (!best) throw new Error('No playable live HLS stream');
+  best.accept = Array.from(tiers)
+    .sort((a, b) => b - a)
+    .map((qn) => ({ qn, label: names.get(qn) || String(qn) }));
+  return best;
 }

@@ -16,11 +16,17 @@ function engine() {
 }
 const xml = (v: unknown) =>
   String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+function validRange(value: string) {
+  const range = /^(\d+)-(\d+)$/.exec(value);
+  return !!range && Number.isSafeInteger(Number(range[2])) && Number(range[1]) <= Number(range[2]);
+}
 export function representations(dash: Dash) {
   const supported = (r: Track) => {
     if (
       !r?.codecs ||
       !r.baseUrl ||
+      !validRange(r.init) ||
+      !validRange(r.index) ||
       /^(dvh|dva)/i.test(r.codecs) ||
       Number(r.width) > 4096 ||
       Number(r.height) > 2160
@@ -34,7 +40,11 @@ export function representations(dash: Dash) {
     }
   };
   return {
-    video: dash.video.filter(supported).sort((a, b) => b.id - a.id || b.bandwidth - a.bandwidth),
+    video: dash.video
+      .filter(
+        (v) => v.id > 0 && (!dash.accept?.length || dash.accept.includes(v.id)) && supported(v),
+      )
+      .sort((a, b) => b.id - a.id || b.bandwidth - a.bandwidth),
     audio: [
       ...[dash.dolby || []].flat(),
       ...[dash.flac || []].flat(),
@@ -44,7 +54,7 @@ export function representations(dash: Dash) {
 }
 function adaptation(kind: string, rep: Track) {
   const { init, index: idx } = rep;
-  if (!/^\d+-\d+$/.test(init) || !/^\d+-\d+$/.test(idx)) throw Error('音视频分段索引无效');
+  if (!validRange(init) || !validRange(idx)) throw Error('音视频分段索引无效');
   const urls = [rep.baseUrl, ...(rep.backupUrl || [])].filter(Boolean);
   const size =
     kind === 'video'

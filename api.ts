@@ -1,6 +1,12 @@
 import { list, record, num, str } from './src/types';
 import type { Account, Item, Fields, Params, Source, Status } from './src/types';
-import { biliMedia, matchingPage, normalizedTitle } from './src/media/quality';
+import {
+  biliMedia,
+  matchingPage,
+  normalizedTitle,
+  qualityId,
+  webQualities,
+} from './src/media/quality';
 import CookieManager from '@amazon-devices/react-native-cookies__cookies';
 import Storage from '@amazon-devices/react-native-async-storage__async-storage';
 import { formatOf } from './cast/metadata';
@@ -509,6 +515,7 @@ export async function playback(
           }
         },
         recentHost,
+        qn,
       ),
     };
   }
@@ -540,14 +547,15 @@ export async function playback(
       signal,
     );
   }
+  const { accept, support } = webQualities(media);
   const raw = record(media.dash);
-  if (list(raw.video).length && !compat) {
+  if (Array.isArray(raw.video) && raw.video.length && !compat) {
     const tracks = (value: unknown) =>
       list(value).map((r) => {
         const base = record(r.SegmentBase || r.segment_base);
         const backup = r.backupUrl || r.backup_url;
         return {
-          id: num(r.id),
+          id: qualityId(r.id),
           width: num(r.width),
           height: num(r.height),
           bandwidth: num(r.bandwidth),
@@ -564,16 +572,14 @@ export async function playback(
     const optional = (value: unknown) => tracks(Array.isArray(value) ? value : [value]);
     return {
       dash: {
+        accept,
         duration: num(raw.duration),
         video: tracks(raw.video),
         audio: tracks(raw.audio),
         dolby: optional(record(raw.dolby).audio),
         flac: optional(record(raw.flac).audio),
       },
-      support: list(media.support_formats).map((f) => ({
-        quality: num(f.quality),
-        new_description: str(f.new_description),
-      })),
+      support,
     };
   }
   const parts = list(media.durl)
@@ -586,7 +592,7 @@ export async function playback(
         : [],
     }));
   if (!parts.length) throw Error('此内容未返回当前账号可播放的音视频流');
-  return { quality: num(media.quality), parts };
+  return { quality: qualityId(media.quality), support, parts };
 }
 export async function streams(item: Item, signal: AbortSignal) {
   const detail = await videoDetails(item, signal);

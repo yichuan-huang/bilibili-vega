@@ -57,6 +57,7 @@ import {
   displaySize,
   biliMedia,
   namedQuality,
+  vodChoices,
   canFindCastQuality,
 } from './src/media/quality';
 import { representations, attachAdaptive } from './src/media/adaptive';
@@ -187,14 +188,11 @@ export default function Player({
       const source = info && (await playback(info, abort.signal));
       if (abort.signal.aborted) return;
       const videos = source?.dash ? representations(source.dash).video : [];
-      const choices = [...new Set(videos.map((v) => v.id))].map((q) => {
-        const video = videos.find((v) => v.id === q);
-        return {
-          q,
-          label:
-            namedQuality(q, source?.support) || pixels(video?.width, video?.height) || String(q),
-        };
-      });
+      const choices = vodChoices(
+        videos.map((v) => v.id),
+        source?.support,
+        videos,
+      );
       if (choices.length) setManualBv(false);
       setLookup(info && choices.length ? { info, choices } : null);
       setQualityNote(
@@ -651,6 +649,7 @@ export default function Player({
     part.current = 0;
     pending.current = null;
     setAvailable([]);
+    if (!item.directUrl) setQualityNote('');
     setVariants(null);
     setFormat('');
     setGrade('');
@@ -968,18 +967,16 @@ export default function Player({
           const stats = track ?? ('liveTrack' in result ? result.liveTrack : undefined);
           if (stats) nominal.current = { frameRate: stats.frameRate, bandwidth: stats.bandwidth };
           selectVariant.current = 'select' in result ? (result.select ?? null) : null;
-          setAvailable(
-            source.live
-              ? source.live.accept.map((o) => ({ q: o.qn, label: o.label }))
-              : result.options.map((q) => ({
-                  q,
-                  label: namedQuality(q, source?.support) || String(q),
-                })),
-          );
+          if (!source.live)
+            setAvailable(vodChoices(result.options, source.support, source.dash?.video));
           if ('audio' in result) audioChoice.current = result.audio?.id;
           if (track) {
             setTrackSize(pixels(track.width, track.height));
-            setGrade(namedQuality(track.id, source.support));
+            setGrade(
+              namedQuality(track.id, source.support) ||
+                displaySize(pixels(track.width, track.height)) ||
+                String(track.id),
+            );
           }
           if (source.live) {
             checkRoom.current = verifyRoom;
@@ -1044,7 +1041,8 @@ export default function Player({
       parts.current = list;
       setTotal(list.reduce((a, p) => a + p.seconds, 0));
       setFormat('MP4');
-      setGrade(namedQuality(source.quality));
+      setGrade(namedQuality(source.quality, source.support));
+      if (source.quality) setAvailable(vodChoices([source.quality], source.support));
       building = false;
       let at = start || 0,
         n = 0;
@@ -1104,6 +1102,16 @@ export default function Player({
     };
   }, [item.id, item.roomId, retry, broken, atEnd]);
   const choices = alternate.current ? available : lookup?.choices || available;
+  const showingTiers = menu === 'quality' && !item.directUrl && !!format;
+  const preferredLabel =
+    showingTiers && quality ? choices.find((choice) => choice.q === quality)?.label : '';
+  const unavailable =
+    showingTiers && !item.roomId
+      ? lastSource.current?.support
+          ?.filter((f) => f.new_description && !choices.some((choice) => choice.q === f.quality))
+          .map((f) => qualityLabel(f.new_description, prefs.lang))
+          .join(' · ')
+      : '';
   const hasManifestChoices = (variants?.choices?.length || 0) > 1;
   const canLookup = canFindCastQuality(item, variants);
   function openQuality() {
@@ -1306,14 +1314,25 @@ export default function Player({
           </Text>
           {menu === 'quality' && (
             <Text style={{ ...txt, color: C.muted, marginBottom: 18 * s }}>
-              {item.roomId && (
+              {showingTiers && (
                 <Text>
-                  {t('requested')} {quality || t('automatic')} · {t('actual')}{' '}
-                  {liveRecovery.current.actual || t('unknown')} · {t('route')}{' '}
-                  {lastSource.current?.live?.line || '?'}/{lastSource.current?.live?.lines || '?'}{' '}
+                  {t('requested')}{' '}
+                  {quality
+                    ? qualityLabel(preferredLabel || t('unavailable'), prefs.lang)
+                    : t('automatic')}{' '}
+                  · {t('actual')} {qualityLabel(grade || currentQuality, prefs.lang)}
+                  {item.roomId
+                    ? ` · ${t('route')} ${lastSource.current?.live?.line || '?'}/${lastSource.current?.live?.lines || '?'}`
+                    : ''}
                   {'\n'}
                 </Text>
               )}
+              {unavailable ? (
+                <Text>
+                  {t('unavailableTiers')} {unavailable}
+                  {'\n'}
+                </Text>
+              ) : null}
               {statusMessage(qualityNote, prefs.lang) ||
                 (hasManifestChoices
                   ? '可选择自动调整，或固定一个档位。'

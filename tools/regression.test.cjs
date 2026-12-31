@@ -2727,3 +2727,134 @@ test('the selected rate returns on a fresh decoder after ending, without interru
   await act(async () => surface.props.onPressOut());
   assert.equal(second.playbackRate, 1.5);
 });
+
+async function openQualityMenu(tree) {
+  await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+  const buttons = () => tree.root.findAllByType('Pressable');
+  const label = (button) =>
+    button
+      .findAllByType('Text')
+      .map((node) => node.children.join(''))
+      .join('');
+  const press = async (name) => {
+    const button = buttons().find((node) => label(node) === name);
+    assert.ok(button, name);
+    await act(async () => button.props.onPress());
+  };
+  await press('画质');
+  const text = tree.root
+    .findAllByType('Text')
+    .map((node) => node.children.filter((value) => typeof value === 'string').join(''))
+    .join('\n');
+  return { labels: buttons().map(label), text, press };
+}
+
+test('live quality labels come from this room and a stale preference does not cause repeated probes', async (t) => {
+  const { tree, requests, step } = await liveFixture(t, () => {
+    const { live } = liveSource(250);
+    live.accept = [
+      { qn: 250, label: 'Room HD' },
+      { qn: 80, label: 'Room SD' },
+    ];
+    return { live };
+  });
+  await step(95);
+  const { labels, text, press } = await openQualityMenu(tree);
+  assert.match(text, /首选画质 当前不可用 · 当前画质 Room HD/);
+  assert.doesNotMatch(text, /10000|已临时降低画质/);
+  assert.ok(labels.includes('Room HD') && labels.includes('Room SD'));
+  assert.equal(requests.length, 1);
+  assert.equal(storage.get('bilitv.quality.live'), '10000');
+  await press('Room SD');
+  assert.equal(requests.at(-1).q, 80);
+  assert.equal(storage.get('bilitv.quality.live'), '80');
+});
+
+test('DASH, PGC and single-stream playback preserve web labels but only offer delivered, usable representations', async (t) => {
+  storage.clear();
+  const wbi = require('../upstream/wbi');
+  t.mock.method(wbi, 'getWbiKeys', async () => ({}));
+  t.mock.method(wbi, 'signWbi', ({ qn }) => 'qn=' + qn);
+  const web = {
+    accept_quality: [116, 80, 64, 32, 16],
+    accept_description: ['Web 60', 'Web HD', 'Web 720', 'Web SD', 'Web Low'],
+    support_formats: [{ quality: 32, new_description: 'Web 480' }],
+    quality: 64,
+  };
+  const rep = {
+    base_url: 'https://example.invalid/vid',
+    codecs: 'avc1',
+    width: 854,
+    height: 480,
+    mime_type: 'video/mp4',
+    segment_base: { initialization: '0-9', index_range: '10-80' },
+  };
+  const media = {
+    ...web,
+    dash: {
+      duration: 90,
+      video: [
+        { ...rep, id: 137 },
+        { ...rep, id: 116, codecs: 'dvh1' },
+        { ...rep, id: 80, segment_base: {} },
+        { ...rep, id: 64, segment_base: { initialization: '30-10', index_range: '31-70' } },
+        { ...rep, id: 32 },
+        { ...rep, id: 32 },
+        { ...rep, id: '16' },
+      ],
+    },
+  };
+  t.mock.method(global, 'fetch', async (url) => ({
+    ok: true,
+    json: async () => ({
+      code: 0,
+      data: url.includes('pgc/')
+        ? { video_info: media }
+        : url.includes('/wbi/')
+          ? media
+          : { ...web, quality: 16, durl: [{ url: rep.base_url, length: 90000 }] },
+    }),
+  }));
+  const adapt = require('../src/media/adaptive');
+  const signal = new AbortController().signal;
+  const item = { id: 'BV1234567890', cid: 42, title: 'Example' };
+  const source = await api.playback(item, signal);
+  const pgc = await api.playback({ ...item, epid: 13 }, signal);
+  assert.deepEqual(source, pgc);
+  const videos = adapt.representations(source.dash).video;
+  assert.deepEqual(
+    videos.map((v) => v.id),
+    [32, 32, 16],
+  );
+  const single = await api.playback(item, signal, 80, true);
+  assert.equal(single.quality, 16);
+  assert.deepEqual(single.support, source.support);
+  storage.set('bilitv.quality', '80');
+  t.mock.method(api, 'videoDetails', async (value) => value);
+  const requests = [];
+  t.mock.method(api, 'playback', async (value, abort, qn) => {
+    requests.push(qn);
+    return requests.length === 1 ? source : single;
+  });
+  t.mock.method(adapt, 'attachAdaptive', async (v) => {
+    v.readyState = 4;
+    return { video: videos[0], options: videos.map((track) => track.id) };
+  });
+  const tree = await mount(Player, { item, s: 1, close() {}, play() {} });
+  t.after(() => unmount(tree));
+  const menu = await openQualityMenu(tree);
+  assert.match(menu.text, /首选画质 当前不可用 · 当前画质 Web 480/);
+  assert.match(menu.text, /Web 60 · Web HD · Web 720/);
+  assert.deepEqual(
+    menu.labels.filter((text) => text.includes('Web')),
+    ['Web 480', 'Web Low'],
+  );
+  await menu.press('Web Low');
+  assert.deepEqual(requests, [80, 16]);
+  const mp4 = await openQualityMenu(tree);
+  assert.deepEqual(
+    mp4.labels.filter((text) => text.includes('Web')),
+    ['✓ Web Low'],
+  );
+  assert.match(mp4.text, /当前画质 Web Low/);
+});

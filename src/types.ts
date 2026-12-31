@@ -90,6 +90,7 @@ export interface Track {
   lang?: string;
 }
 export type Dash = {
+  accept?: number[];
   duration: number;
   video: Track[];
   audio: Track[];

@@ -1,19 +1,50 @@
 // Keep the playing stream independent of the user's preferred quality.
-import type { Variant, Item, Format, Page } from '../types';
-const names: Record<number, string> = {
-  6: '240P',
-  16: '360P',
-  32: '480P',
-  64: '720P',
-  74: '720P60',
-  80: '1080P',
-  112: '1080P+',
-  116: '1080P60',
-  120: '4K',
-  125: 'HDR',
-  126: '杜比视界',
-  127: '8K',
-};
+import type { Variant, Item, Format, Page, Fields, Track } from '../types';
+import { list, str } from '../types';
+
+export function qualityId(value: unknown) {
+  if (typeof value === 'string' && /^\d+$/.test(value)) value = Number(value);
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
+// The web API can describe premium tiers even when it only sends SD tracks.
+// Keep the original positions until the parallel description array is read.
+export function webQualities(media: Fields) {
+  const labels = new Map<number, string>();
+  for (const f of list(media.support_formats)) {
+    const q = qualityId(f.quality);
+    if (!q || labels.get(q)) continue;
+    labels.set(
+      q,
+      str(f.new_description).trim() || str(f.description).trim() || str(f.display_desc).trim(),
+    );
+  }
+  const descriptions = Array.isArray(media.accept_description) ? media.accept_description : [];
+  const declared = new Map<number, string>();
+  if (Array.isArray(media.accept_quality)) {
+    media.accept_quality.forEach((value, index) => {
+      const q = qualityId(value);
+      if (q && !declared.has(q)) declared.set(q, labels.get(q) || str(descriptions[index]).trim());
+    });
+  }
+  const accept = Array.from(declared.keys());
+  const support = Array.from(accept.length ? declared : labels, ([quality, new_description]) => ({
+    quality,
+    new_description,
+  }));
+  return { accept, support };
+}
+
+export function vodChoices(ids: number[], support: Format[] = [], tracks: Track[] = []) {
+  return [...new Set(ids.map(qualityId).filter(Boolean))].map((q) => {
+    const track = tracks.find((v) => v.id === q);
+    return {
+      q,
+      label:
+        namedQuality(q, support) || displaySize(pixels(track?.width, track?.height)) || String(q),
+    };
+  });
+}
 function pixels(width?: number, height?: number) {
   return width &&
     height &&
@@ -64,9 +95,7 @@ function variantChoices<T extends Variant>(tracks: T[]) {
     );
 }
 function namedQuality(q: number | undefined, support: Format[] = []) {
-  return (
-    support.find((f) => Number(f.quality) === Number(q))?.new_description || names[q || 0] || ''
-  );
+  return support.find((f) => f.quality === q)?.new_description || '';
 }
 function biliMedia(url?: string) {
   const match =

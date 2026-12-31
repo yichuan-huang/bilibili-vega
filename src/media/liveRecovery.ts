@@ -88,6 +88,7 @@ export class LiveRecovery {
     };
   }
   received(live: Live, now: number) {
+    const firstResponse = !this.actual && !this.rerouted && !this.recovering;
     this.rerouted ||= this.recovering || live.line > 1;
     this.progressedAt = undefined;
     this.actual = live.qn;
@@ -100,7 +101,13 @@ export class LiveRecovery {
     this.movedAt = now;
     this.recentWaits.length = 0;
     this.position = 0;
+    // A saved tier from another room is not an upgrade target here. Keep
+    // a real downgrade eligible for recovery, including across a warm return.
     if (!this.preferred) this.preferred = live.qn;
+    if (firstResponse && this.ladder.length && !this.ladder.includes(this.preferred)) {
+      this.preferred = live.qn;
+      this.target = live.qn;
+    }
     if (!this.target) this.target = live.qn;
     if (live.qn < this.preferred) this.target = live.qn;
     const host = new URL(live.url).host;

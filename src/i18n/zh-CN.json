@@ -69,6 +69,7 @@
   "local": "\u672c\u5730\u7eed\u64ad",
   "cloud": "\u8d26\u53f7\u5386\u53f2",
   "unavailable": "\u5f53\u524d\u4e0d\u53ef\u7528",
+  "unavailableTiers": "\u5f53\u524d\u8d26\u53f7\u6216\u8bbe\u5907\u65e0\u6cd5\u64ad\u653e",
   "load": "\u6b63\u5728\u8f7d\u5165\u2026",
   "all": "\u5168\u90e8",
   "reply": "\u67e5\u770b\u56de\u590d",

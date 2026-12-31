@@ -237,7 +237,14 @@ test('Back mounts the preferred cached card before a direction key can reach the
   assert.deepEqual((await snapshot('other'))[0], []);
 });
 test('DASH prioritizes compatible tracks and preserves the high quality choice', () => {
-  const rep = { baseUrl: 'https://example.invalid', codecs: 'avc1', width: 1920, height: 1080 };
+  const rep = {
+    baseUrl: 'https://example.invalid',
+    codecs: 'avc1',
+    width: 1920,
+    height: 1080,
+    init: '0-99',
+    index: '100-150',
+  };
   const result = representations({
     video: [
       { ...rep, id: 80 },
