@@ -3095,3 +3095,73 @@ test('a working intermediate tier retires the previous route after 30 stable sec
   assert.equal(state.recentHost, undefined);
   assert.deepEqual(state.hosts, ['primary.invalid']);
 });
+
+test('live AV1 delivery considers acceleration and keeps the room offers and sole routes', async (t) => {
+  const media = require('@amazon-devices/react-native-w3cmedia');
+  let efficient = false;
+  const caps = t.mock.method(media, 'decodingInfo', async ({ video }) => {
+    assert.match(video.contentType, /av01/);
+    return { supported: true, powerEfficient: efficient };
+  });
+  let offers;
+  const codec = (codec_name, current_qn) => ({
+    codec_name,
+    current_qn,
+    accept_qn: [10000, 400, 250],
+    base_url: '/video.m3u8',
+    url_info: [{ host: 'https://' + codec_name + '.invalid', extra: '?ticket=live' }],
+  });
+  const request = t.mock.method(global, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({
+      code: 0,
+      data: {
+        live_status: 1,
+        playurl_info: {
+          playurl: { stream: [{ format: [{ format_name: 'fmp4', codec: offers }] }] },
+        },
+      },
+    }),
+  }));
+  async function pick(q) {
+    return (await api.playback({ roomId: 7 }, new AbortController().signal, q)).live;
+  }
+  offers = [codec('avc', 250), codec('av1', 400)];
+  assert.equal((await pick(0)).qn, 250);
+  assert.equal(caps.mock.callCount(), 0);
+  const safe = await pick(400);
+  assert.equal(safe.qn, 250);
+  assert.equal(safe.url, 'https://avc.invalid/video.m3u8?ticket=live');
+  assert.deepEqual(
+    safe.accept.map((x) => x.qn),
+    [10000, 400, 250],
+  );
+  assert.equal(request.mock.callCount(), 2);
+  efficient = true;
+  assert.equal((await pick(400)).url, 'https://av1.invalid/video.m3u8?ticket=live');
+  efficient = false;
+  offers.push(codec('hevc', 400));
+  assert.equal((await pick(400)).url, 'https://hevc.invalid/video.m3u8?ticket=live');
+  offers = [codec('av1', 400)];
+  assert.equal((await pick(400)).qn, 400);
+  offers.push(codec('avc', 250));
+  caps.mock.mockImplementation(async () => {
+    throw Error('unavailable');
+  });
+  assert.equal((await pick(400)).qn, 250);
+  assert.equal(request.mock.callCount(), 6);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let began;
+  const checking = new Promise((resolve) => {
+    began = resolve;
+  });
+  caps.mock.mockImplementation(() => {
+    began();
+    return new Promise(() => {});
+  });
+  const slow = pick(400);
+  await checking;
+  t.mock.timers.tick(500);
+  assert.equal((await slow).qn, 250);
+  assert.equal(request.mock.callCount(), 7);
+});

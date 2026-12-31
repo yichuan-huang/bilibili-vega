@@ -10,7 +10,7 @@ import {
 import CookieManager from '@amazon-devices/react-native-cookies__cookies';
 import Storage from '@amazon-devices/react-native-async-storage__async-storage';
 import { extras } from './src/profile';
-import { MediaSource } from '@amazon-devices/react-native-w3cmedia';
+import { MediaSource, decodingInfo } from '@amazon-devices/react-native-w3cmedia';
 import { sourceRate } from './src/media/statistics';
 import { selectLivePlayback } from './upstream/liveStream';
 import { getWbiKeys, signWbi } from './upstream/wbi';
@@ -441,6 +441,38 @@ export class LiveEnded extends Error {
   }
 }
 export const LIVE = 'https://api.live.bilibili.com';
+const LIVE_AV1 = 'video/mp4; codecs="av01.0.08M.08"';
+
+// The simulator accepts the AV1 MIME type but can fail to decode a live
+// segment. Probe a baseline configuration only when AV1 would win selection.
+// The sample dimensions never supply a quality label or limit a stream.
+async function acceleratedLiveAv1() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const info = await Promise.race([
+      decodingInfo({
+        type: 'media-source',
+        video: {
+          contentType: LIVE_AV1,
+          width: 1280,
+          height: 720,
+          bitrate: 2500000,
+          framerate: 30,
+          hasAlphaChannel: false,
+        },
+      } as Parameters<typeof decodingInfo>[0]),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), 500);
+      }),
+    ]);
+    return !!info?.supported && info.powerEfficient;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function roomOffline(room: number, signal: AbortSignal) {
   const result = await data('/room/v1/Room/room_init', { id: room }, signal, LIVE);
   return result.live_status === 0 || result.live_status === 2;
@@ -501,25 +533,32 @@ export async function playback(
       LIVE,
     );
     if (res.live_status !== undefined && num(res.live_status) !== 1) throw new LiveEnded();
-    return {
-      live: selectLivePlayback(
+    const select = (preferOtherCodecs: boolean) =>
+      selectLivePlayback(
         { data: res },
         liveFormat,
         avoided,
         (codec) => {
-          const supported =
-            codec === 'hevc' ? 'hvc1.1.6.L120.B0' : codec === 'av1' ? 'av01.0.08M.08' : '';
-          if (!supported) return false;
+          const mime =
+            codec === 'hevc'
+              ? 'video/mp4; codecs="hvc1.1.6.L120.B0"'
+              : codec === 'av1'
+                ? LIVE_AV1
+                : '';
+          if (!mime) return false;
           try {
-            return MediaSource.isTypeSupported('video/mp4; codecs="' + supported + '"');
+            if (!MediaSource.isTypeSupported(mime)) return false;
+            return codec === 'av1' && preferOtherCodecs ? 'fallback' : true;
           } catch {
             return false;
           }
         },
         recentHost,
         qn,
-      ),
-    };
+      );
+    const live = select(false);
+    if (live.codec === 'av1' && !(await acceleratedLiveAv1())) return { live: select(true) };
+    return { live };
   }
   let media: Fields;
   if (item.epid) {

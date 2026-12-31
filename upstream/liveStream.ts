@@ -8,7 +8,7 @@ export function selectLivePlayback(
   response: unknown,
   preferredFormat = 'fmp4',
   avoidedHosts: string[] = [],
-  supports: (codec: string) => boolean = () => false,
+  supports: (codec: string) => boolean | 'fallback' = () => false,
   recentHost?: string,
   requested = 0,
 ) {
@@ -31,11 +31,9 @@ export function selectLivePlayback(
       for (const entry of list(stream.format)) {
         if (entry.format_name !== format) continue;
         for (const codec of list(entry.codec)) {
-          if (
-            !str(codec.base_url) ||
-            (codec.codec_name !== 'avc' && !supports(str(codec.codec_name)))
-          )
-            continue;
+          const name = str(codec.codec_name);
+          const support = name === 'avc' || supports(name);
+          if (!str(codec.base_url) || !support) continue;
           const infos = list(codec.url_info)
             .map((info) => {
               try {
@@ -71,13 +69,15 @@ export function selectLivePlayback(
             : [];
           for (const id of offered) tiers.add(id);
           if (qn) tiers.add(qn);
-          // Prefer an exact response, then a compatible route that lists
-          // the requested tier. Equal scores preserve the container policy.
-          const score = !requested ? 0 : qn === requested ? 2 : offered.includes(requested) ? 1 : 0;
+          // Keep fallback codecs usable in rooms with no alternative. Within
+          // each group prefer actual delivery, then a matching offer.
+          const match = !requested ? 0 : qn === requested ? 2 : offered.includes(requested) ? 1 : 0;
+          const score = (support === 'fallback' ? 0 : 3) + match;
           if (score <= bestScore) continue;
           bestScore = score;
           const { info } = candidate;
           best = {
+            codec: name,
             url: str(info.host) + str(codec.base_url) + str(info.extra),
             format,
             line: infos.indexOf(candidate) + 1,

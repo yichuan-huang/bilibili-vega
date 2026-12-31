@@ -98,6 +98,7 @@ export type Dash = {
   flac?: Track[];
 };
 export type Live = {
+  codec?: string;
   recovering?: boolean;
   resumingBackup?: boolean;
   startupDeadline?: number;

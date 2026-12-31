@@ -118,6 +118,7 @@ const mocks = {
     VideoPlayer,
     KeplerVideoSurfaceView: 'Surface',
     MediaSource: { isTypeSupported: () => true },
+    decodingInfo: async () => ({ supported: true, powerEfficient: true }),
   },
   '@amazon-devices/react-native-svg': {},
   '../src/NativeCast': native,
