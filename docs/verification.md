@@ -9,6 +9,7 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 - **Seek previews.** A single 10 × 10 [preview sheet](#isolating-the-seek-preview-image) accounted for a 49.44 MiB native allocation. A smaller request reduced this to [3.52 MiB](#comparing-smaller-preview-sheets) in the diagnostic build. On the [unmodified packages](#build-148-and-143-seek-preview-comparison), 148 used 40.68–54.77 MB less than 143 after three different exits. At 15 seconds on Home, PSS was still 153.64, 163.02 and 179.69 MB. The actual seek, cancellation, preview movement and confirmation on return passed. Each build had one unavailable picture pair.
 - **Catalog and live playback.** Delaying the video SDK import cut [catalog-only background PSS](#build-143-and-140-catalog-comparison) to 113–115 MB on 143. The benefit ends once media loads. A [public room on 148](#build-148-public-live-return) had 154.41 MB PSS after 58 seconds on Home. Automatic return took 2.003 seconds. All 132 media checks and five picture pairs passed.
 - **Sustained HLS.** After three short casts, [30 minutes of the same stream](#build-148-sustained-hls) passed 1,800 media checks and 30 picture pairs. Main PSS at 58 seconds on Home was 161.79 MB, down 11.06 MB from 117 and within 0.06 MB of 140. After the third short cast it was already 158.54 MB.
+- **Anonymous memory.** In a [separate C++ diagnostic](#page-residency-after-updateend), 90.32% of the newly resident page positions that remained on return overlapped estimated free blocks at the ends of secondary heaps. The checked regions covered 71.85% of secondary PSS. Most of the positions first appeared early in playback. [An independent run](#excluding-regions-with-inconsistent-page-counts) also found a high share at the free ends. The exact allocating function remains unknown. Keep the [current language boundaries](../Architecture.md#language-choice-for-memory-work).
 
 **Earlier controls on [build 140](#local-build-140)** used source `a0530d7`.
 
@@ -3132,3 +3133,31 @@ Across the 12 pre-render readings, first to last, main PSS moved from 132.45 to 
 | 12 | 77.96% | 459 | 648 | 384 | 27.43 |
 
 These are 4 KiB page positions within the 30 of 31 regions that matched PSS and private dirty throughout each selected interval. Of 2,606 new positions, **2,256 (86.57%)** overlapped the estimated free blocks at heap ends on return. Another 2,056 positions disappeared, so the net rise across those intervals was only 550 pages. Of the 2,606 new positions, 1,334 first appeared before the first large append, 12 across the synchronous write, 804 between its updateend and the 5.2 s checkpoint, 191 later by Home and 265 during exit or before the next render. There were 2,549 with no later observed gap in their own interval. Counts include concurrent work. Do not extrapolate from these three later visits to the excluded early visits, the other regions or another device. Repeat with a different sampling point after the write.
+
+### Page residency after updateend
+
+Built 152 from a separate temporary archive with the same command and `BUILD_NUMBER=152`. Strict application types, ABI, VPT and all 16 package entries passed. Local AArch64 SHA-256 `a2b121700c9287bdd00811ba00ec487f608ea7e6dccc6d0d74cc40532760ba1b`. Used the same recognition rules and [12-visit test](#excluding-regions-with-inconsistent-page-counts) in a fresh guest. After the two pre-call readings, replaced the immediate post-call sample with the first updateend. Added a reading scheduled 1.2 s after that event. The 5.2 s reading still starts its timer when releasing the first held response. These are observation intervals, not per-function execution times.
+
+The alternating-page control passed again. During the initial play, the 1.2 s, 5.2 s and Home samples each included an extra aligned 8 MiB region with 12 KiB resident. No allocator extent of the same size. It was absent after synchronous release. Excluded that visit without changing the match rules. It also lacked a previous return baseline.
+
+The other **11 visits** matched all 12 allocator snapshots apiece. The offline check independently reproduced the candidate interior sizes for all 141 matched observations out of 144. Each first response hold contained exactly one 1,322,910-byte fragment. For page transitions, 29 or 30 regions per interval out of 31 agreed with private dirty and PSS at every comparison, including the previous return. Their combined PSS at the endpoints was 369,384 of 514,096 KiB (71.85%). Coverage within individual returns was 44.30–77.94%. Each remaining series also reconciled its page gains and losses against separately accumulated PSS totals at every step.
+
+| First observed appearance of pages still present on return | 4 KiB page positions | Of these, inside estimated free blocks at heap ends on return |
+| --- | ---: | ---: |
+| Previous return to first media request | 65 | 37 |
+| Request to first response hold | 710 | 673 |
+| Hold through both pre-call samples | 95 | 65 |
+| First large write through its updateend | 109 | 41 |
+| Updateend to the 1.2 s sample | 7,301 | 6,534 |
+| Next interval to the 5.2 s sample | 2,075 | 1,987 |
+| Remaining playback to Home | 673 | 622 |
+| Home through synchronous release | 487 | 474 |
+| First trim through the next pre-render sample | 36 | 0 |
+| **Total over selected intervals** | **11,551** | **10,433** |
+
+- Of the 11,551 new positions, **10,433 (90.32%)** were inside the estimated interiors. This share ranged from 71.5% to 94.4% across visits. On return 12, 27.26 MiB of 41.36 MiB in the selected regions fell inside those interiors. They are free under the [allocator layout assumptions](simulator.md#checking-the-same-heap-pages-across-returns). This is not a measurement of safe or immediately available reclamation.
+- **9,376 (81.17%)** first appeared between updateend and the 5.2 s sample. That interval accounted for a majority on 10 of 11 visits. By the last observed transition to resident, the same window accounted for 9,318 (80.67%). There was no intervening observed gap for 11,467 of the new positions. The two consecutive pre-call readings differed by 23 positions across the 11 intervals.
+- Another 5,147 positions disappeared. The difference was 6,404 positions (25.02 MiB) summed across the selected intervals. A page can recur over several visits. The comparison set varies, so this is not the change in a single fixed set from the first visit to the last. The separate whole-process pre-render readings rose from 131.06 to 158.82 MiB, the matched secondary heap PSS from 27.76 to 53.26 MiB and allocator bytes in use from 25.45 to 28.11 MiB.
+- Both this run and [151](#excluding-regions-with-inconsistent-page-counts) find a high share at the free ends. The timing split differs, especially for the periods before the first large write. Only three later visits on 151 qualified, with different sample timing. Neither experiment identifies a unique caller. Concurrent downloads, JS and native media work can all run in the highlighted interval.
+
+All 156 one-second media checks and 25 changing picture pairs passed with no rejected black captures. Three of 12 Home observations at ten seconds met the target. Main PSS ranged from 131.12 to 160.07 MiB and ended at 158.76 MiB. All flags cleared by 1.975 s. All automatic returns kept the process. Back restored the card. No observed matching warnings or incident files.
