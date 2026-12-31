@@ -593,7 +593,7 @@ function liveSource(qn, host = 'primary') {
     },
   };
 }
-async function liveFixture(t, fetchSource, preference = 10000, isBuffering = () => false) {
+async function liveFixture(t, fetchSource, preference = 10000, isBuffering = () => false, adapter) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 100000 });
   storage.clear();
   storage.set('bilitv.quality.live', String(preference));
@@ -612,7 +612,8 @@ async function liveFixture(t, fetchSource, preference = 10000, isBuffering = () 
   const loads = [];
   const deadlines = [];
   const adapt = require('../src/media/adaptive');
-  t.mock.method(adapt, 'attachAdaptive', async (v, source) => {
+  t.mock.method(adapt, 'attachAdaptive', async (v, source, _qn, _at, register) => {
+    if (adapter) register(adapter);
     loads.push(source.live.qn);
     deadlines.push(source.live.startupDeadline);
     v.readyState = 4;
@@ -637,6 +638,64 @@ async function liveFixture(t, fetchSource, preference = 10000, isBuffering = () 
   };
   return { first, loads, deadlines, requests, step, tree };
 }
+
+test('Back closes the live menu first and starts shutdown before the surface unmounts', async (t) => {
+  const { first, requests, tree } = await liveFixture(t, () => liveSource(10000));
+  const release = t.mock.method(first, 'deinitialize');
+  const pause = t.mock.method(first, 'pause');
+  const surface = tree.root.findByType('Surface');
+  await act(async () => surface.props.onSurfaceViewCreated('live'));
+  const back = events.listeners('hardwareBackPress').at(-1);
+  await act(async () => events.emit('remote', { eventType: 'up', eventKeyAction: 0 }));
+  await act(async () => {
+    assert.equal(back(), true);
+  });
+  assert.equal(release.mock.callCount(), 0);
+  assert.equal(requests.at(-1).signal.aborted, false);
+  await act(async () => {
+    assert.equal(back(), false);
+  });
+  assert.equal(pause.mock.callCount(), 1);
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(requests.at(-1).signal.aborted, true);
+  await act(async () => {
+    surface.props.onSurfaceViewDestroyed('live');
+    back();
+  });
+  await unmount(tree);
+  assert.equal(pause.mock.callCount(), 1);
+  assert.equal(release.mock.callCount(), 1);
+});
+
+test('Home can still take over a live adapter draining after Back', async (t) => {
+  const { pendingMediaRelease, releaseForBackground } = require('../src/media/lifetime');
+  let finish;
+  const drain = new Promise((resolve) => (finish = resolve));
+  const destroy = t.mock.fn(() => drain);
+  const { first, tree } = await liveFixture(
+    t,
+    () => liveSource(10000),
+    10000,
+    () => false,
+    { destroy },
+  );
+  const sync = t.mock.method(first, 'deinitializeSync');
+  const asyncRelease = t.mock.method(first, 'deinitialize');
+  try {
+    await act(async () => {
+      events.listeners('hardwareBackPress').at(-1)();
+      assert.equal(destroy.mock.callCount(), 1);
+      releaseForBackground();
+    });
+  } finally {
+    finish();
+    await pendingMediaRelease();
+  }
+  await unmount(tree);
+  assert.equal(destroy.mock.callCount(), 1);
+  assert.equal(sync.mock.callCount(), 1);
+  assert.equal(asyncRelease.mock.callCount(), 0);
+});
 
 async function mediaError(player) {
   await act(async () => {

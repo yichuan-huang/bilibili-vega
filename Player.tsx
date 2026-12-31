@@ -132,6 +132,7 @@ export default function Player({
     liveDeadline = useRef<number | null>(null),
     upgrade = useRef<Source | null>(null),
     checkRoom = useRef<(() => void) | null>(null),
+    leaveLive = useRef<(() => void) | null>(null),
     livePicker = useRef<{ pick: (q: number) => void; cancel: () => void } | null>(null),
     speed = useRef(1);
   const [trackSize, setTrackSize] = useState(''),
@@ -424,6 +425,9 @@ export default function Player({
         show();
         return true;
       }
+      // Start draining the stream while the surface still exists. Let the
+      // navigator handle Back immediately, even if native shutdown is slow.
+      leaveLive.current?.();
       return false;
     });
     return () => sub.remove();
@@ -1156,7 +1160,11 @@ export default function Player({
         );
       }
     });
-    return () => {
+    let retired = false;
+    const retire = () => {
+      if (retired) return;
+      retired = true;
+      leaveLive.current = null;
       alive = false;
       checkRoom.current = null;
       livePicker.current = null;
@@ -1181,6 +1189,8 @@ export default function Player({
       lastSource.current = null;
       selectVariant.current = null;
     };
+    if (item.roomId) leaveLive.current = retire;
+    return retire;
   }, [item.id, item.roomId, retry, broken, atEnd]);
   const choices = alternate.current ? available : lookup?.choices || available;
   const showingTiers = menu === 'quality' && !item.directUrl && !!format;
