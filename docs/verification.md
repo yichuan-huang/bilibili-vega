@@ -2941,3 +2941,71 @@ Home first showed background with zero flags at 1.908 s. PSS was 148.29 MiB at 1
 Two of three DASH picture pairs changed. The last pair was unavailable after five all-black central samples. Reopened the same episode, checked the clock, moved the seek preview to 66 s and confirmed. An initial attempt to find the preview by focus had timed out, so the rerun checked the visible menu state before sending the key. With the controls visible, the clock went from 68 to 108 s across 41 full media checks. None of the 41 repeat captures was all black. Consecutive central regions remained identical at 84–95 s and changed again at 96 s, consistent with [the earlier still interval](#half-an-hour-without-live-overlays) and [the frame counter check](#isolating-catalog-images). The unavailable picture pair remains a missing observation.
 
 **Unexpected retention after preview and seek.** At about 3.7 s after Back the app reported 232.32 MiB PSS. Once idle it was still at 215.24 MiB. The next Home cleared flags by 0.402 s and left 215.09 MiB (**225.54 MB**) PSS and 191.09 MiB USS at 10 and 58 s. No matching warning or incident files. The session included prior live and on-demand playback, a preview, an actual seek and 41 additional captures. Isolate the preview separately before assigning a cause.
+
+### Isolating the seek preview image
+
+Private 144 used source `78f01df`, numeric native mapping snapshots, the same 142 collector and a selector served on loopback. Added measurement points on preview open, image load, preview dismissal and about 1.86 s later. Ran `docker compose run --build --rm -T -e BUILD_NUMBER=144 -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Application types, ABI, VPT and 16 entries passed. SHA-256 `267feaf0292f0789acca7d3a85a47d52baa8b7f46bfd6e1e516c31b3b752eb3d`. No SDK probes or selectors in the product.
+
+From a fresh guest on each run, opened the public DASH episode through Search, waited for normal playback and pressed Right four times. The first target was 23 s and the last was 53 s. Kept the preview on the last tile for two numeric crop checks. Canceled with Back, verified playback around 26 s, then exited to Popular without confirming a seek. Waited over eight seconds on the grid before Home. Compared the ordinary Image component to FastImage with the same source, HTTP cache policy, unchanged tile layout and a memory purge 550 ms after dismissal.
+
+| 144, MiB | Ordinary preview | FastImage with delayed purge |
+| --- | ---: | ---: |
+| External PSS before / during preview | 142.80 / 195.98 | 142.56 / 195.61 |
+| Direct allocator mappings before / on load | 2.48 / 51.92 | 2.64 / 52.08 |
+| Direct mappings 1.86 s after cancel | 51.92 | 2.64 |
+| PSS at the same snapshot | 196.26 | 147.09 |
+| PSS after Back to the grid | 197.58 | 148.05 |
+| PSS / USS at 15 s on Home | 197.55 / 172.48 | 148.08 / 122.27 |
+| PSS at 15 s on Home in MB | 207.15 | 155.27 |
+
+**One decoded image accounts for a separate retention spike.** The preview is one tile of a 10 × 10 sheet. Image reported 4,800 × 2,700 pixels. At four bytes per pixel that is 51,840,000 bytes or 49.44 MiB. In both cases a single additional direct allocation of that size appeared on image load. FastImage reported layout dimensions of 2,304 × 1,296 but the allocation was just as large. Only the latter returned to its earlier direct-mapping size. Its 15-second PSS was 49.47 MiB lower. This also reproduces the increase with no committed seek or repeated screen capture loop. The two preview regions had the same measured luminance deviation (14.239) and were stable while waiting. The playback images changed on both sides of cancel. Both profiles returned to the same card with no media flags. No observed player or cleanup warnings and no incident files.
+
+**Direct Home from the open preview still failed the memory target.** Reopened the episode on the FastImage profile. With the preview visible, moved from 86 to 226 s with 14 Right presses and back with 14 Left presses. The center of the preview changed and then matched the original. Home left PSS at 198.84 MiB (208.50 MB) at 15 s even though the memory purge promise had completed. At the start of the next active callback, the allocator still reported 52.08 MiB of direct mappings, but the subsequent mapping scan already saw total PSS of 149.51 MiB. These observations are sequential and can straddle release. The confirmation prompt held at zero flags. OK resumed in 2.002 s, the 12 checks were complete and Back restored the grid. Test reducing the actual decoded source size before relying on purge timing.
+
+### Changing the seek image request and purge timing
+
+Used the same private 144 AArch64 Docker command, replacing the build number. Both archives retained numeric-only counters, the same guest release check and cover rendering. 145 added a delayed purge control and classifications of the preview address. 146 could also test width requests on unsigned JPEG sheet paths on the image host and retry the unmodified image on failure. No media or thumbnail addresses in the reports. Application types, VPT, ABI and 16 entries passed.
+
+| Diagnostic | SHA-256 |
+| --- | --- |
+| 145 | `2789fdff4f9d49822e727d86a3a6894284a73150469a0b50bc46b728cdeb52f9` |
+| 146 | `c374550f8b252e4ad471db12df82e16ddbe50f9b571ace38f19316c3839235fe` |
+
+On 145, the test sheet failed the catalog's path condition. No width request was sent. Repeating the cancellation case gave **2.48 → 51.92 → 2.48 MiB** of direct mappings before, on load and after dismissal. After Back and Home, PSS was 146.80 MiB at 15 s. Use this as another check of the purge with the full image.
+
+On fresh profiles, opened the same episode. Pressed Right four times to show the preview, then Right 14 more times and Left 14 times. Each later target showed a different tile. Returning to the original target restored the same tile. Used Home while the preview was still open. In the delay test only, repeated the ordinary purge after the pending media release completed, while still hidden. Its setup overlapped a host build. The smaller-request trials did not use that extra purge.
+
+| Observed value | 145 extra purge, original | 146 width 2,400 | 146 width 1,920 |
+| --- | ---: | ---: | ---: |
+| Increment in direct mappings on image load (MiB) | 49.44 | 12.36 | 7.91 |
+| Approximate time between open and load markers (s) | 0.51 | 2.95 | 2.84 |
+| Direct mappings at Home (MiB) | 51.92 | 15.00 | 10.55 |
+| Main PSS at 15 s on Home (MiB) | 183.49 | 147.69 | 149.89 |
+| Main PSS at 15 s in MB | 192.40 | 154.87 | 157.17 |
+| Main PSS at the confirmation prompt (MiB) | 134.13 | 135.52 | 142.13 |
+| OK to full flags (s) | 2.506 | 2.508 | 3.000 |
+
+Both purge calls on the original completed but the large allocation remained during Home. With width requests the observed increments correspond to 2,400 × 1,350 and 1,920 × 1,080 at four bytes per pixel. Both avoided the original fallback. Width 1,920 cut this single allocation by about 84%. The last guest began with higher PSS than the other two. Do not infer a ranking from total PSS in these different processes. The load markers include metadata, network, decoding and log collection. They are neither server timings nor guarantees.
+
+Reopened the episode in the 1,920 profile and confirmed a seek to 112 s. The load marker arrived about 0.31 s after the preview marker, with a host build still in progress. A repeated request can be faster, but cache status was not recorded. The clock reached 117 s, both sampled picture pairs changed and Back restored the grid. On this second decode, direct mappings stayed at 2.64 MiB. In-use allocator bytes rose from 47.52 to 55.77 MiB and fell from 56.70 to 48.57 MiB between dismissal and the delayed reading. On the later Home, matched secondary heap PSS was 59.75 MiB and total PSS 167.93 MiB (176.09 MB). The two profiles of one image allocation show why counting only direct mappings will miss some later increases. No claim of a fixed allocator threshold. No incident files or observed player or trim warnings.
+
+### Comparing smaller preview sheets
+
+Built private 147 from the same base as 146 and the same AArch64 Docker command, with `BUILD_NUMBER=147`. Application types, ABI, VPT and all 16 entries passed. SHA-256 `272187917c37cf3e7091bc8638833d8021e1f1af28406fd11c70250d725fab61`. Recorded event order in the player and at the root. Used the [same open-preview Home sequence](#changing-the-seek-image-request-and-purge-timing) on fresh profiles. No concurrent builds during these measurements.
+
+| 147, open preview | Original with blur listener | Width 1,600 | Width 1,280 |
+| --- | ---: | ---: | ---: |
+| First and later target (s) | 48 / 188 | 49 / 189 | 48 / 188 |
+| PSS before showing preview (MiB) | 143.11 | 142.28 | 142.10 |
+| Change in direct mappings on load (MiB) | 49.44 | 5.49 | 3.52 |
+| Approximate open to load markers (s) | 0.51 | 1.52 | 1.02 |
+| PSS at 15 s Home (MiB) | 191.65 | 144.91 | 143.01 |
+| PSS at 15 s Home (MB) | 200.96 | 151.95 | 149.96 |
+| PSS at the confirmation prompt (MiB) | 142.40 | 139.55 | 139.64 |
+| OK to full playback flags (s) | 3.253 | 2.502 | 2.507 |
+
+The first profile attempted to unmount the image on blur. All three profiles reported the background callback, overlay unmount and active callback in that order. No earlier blur or reconfigure callback was observed. Do not rely on those events. In each run the image region changed on moving ahead and matched the original after moving back, playback waited for confirmation, all 12 checks after confirmation were full, and Back returned to the first Popular card. No matching warnings or incident files. Only the narrowest preview crossed the threshold, with just 0.04 MB to spare in that run. This is within ordinary variation.
+
+**Choice in `6f66f8a5b0c9f5473476b71d7c80fc5036e77f37`.** Request a width of 1,280 for eligible 10 × 10 JPEG preview sheets. This gives 128 × 72 source pixels per tile in the tested episode, with the same on-screen crop and positioning. It trades thumbnail detail and potentially slower initial loading for about 93% less decoded storage. Playback requests and the on-screen seek time do not depend on thumbnail success. Keep unrecognized or already transformed URLs unchanged. Retry the original if the smaller image fails. The larger footprint can recur on those paths. Release the memory cache when the image source changes or the sheet unmounts. Unlike the timed diagnostic, the app uses a React cleanup to cover dismissals and immediate exits. No delayed task can fire after navigation, and movement within a sheet keeps the same source.
+
+The three original seek image tests first failed, then passed. Added another test for unrecognized and already transformed URLs, other grids and untrusted hosts. Ran `node --require ./tools/register.cjs --test --test-name-pattern='seek preview|seek sheet' tools/client.test.cjs` (4/4), `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak`. All passed with 44 known vendor diagnostics, 14 + 109 + 38 passing tests and zero skips. Verify the release timing and the open-preview path separately in the uninstrumented app.
