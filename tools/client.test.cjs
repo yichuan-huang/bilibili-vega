@@ -509,6 +509,117 @@ test('long press opens the card menu without activating playback', async () => {
   await unmount(tree);
 });
 
+function previewProps(image, preview = 12) {
+  return {
+    s: 1,
+    total: 200,
+    preview,
+    prefs: { danmaku: false },
+    extra: { shot: { image, index: [], img_x_len: 10, img_y_len: 10 } },
+  };
+}
+
+async function previewLayout(tree) {
+  const root = tree.root.findAllByType('View').find((v) => v.props.onLayout);
+  await act(async () =>
+    root.props.onLayout({ nativeEvent: { layout: { width: 1000, height: 560 } } }),
+  );
+}
+
+test('seek previews move within a sheet and preserve URLs with a query', async (t) => {
+  const Overlay = require('../Overlay').default;
+  const images = require('@amazon-devices/react-native-fast-image');
+  const clear = t.mock.method(images, 'clearMemoryCache');
+  const urls = ['https://i0.hdslb.com/bfs/videoshot/test.jpg?v=1', '//test.bilivideo.com/a.jpg'];
+  const tree = await mount(Overlay, previewProps(urls));
+  t.after(() => unmount(tree));
+  const move = (time) =>
+    act(async () => tree.update(React.createElement(Overlay, previewProps(urls, time))));
+  const sheet = () => tree.root.findByType('Cover');
+  await previewLayout(tree);
+  assert.deepEqual(sheet().props.source, { uri: urls[0], cache: 'web' });
+  assert.equal(sheet().props.resizeMode, 'stretch');
+  assert.equal(sheet().props.style.left, -480);
+  assert.equal(sheet().props.style.top, -135);
+  const first = sheet();
+  const source = first.props.source;
+  await move(53);
+  assert.equal(sheet(), first);
+  assert.equal(sheet().props.source, source);
+  assert.equal(sheet().props.style.left, -720);
+  assert.equal(sheet().props.style.top, -675);
+  assert.equal(clear.mock.callCount(), 0);
+  await move(112);
+  assert.equal(sheet().props.source.uri, 'https://test.bilivideo.com/a.jpg');
+  await move(null);
+  assert.equal(tree.root.findAllByType('Cover').length, 0);
+});
+
+test('seek preview uses a smaller JPEG sheet and falls back once on a load error', async (t) => {
+  const Overlay = require('../Overlay').default;
+  const uri = 'https://images.hdslb.com/archive/videoshot.jpg';
+  const tree = await mount(Overlay, previewProps([uri]));
+  t.after(() => unmount(tree));
+  const sheet = () => tree.root.findByType('Cover');
+  assert.equal(tree.root.findAllByType('Cover').length, 0);
+  await previewLayout(tree);
+  assert.deepEqual(sheet().props.source, { uri: uri + '@1280w.jpg', cache: 'web' });
+  const style = sheet().props.style;
+  await act(async () => sheet().props.onError());
+  assert.deepEqual(sheet().props.source, { uri, cache: 'web' });
+  assert.deepEqual(sheet().props.style, style);
+  assert.equal(sheet().props.onError, undefined);
+});
+
+test('seek preview only rewrites known sheet formats and hosts', async (t) => {
+  const Overlay = require('../Overlay').default;
+  const uri = 'https://images.hdslb.com/archive/videoshot.jpg';
+  const tree = await mount(Overlay, previewProps([uri], null));
+  t.after(() => unmount(tree));
+  await previewLayout(tree);
+  for (const [url, rows] of [
+    [uri, 5],
+    [uri + '@640w.jpg', 10],
+    [uri + '#preview', 10],
+    [uri.replace('hdslb', 'bilivideo'), 10],
+    [uri.replace('.jpg', '.webp'), 10],
+    [uri.replace('videoshot', 'cover'), 10],
+  ]) {
+    const props = previewProps([url]);
+    props.extra.shot.img_y_len = rows;
+    await act(async () => tree.update(React.createElement(Overlay, props)));
+    const sheet = tree.root.findByType('Cover');
+    assert.equal(sheet.props.source.uri, url);
+    assert.equal(sheet.props.onError, undefined);
+  }
+  const other = previewProps(['https://images.hdslb.com.example.invalid/videoshot.jpg']);
+  await act(async () => tree.update(React.createElement(Overlay, other)));
+  assert.equal(tree.root.findAllByType('Cover').length, 0);
+});
+
+test('seek sheet cleanup follows the displayed image and never the playback clock', async (t) => {
+  const Overlay = require('../Overlay').default;
+  const urls = ['https://images.hdslb.com/first.jpg', 'https://images.hdslb.com/next.jpg'];
+  const images = require('@amazon-devices/react-native-fast-image');
+  const clear = t.mock.method(images, 'clearMemoryCache');
+  const tree = await mount(Overlay, previewProps(urls, null));
+  const move = (time) =>
+    act(async () => tree.update(React.createElement(Overlay, previewProps(urls, time))));
+  await previewLayout(tree);
+  await move(22);
+  await move(37);
+  assert.equal(clear.mock.callCount(), 0);
+  await move(102);
+  assert.equal(clear.mock.callCount(), 1);
+  await move(null);
+  assert.equal(clear.mock.callCount(), 2);
+  await move(null);
+  await move(3);
+  assert.equal(clear.mock.callCount(), 2);
+  await unmount(tree);
+  assert.equal(clear.mock.callCount(), 3);
+});
+
 test('remote preview and repeated long presses preserve the original speed', () => {
   const { SpeedHold, jump } = require('../src/media/remote');
   const hold = new SpeedHold();

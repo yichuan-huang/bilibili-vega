@@ -2003,7 +2003,7 @@ test('cover cleanup failures cannot interrupt playback or Home', async (t) => {
   assert.equal(clear.mock.callCount(), 2);
   assert.equal(tree.root.findAllByType('Surface').length, 0);
   assert.equal(
-    log.mock.calls.filter((c) => c.arguments[0] === 'Cover cleanup unavailable').length,
+    log.mock.calls.filter((c) => c.arguments[0] === 'Image cleanup unavailable').length,
     2,
   );
   assert.ok(!log.mock.calls.some((c) => c.arguments.join(' ').includes('private fixture')));

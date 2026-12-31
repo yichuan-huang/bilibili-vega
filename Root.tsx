@@ -2,7 +2,7 @@ import type { Item, ViewKey, ViewState, Results } from './src/types';
 import type { Prefs } from './presentation';
 import { errorText } from './src/types';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import FastImage from '@amazon-devices/react-native-fast-image';
+import { clearDecodedImages } from './src/imageCache';
 import { Text, Display, defaults, useMessage } from './presentation';
 import {
   AppRegistry,
@@ -29,14 +29,6 @@ import { clearSuspended, saveSuspended, takeSuspended } from './src/media/resume
 import { pendingMediaRelease, releaseForBackground } from './src/media/lifetime';
 import type { ResumePoint } from './src/media/resume';
 import BiliMemory from './src/NativeBiliMemory';
-
-async function releaseCovers() {
-  try {
-    await FastImage.clearMemoryCache();
-  } catch {
-    console.warn('Cover cleanup unavailable');
-  }
-}
 
 function releaseFreePages() {
   try {
@@ -106,7 +98,7 @@ function App() {
     const warning = manager.addEventListener('memoryWarning', () => {
       cache.current = null;
       dropEpisodeDirectory();
-      void releaseCovers();
+      void clearDecodedImages();
       releaseFreePages();
     });
     return () => {
@@ -122,7 +114,7 @@ function App() {
   useEffect(() => {
     if (!foreground) {
       // The library has detached. Also cover Home during a quick transition.
-      if (hidden.current) void releaseCovers();
+      if (hidden.current) void clearDecodedImages();
       // The player has unmounted. Skip collection if Vega already brought the app back.
       if (hidden.current && mediaPending.current) {
         mediaPending.current = false;
@@ -142,7 +134,7 @@ function App() {
       mediaPending.current = true;
       // Let the grid detach and keep its covers warm for an immediate Back.
       const clear = setTimeout(() => {
-        if (!hidden.current && navigation.current.route === 'player') void releaseCovers();
+        if (!hidden.current && navigation.current.route === 'player') void clearDecodedImages();
       }, 700);
       return () => clearTimeout(clear);
     }
