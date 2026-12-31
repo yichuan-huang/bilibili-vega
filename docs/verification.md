@@ -2892,3 +2892,52 @@ Repeated the 142 schedule on a new profile with an extra collection and trim as 
 | Secondary heap PSS before rendering after those visits | 38.44 / 41.80 / 44.05 | 38.53 / 46.62 / 47.37 |
 
 The extra profile started 1.69 MiB lower and had 1.02 MiB less file PSS at the end. It still missed the target on all three exits after playback. Both casts passed the 44 media checks, all four picture pairs had changes with eight nonblack captures and both clocks advanced. All returns kept the expected card and process. No matching warnings or incident files. The small pre-playback difference did not carry through to the two later exits. Skip the extra collector call.
+
+### Resident space at the ends of secondary heaps
+
+The simulator reported glibc 2.35. In the upstream [allocator's XML accounting](https://github.com/bminor/glibc/blob/glibc-2.35/malloc/malloc.c#L5285-L5389), the total free space includes a free block at the end of each arena, called the top chunk. The listed sizes include the unsorted bin and exclude the top chunk. See the [GNU change to include this block](https://sourceware.org/pipermail/libc-stable/2019-January/001026.html). In the same version, [explicit trim](https://github.com/bminor/glibc/blob/glibc-2.35/malloc/malloc.c#L4617-L4682) scans eligible free blocks in bins and takes the top-shrink path only for the main arena. Secondary top space can change with subsequent allocator activity. This is a reading of the upstream source, subject to vendor patches.
+
+Applied the [separate lower estimates](simulator.md#estimating-resident-free-space) to 34 retained numeric snapshots with this breakdown, including a fourth on-demand snapshot on 127. Confirmed 29 secondary arenas before first playback on 142 and 31 after playback. An initial check requiring 31 for every sample caught this difference. Required exact matching by extent size and multiplicity within each snapshot. Rechecked each of three totals in original order and two shuffled orders against a separate Python calculation using `node` and `tools/compare-memory.cjs`. All 306 comparisons agreed.
+
+| Run and visits | Lower estimate for all free space (MiB) | In listed free blocks (MiB) | In top chunks (MiB) |
+| --- | ---: | ---: | ---: |
+| 127, public live 30 min, returns 1 / 2 / 3 | 12.49 / 14.24 / 14.96 | 3.28 / 3.56 / 3.26 | 3.24 / 4.16 / 4.40 |
+| 137, first and sixth returns | 7.08 / 19.18 | 1.46 / 1.43 | 2.40 / 9.76 |
+| 139 with audio, first and sixth | 6.51 / 15.40 | 1.76 / 1.58 | 1.66 / 8.11 |
+| 139 without audio, first and sixth | 8.64 / 20.63 | 1.46 / 1.22 | 1.60 / 5.73 |
+| 142 ordinary, third catalog return and second cast | 2.12 / 12.17 | 1.31 / 3.28 | 0.46 / 3.89 |
+| 142 extra collection, same two points | 3.52 / 16.16 | 2.21 / 1.93 | 0.40 / 9.35 |
+
+This is evidence that some free storage at the ends of secondary heaps remains resident, including after a second collection. It helps explain why another explicit trim need not return all the free space. Each column is a separate lower estimate. They cannot allocate every byte to a category, establish a leak or identify a caller. No direct manipulation of allocator-owned pages or process-wide allocator changes.
+
+## Local build 143
+
+Used a clean archive of `78f01df477f5c777e817026ed53a3ce8611634d1` and Vega SDK 2.0.15159. The application differs from 140 only in the [separation of the video SDK from the lifetime module](#avoid-loading-the-video-sdk-on-the-first-home). No diagnostic instrumentation or experimental collection setting. Kept build 90 public and this candidate local.
+
+```sh
+docker compose run --build --rm -T -e BUILD_NUMBER=143 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=143 build sh docker/build.sh
+```
+
+| Package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-143-aarch64.vpkg` | 2,336,691 | `758f3de796efb7c119f78507b9a72658fc743028ed39bdbd7ac1f9e739fd3a1b` |
+| `bilibili-vega-1.0.1-143-armv7.vpkg` | 2,300,465 | `b46e141bcbcebc3d3407bbbf43692673f30d02712ebfb9d55748f4d6ad11348d` |
+
+Both passed strict application types, VPT, ABI, 16 package digest checks and SHA-256. Repeated `vpt validate --validate-third-party` and `vpt unpack` on the host and checked the FastImage alias in each target. The [same marker scan as 140](#local-build-140) found no private probes or fixtures in 20 unpacked file entries per target. Copied only the two release packages and their sidecars to unoccupied paths in the ignored `dist/` directory. Compared the files byte-for-byte to the builds. AArch64 simulator only. No installation of the ARMv7 package.
+
+### Build 143 public playback and remote
+
+On a fresh guest, followed the catalog-only sequence first. After the third in-process return from Home, opened the first CS2 search result. The first pair of consecutive full readings started 2.756 s after OK. Used five bounded attempts per picture, discarding central samples that were entirely black. All five live pairs changed and none of their ten captures needed a retry.
+
+**Initial playback was unstable.** The first 120 one-second checks included 109 with three flags, nine with one flag and two with none. The incomplete readings were at seconds 7–8, 10–12, 14–16 and 18–20, counting from zero after the initial picture checks. The next 99 readings were full. No manual intervention. After the incomplete period the menu showed Auto, tier 250 and line 2 of 2 at player times 0:25 and 1:09. No observation of the initial line. The apparent recovery does not establish whether the client, broadcast or network caused the gaps.
+
+The 24 regular five-second PSS samples gave 168.47 / 177.29 / 178.06 MiB at median / P95 / peak. The separate one-second series contained one anomalous reading of 97.15 MiB at second 59, between 168.77 and 169.07 MiB. All three were foreground with three flags, zero swap PSS and zero DRM. Retain the anomaly and use the same five-second schedule as the prior reference.
+
+Home first showed background with zero flags at 1.908 s. PSS was 148.29 MiB at 10 s and 148.27 MiB (**155.47 MB**) at 58 s. USS at 58 s was 124.45 MiB. Automatic return reached the first full reading of two in 3.009 s. All 12 follow-up checks had three flags. Back restored the original card in the same process without media. Sent Right, Right, Down, Left, Left, Up three times. All 18 keys reached the expected card with no extra input. Time from dispatch through observing the expected geometry in the automation tree was 324.5 ms at median, 351 ms at maximum. This includes bridge and tree-query time. Returned through Live to Popular.
+
+**On demand.** In the same process, opened `ep32374` through guest search and confirmed DASH. All 60 one-second samples reported three flags. PSS on 12 five-second samples was 165.63 / 167.85 / 167.85 MiB at median / P95 / peak. The first background reading without flags took 0.859 s. At 58 s, PSS was 158.79 MiB (166.50 MB) and USS 134.85 MiB. A prompt appeared with no playback flags. OK to the first of two full readings took 3.001 s, followed by 20 full checks out of 20. Back restored the first Popular card at 162.35 MiB PSS without media.
+
+Two of three DASH picture pairs changed. The last pair was unavailable after five all-black central samples. Reopened the same episode, checked the clock, moved the seek preview to 66 s and confirmed. An initial attempt to find the preview by focus had timed out, so the rerun checked the visible menu state before sending the key. With the controls visible, the clock went from 68 to 108 s across 41 full media checks. None of the 41 repeat captures was all black. Consecutive central regions remained identical at 84–95 s and changed again at 96 s, consistent with [the earlier still interval](#half-an-hour-without-live-overlays) and [the frame counter check](#isolating-catalog-images). The unavailable picture pair remains a missing observation.
+
+**Unexpected retention after preview and seek.** At about 3.7 s after Back the app reported 232.32 MiB PSS. Once idle it was still at 215.24 MiB. The next Home cleared flags by 0.402 s and left 215.09 MiB (**225.54 MB**) PSS and 191.09 MiB USS at 10 and 58 s. No matching warning or incident files. The session included prior live and on-demand playback, a preview, an actual seek and 41 additional captures. Isolate the preview separately before assigning a cause.

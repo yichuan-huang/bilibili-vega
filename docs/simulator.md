@@ -321,6 +321,8 @@ For each extent size, subtract the group's full capacity outside reported free b
 
 Interpret `minimumFreePss` as a lower estimate under this accounting model. The two snapshots occur in sequence. Concurrent work, the probe itself, allocator metadata and rounding can change the estimate. Free blocks can share a page with data in use. This figure overlaps PSS and cannot predict what a trim will return. See the [repeated measurements](verification.md#resident-pages-in-free-blocks).
 
+For [the simulator's glibc 2.35 split](verification.md#resident-space-at-the-ends-of-secondary-heaps), first confirm the runtime version. Sum each heap's `total` values inside `<sizes>`, including `<unsorted>`. Subtract that sum from the fast and rest free total **in bytes**, then truncate the two parts separately to KiB. Reject negative remainders or a difference greater than 1 KiB between the sum of the truncated parts and the truncated total. Repeat the helper twice with the same mappings and capacities, replacing `free` with each part in turn. Only interpret `minimumFreePss` from the subset runs. The resulting `inUse` would also include the excluded free blocks. The two lower estimates need not add up to the lower estimate for all free blocks.
+
 ### Separating transfer, append and media size
 
 Use a new simulator profile for each condition. Start with the original 1920 × 1080, 60 fps, 5,300 kbps target and two-second fragments. Check that the same audio and video tracks advance after every return. Compare PSS and USS as well as the matched heap sizes. A different resident share of the same file-backed libraries can shift PSS across profiles.
