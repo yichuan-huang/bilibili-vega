@@ -157,7 +157,11 @@ export default function Player({
     attempts.current = 0;
     if (item.roomId) {
       upgrade.current = prepared ?? null;
-      liveRecovery.current.reset(q);
+      const previous = lastSource.current?.live;
+      liveRecovery.current.reset(
+        q,
+        !!previous && !!prepared?.live && previous.qn !== prepared.live.qn,
+      );
       liveDeadline.current = null;
     }
     setQuality(q);
@@ -942,7 +946,7 @@ export default function Player({
       setQuality(q);
       let recentHost: string | undefined;
       if (item.roomId) {
-        if (retry === 0) recentHost = recovery.start(q, liveReturn, Date.now());
+        recentHost = retry === 0 ? recovery.start(q, liveReturn, Date.now()) : recovery.recentHost;
         q = recovery.target;
       }
       let source: Source | undefined;

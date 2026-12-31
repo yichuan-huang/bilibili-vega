@@ -20,6 +20,7 @@ export class LiveRecovery {
   target = 0;
   actual = 0;
   hosts: string[] = [];
+  recentHost?: string;
   format: 'fmp4' | 'ts' = 'fmp4';
   private lineCount = 2;
   private ladder: number[] = [];
@@ -33,12 +34,17 @@ export class LiveRecovery {
   private recentWaits: boolean[] = [];
   private restoredAt = 0;
   private cooldown = 45000;
-  private fallback = 0;
+  private fallback?: { qn: number; format: 'fmp4' | 'ts'; host?: string };
   private decodeFailures = new Set<number>();
   private setting = 0;
   private rerouted = false;
   private progressedAt?: number;
-  reset(q: number) {
+  private route() {
+    return { qn: this.actual, format: this.format, host: this.hosts.at(-1) };
+  }
+  reset(q: number, keepRoute = false) {
+    this.fallback = keepRoute && this.actual ? this.route() : undefined;
+    this.recentHost = undefined;
     this.setting = q;
     this.rerouted = false;
     this.progressedAt = undefined;
@@ -52,7 +58,6 @@ export class LiveRecovery {
     this.lineCount = 2;
     this.ladder = [];
     this.cooldown = 45000;
-    this.fallback = 0;
     this.decodeFailures.clear();
   }
   start(q: number, hint: LiveReturn | undefined, now: number) {
@@ -88,6 +93,7 @@ export class LiveRecovery {
     };
   }
   received(live: Live, now: number) {
+    this.recentHost = undefined;
     const firstResponse = !this.actual && !this.rerouted && !this.recovering;
     this.rerouted ||= this.recovering || live.line > 1;
     this.progressedAt = undefined;
@@ -131,13 +137,14 @@ export class LiveRecovery {
       this.cooldown = Math.min(300000, this.cooldown * 2);
       return false;
     }
-    this.fallback = this.actual;
+    this.fallback = this.route();
     this.target = this.preferred;
     this.hosts = [];
     return true;
   }
   retry(decode = false) {
     this.progressedAt = undefined;
+    this.recentHost = undefined;
     if (++this.failures > 7) return null;
     // A media error can be transient even at the lowest available quality.
     // Allow one fresh decoder per tier until playback is stable again.
@@ -146,8 +153,12 @@ export class LiveRecovery {
       this.decodeFailures.add(this.actual);
     }
     if (this.fallback) {
-      this.target = this.fallback;
-      this.fallback = 0;
+      // Refetch a signed URL for the last working route. A decoder error on
+      // the new tier says nothing about the old tier's HLS container.
+      this.target = this.fallback.qn;
+      this.format = this.fallback.format;
+      this.recentHost = this.fallback.host;
+      this.fallback = undefined;
       this.cooldown = Math.min(300000, this.cooldown * 2);
       this.hosts = [];
     } else if (
@@ -197,6 +208,8 @@ export class LiveRecovery {
     if (now - this.stableAt >= 30000) {
       this.failures = 0;
       this.decodeFailures.clear();
+      this.fallback = undefined;
+      if (this.actual >= this.preferred) this.cooldown = 45000;
     }
     if (
       this.actual > 0 &&
@@ -206,10 +219,6 @@ export class LiveRecovery {
     ) {
       this.restoredAt = now;
       return 'probe';
-    }
-    if (this.actual >= this.preferred && now - this.stableAt >= 30000) {
-      this.fallback = 0;
-      this.cooldown = 45000;
     }
     return 'idle';
   }

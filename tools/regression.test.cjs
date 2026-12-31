@@ -601,10 +601,14 @@ async function liveFixture(t, fetchSource, preference = 10000, isBuffering = () 
   t.mock.method(api, 'roomOffline', async () => false);
   t.mock.method(api, 'signed', async () => ({}));
   const requests = [];
-  t.mock.method(api, 'playback', async (item, signal, q, compat, hosts = [], format) => {
-    requests.push({ q, hosts: [...hosts], signal, format });
-    return fetchSource(requests.length, signal);
-  });
+  t.mock.method(
+    api,
+    'playback',
+    async (item, signal, q, compat, hosts = [], format, recentHost) => {
+      requests.push({ q, hosts: [...hosts], signal, format, recentHost });
+      return fetchSource(requests.length, signal);
+    },
+  );
   const loads = [];
   const deadlines = [];
   const adapt = require('../src/media/adaptive');
@@ -3048,4 +3052,46 @@ test('reselecting a live tier keeps the working backup line and does not fabrica
   state.tick(4000, 1, false, true);
   assert.equal(state.checkpoint(5100), undefined);
   assert.equal(state.tick(12000, 1, false, true), 'stalled');
+});
+
+test('a failed manual upgrade returns to the working HLS container and line before trying TS', async (t) => {
+  const { tree, first, requests, loads, step } = await liveFixture(
+    t,
+    (n) => {
+      if (n === 2) return liveSource(10000, 'higher');
+      const lower = liveSource(250, 'working');
+      lower.live.line = 2;
+      return lower;
+    },
+    0,
+  );
+  await step(4);
+  const { press } = await openQualityMenu(tree);
+  await press('10000');
+  assert.equal(first.active, false);
+  await mediaError(players.at(-1));
+  await act(async () => t.mock.timers.tick(500));
+  assert.deepEqual(loads, [250, 10000, 250]);
+  assert.equal(requests[2].q, 250);
+  assert.equal(requests[2].format, 'fmp4');
+  assert.equal(requests[2].recentHost, 'working.invalid');
+  assert.deepEqual(requests[2].hosts, []);
+  assert.equal(storage.get('bilitv.quality.live'), '10000');
+  const menu = await openQualityMenu(tree);
+  assert.match(menu.text, /首选画质 10000 · 当前画质 250 · 线路 2\/2/);
+  assert.equal(players.filter((p) => p.active).length, 1);
+});
+
+test('a working intermediate tier retires the previous route after 30 stable seconds', () => {
+  const { LiveRecovery } = require('../src/media/liveRecovery');
+  const state = new LiveRecovery();
+  state.reset(150);
+  state.received(liveSource(150, 'old').live, 0);
+  state.reset(10000, true);
+  state.received(liveSource(250).live, 1000);
+  for (let t = 1; t <= 30; t++) state.tick(1000 + t * 1000, t, false, true);
+  state.retry();
+  assert.equal(state.target, 250);
+  assert.equal(state.recentHost, undefined);
+  assert.deepEqual(state.hosts, ['primary.invalid']);
 });
