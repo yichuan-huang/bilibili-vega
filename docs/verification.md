@@ -3009,3 +3009,51 @@ The first profile attempted to unmount the image on blur. All three profiles rep
 **Choice in `6f66f8a5b0c9f5473476b71d7c80fc5036e77f37`.** Request a width of 1,280 for eligible 10 × 10 JPEG preview sheets. This gives 128 × 72 source pixels per tile in the tested episode, with the same on-screen crop and positioning. It trades thumbnail detail and potentially slower initial loading for about 93% less decoded storage. Playback requests and the on-screen seek time do not depend on thumbnail success. Keep unrecognized or already transformed URLs unchanged. Retry the original if the smaller image fails. The larger footprint can recur on those paths. Release the memory cache when the image source changes or the sheet unmounts. Unlike the timed diagnostic, the app uses a React cleanup to cover dismissals and immediate exits. No delayed task can fire after navigation, and movement within a sheet keeps the same source.
 
 The three original seek image tests first failed, then passed. Added another test for unrecognized and already transformed URLs, other grids and untrusted hosts. Ran `node --require ./tools/register.cjs --test --test-name-pattern='seek preview|seek sheet' tools/client.test.cjs` (4/4), `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak`. All passed with 44 known vendor diagnostics, 14 + 109 + 38 passing tests and zero skips. Verify the release timing and the open-preview path separately in the uninstrumented app.
+
+## Local build 148
+
+Built from `6f66f8a5b0c9f5473476b71d7c80fc5036e77f37` on `perf/background-memory` in an isolated archive with Vega SDK 2.0.15159. Includes [the smaller seek sheet](#comparing-smaller-preview-sheets) and the earlier [catalog and playback changes](#local-build-143). No physical installation or publication.
+
+```sh
+docker compose run --build --rm -T -e BUILD_NUMBER=148 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=148 build sh docker/build.sh
+```
+
+| Package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-148-aarch64.vpkg` | 2,336,945 | `264af78d3dce77c6dedc879a98541ea163ea30281394e81326bb7f069006d117` |
+| `bilibili-vega-1.0.1-148-armv7.vpkg` | 2,301,113 | `66aee51a0ee6caa753195bad61704a40b2313ed8f046d03eb51b07c946d73e1f` |
+
+Both passed the strict application type check, VPT, ABI, all 16 package entry checks and SHA-256. Repeated host validation with `vpt validate --validate-third-party` and `vpt unpack`, checked the relative FastImage link and verified the 20 unpacked files per target against the same test markers as 143. No matches. Checked byte equality after copying both release packages and their digests to the local ignored output directory without replacement.
+
+### Build 148 and 143 seek preview comparison
+
+Ran [the three preview sequences](simulator.md#comparing-seek-previews-in-unmodified-packages) on unmodified AArch64 packages in order 148 then [143](#local-build-143), with one fresh simulator profile per package. Verified hashes and an empty application list for this package before installation. Used guest playback of the same public DASH episode. No application counters or concurrent package builds. Used Appium for the remote, `vlcm dump-state rm` for main-process PSS and the SDK incident export. These are sequential visits in each process, with different starting positions and ordinary network variation.
+
+| PSS in decimal MB | 143 | 148 | Reduction |
+| --- | ---: | ---: | ---: |
+| Before the first preview | 150.09 | 148.85 | 1.23 |
+| First preview after four Right presses | 206.36 | 155.56 | 50.80 |
+| 15 s on Home after cancel, Back to catalog | 208.41 | 153.64 | 54.77 |
+| 15 s on Home with preview open | 210.98 | 163.02 | 47.97 |
+| 15 s on Home after confirmed seek, Back to catalog | 220.37 | 179.69 | 40.68 |
+
+Deltas use the underlying MiB readings before conversion and rounding. The first preview raised foreground PSS by 53.67 MiB on 143 and 6.39 MiB on 148. This difference is consistent with the [decoded sheet measurements](#comparing-smaller-preview-sheets). It includes playback activity and is not a measurement of the exact allocation. PSS at 10 and 15 seconds differed by at most 0.001 MiB. Background USS at 15 seconds was 173.09 / 175.54 / 184.43 MiB and 121.47 / 130.42 / 146.32 MiB, respectively. All six observations were above 150 MB. The smaller sheet addresses one source of memory, while repeated playback still raises the baseline.
+
+- Cancel left the playback clock at 25 s for a 52 s target on 143 and 26 s for a 53 s target on 148. The first and third sequences each had two changing picture pairs per version.
+- The second preview moved from 83 to 223 s and back on 143, and from 85 to 225 s and back on 148. The two crops differed by 176.978 and 175.946 mean grey levels, respectively. Both returned to an exact match. The first background sample with zero media flags was at 1.910 s on 143 and 0.406 s on 148. All four exits via the catalog reached that state by 0.410 s.
+- Both returns showed the confirmation prompt with zero flags. OK to the first of two full readings was 2.504 and 2.254 s. Both initial picture pairs changed and all 12 subsequent one-second checks per version were full. On both versions, the later pair was unavailable after five all-black captures. The clocks then showed 91 and 93 s. This overlaps the [previously measured still interval](#isolating-catalog-images). Do not count the missing observations as passes.
+- Confirming 146 and 148 s yielded 151 and 152 s in the menu. All exits restored the card in the same process. No observed matching warnings or incident files on either profile. No hardware measurements.
+
+### Build 143 and 140 catalog comparison
+
+Repeated the [pre-playback catalog test](#home-from-the-catalog-before-playback) on the uninstrumented release packages in order 143 then 140. Used fresh AArch64 profiles, Popular → Live → CS2 search, without opening a room, three 16-second Home visits, and the SDK resource manager. The first card stayed at (50, 158) in both runs. The comparison isolates the [idle media import change](#avoid-loading-the-video-sdk-on-the-first-home), also included in 148.
+
+| Main process | 140 | 143 |
+| --- | ---: | ---: |
+| Initial PSS, MiB | 116.22 | 114.45 |
+| 15 s on Home, PSS in MB | 125.12 / 126.31 / 126.51 | 113.09 / 114.59 / 114.89 |
+| 15 s on Home, USS in MiB | 98.18 / 99.32 / 99.64 | 88.61 / 90.01 / 90.30 |
+| First background sample with zero media flags, s | 0.403 / 0.403 / 0.406 | 0.409 / 0.410 / 0.403 |
+
+All six visits were within budget. Each profile kept the process and restored focus with zero media flags throughout. Each had five nonblack grid captures. Three black captures were discarded on 140 and two on 143. Cover contents were not fixed. No matching warnings or incident files. The initial readings differed by 1.77 MiB. The change from foreground to the first background reading was +3.10 MiB on 140 and −6.60 MiB on 143. These results only apply before starting media.
