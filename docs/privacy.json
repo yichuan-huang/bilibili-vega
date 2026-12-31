@@ -4,7 +4,7 @@
     "sections": [
       [
         "浏览与播放",
-        "电视向哔哩哔哩及其内容分发服务请求目录、搜索建议、封面、直播、弹幕、字幕和视频。服务方可以收到 IP 地址、请求时间、搜索词和视频标识。登录后，请求可能关联到你的哔哩哔哩账号。"
+        "\u7535\u89c6\u5411\u54d4\u54e9\u54d4\u54e9\u53ca\u5176\u5185\u5bb9\u5206\u53d1\u670d\u52a1\u8bf7\u6c42\u76ee\u5f55\u3001\u641c\u7d22\u5efa\u8bae\u3001\u5c01\u9762\u3001\u76f4\u64ad\u3001\u89c6\u9891\u3001\u8bc4\u8bba\u548c\u5b57\u5e55\u3002\u4ec5\u5b8c\u6574\u7248\u4f1a\u5728\u5f00\u542f\u76f8\u5173\u529f\u80fd\u65f6\u8bf7\u6c42\u5f39\u5e55\u6216\u76f4\u64ad\u804a\u5929\u3002\u670d\u52a1\u65b9\u53ef\u4ee5\u6536\u5230 IP \u5730\u5740\u3001\u8bf7\u6c42\u65f6\u95f4\u3001\u641c\u7d22\u8bcd\u548c\u89c6\u9891\u6807\u8bc6\u3002\u767b\u5f55\u540e\uff0c\u8bf7\u6c42\u53ef\u80fd\u5173\u8054\u5230\u4f60\u7684\u54d4\u54e9\u54d4\u54e9\u8d26\u53f7\u3002"
       ],
       [
         "账号和电视本地记录",
@@ -16,7 +16,7 @@
       ],
       [
         "同一局域网的设备",
-        "投屏默认在应用位于前台时开启。同一网络上的设备可发现接收端的地址、名称及持久化随机标识，发送媒体地址、标题和控制指令，并读取播放状态。匹配原视频时可能使用观看记录，或在你选择查找后向哔哩哔哩发送标题。可在「投屏」页关闭接收。"
+        "\u7cbe\u7b80\u7248\u4e0d\u542b\u6295\u5c4f\u63a5\u6536\u5668\u3002\u5b8c\u6574\u7248\u5728\u524d\u53f0\u65f6\u9ed8\u8ba4\u5f00\u542f\u6295\u5c4f\u3002\u540c\u4e00\u7f51\u7edc\u4e0a\u7684\u8bbe\u5907\u53ef\u53d1\u73b0\u63a5\u6536\u7aef\u7684\u5730\u5740\u3001\u540d\u79f0\u53ca\u6301\u4e45\u5316\u968f\u673a\u6807\u8bc6\uff0c\u53d1\u9001\u5a92\u4f53\u5730\u5740\u3001\u6807\u9898\u548c\u63a7\u5236\u6307\u4ee4\uff0c\u5e76\u8bfb\u53d6\u64ad\u653e\u72b6\u6001\u3002\u5339\u914d\u539f\u89c6\u9891\u65f6\u53ef\u80fd\u4f7f\u7528\u89c2\u770b\u8bb0\u5f55\uff0c\u6216\u5728\u4f60\u9009\u62e9\u67e5\u627e\u540e\u5411\u54d4\u54e9\u54d4\u54e9\u53d1\u9001\u6807\u9898\u3002\u53ef\u5728\u300c\u6295\u5c4f\u300d\u9875\u5173\u95ed\u63a5\u6536\u3002"
       ],
       [
         "可选字幕翻译",
@@ -37,7 +37,7 @@
     "sections": [
       [
         "Browsing and playback",
-        "The TV contacts Bilibili and its delivery services for catalog entries, search suggestions, images, streams, comments and captions. Those services can receive your IP address, request time, search terms and video identifiers. Signed-in requests can be linked to your Bilibili account."
+        "The TV contacts Bilibili and its delivery services for catalog entries, search suggestions, images, streams, comments and captions. Only the full edition requests danmaku or live chat when you enable them. Those services can receive your IP address, request time, search terms and video identifiers. Signed-in requests can be linked to your Bilibili account."
       ],
       [
         "Account and local records",
@@ -49,7 +49,7 @@
       ],
       [
         "Local network",
-        "While the app is in the foreground, the cast receiver is enabled by default. Devices on your network can discover its address, name and persistent random identifier, send media URLs, titles and playback commands, and read playback state. Identifying the original video can use viewing history or send the title to Bilibili when you choose a lookup. Turn the receiver off on the Cast screen."
+        "The viewer edition has no cast receiver. In the full edition the receiver is on by default while the app is in the foreground. Devices on your network can discover its address, name and persistent random identifier, send media URLs, titles and playback commands, and read playback state. Identifying the original video can use viewing history or send the title to Bilibili when you choose a lookup. Turn the receiver off on the Cast screen."
       ],
       [
         "Optional caption translation",
@@ -70,7 +70,7 @@
     "sections": [
       [
         "Exploración y reproducción",
-        "El televisor solicita a Bilibili y a sus servicios de distribución el catálogo, las sugerencias, las imágenes, los vídeos, los comentarios y los subtítulos. Pueden recibir tu dirección IP, la hora, los términos de búsqueda y los identificadores de vídeo. Si inicias sesión, las solicitudes pueden asociarse con tu cuenta."
+        "El televisor solicita a Bilibili y a sus servicios de distribución el catálogo, las sugerencias, las imágenes, los vídeos, los comentarios y los subtítulos. Solo la edición completa solicita comentarios en pantalla o el chat en directo al activarlos. Pueden recibir tu dirección IP, la hora, los términos de búsqueda y los identificadores de vídeo. Si inicias sesión, las solicitudes pueden asociarse con tu cuenta."
       ],
       [
         "Cuenta y datos locales",
@@ -82,7 +82,7 @@
       ],
       [
         "Red local",
-        "La recepción está activada inicialmente cuando la aplicación está en primer plano. Los equipos de la misma red pueden descubrir su dirección, nombre e identificador aleatorio persistente, enviar direcciones de vídeo, títulos y comandos, y consultar el estado. La búsqueda del vídeo original puede usar el historial o enviar el título a Bilibili si lo solicitas. Puedes desactivar el receptor desde la pantalla de transmisión."
+        "La edición ligera no incluye receptor de transmisión. En la edición completa, el receptor está activado por defecto en primer plano. Los equipos de la misma red pueden descubrir su dirección, nombre e identificador aleatorio persistente, enviar direcciones de vídeo, títulos y comandos, y consultar el estado. La búsqueda del vídeo original puede usar el historial o enviar el título a Bilibili si lo solicitas. Puedes desactivar el receptor desde la pantalla de transmisión."
       ],
       [
         "Traducción opcional",
