@@ -30,6 +30,11 @@ fi
 npm run typecheck
 npm run prepare-player -- "$SHAKA_REL_DIR"
 npm run prebuild
+if [ "$VEGA_PROFILE" = viewer ]; then
+  # Vega also scans installed packages for native libraries. Keep SVG through
+  # type checking and license generation, then exclude it from that scan.
+  rm -r -- "$work/node_modules/@amazon-devices/react-native-svg"
+fi
 version=$(node -p 'require("./package.json").version')
 number=${BUILD_NUMBER:-154}
 node_modules/.bin/react-native build-vega --build-type Release --target "$target" --build-number "$number" --build-version "$version"
