@@ -2594,3 +2594,91 @@ Across six Home visits and the final confirmation play, all 84 one-second observ
 Of 78 captured calls, seven were 1,373-byte initialization writes and 71 were large writes totaling 94,393,439 bytes. The large calls had median size 1,330,417 bytes. In the immediate control interval, median in-use plus direct allocator growth was zero and no minor faults were observed. Across the calls the corresponding median change was +1,377 KiB. The process recorded 3,147 minor faults, including 1,128 on the calling thread. Its median was zero faults per call. Resident pages can be reused.
 
 On each of seven opens the first large append was 1,280,252 bytes. The original response held by the filter was 1,322,910 bytes. These are different fragments. Private dirty increases between the last pre-call and first post-call mapping reads were 1,292, 3,748, 3,744, 3,740, 3,072, 3,680 and 5,116 KiB. The corresponding changes between consecutive pre-call reads ranged from 0 to 44 KiB. Other threads were running, and mapping reads cover a wider interval than the immediate call. These changes locate activity during the write. They cannot determine the number of copies. All seven immediate post-call snapshots had incomplete per-arena details in the output burst. Excluded those details. Repeat with compact output and stable mapping labels to relate transient growth to the next return.
+
+### Shorter live buffering and ordinary release
+
+Used private AArch64 build 136 from `d36551e`. Added the six generated rooms, return snapshots and numeric playback clock and frame checks. The two builds before the cover change used a different app image path. The synthetic rooms have no pictures. Use the public catalog route to measure the effect of releasing covers. Ran `docker compose run --build --rm -T -e BUILD_NUMBER=136 -e VEGA_TARGET=aarch64 build sh docker/build.sh`. Application types, VPT, ABI, view alias, module registrations, notices, 16 entries and SHA-256 passed. Local diagnostic digest `c585c70879b129a9b086b16b289b8e48b33a866f6a8b31f1772142ec07b7406d`.
+
+Repeated the [12 Home visits](simulator.md#repeated-home-during-the-same-live-session) on two fresh guests. Both used fMP4 at quality 10000 with the same one-fragment lookahead, initial rebuffer goal and Home sequence. Changed only the forward and behind goals in seconds. No manual recovery. Both completed 312/312 full checks, 30/30 changing picture pairs and 12 automatic returns. Each recorded 404 one-second samples from the app's clock monitor over 13 players. All had future data, none were paused, seeking or reporting buffering. The frame counter never remained flat for two consecutive increments within the same player. Every final observed drop count was zero. This cannot measure the TV display rate. Neither run reproduced the earlier failed seventh return.
+
+| Diagnostic 136 | Original 8 s / 4 s | Shorter 5 s / 2 s |
+| --- | ---: | ---: |
+| Requests for media / playlists / initialization | 247 / 209 / 13 | 247 / 209 / 13 |
+| Foreground PSS, median / P95 / peak MiB | 162.05 / 176.48 / 180.31 | 159.95 / 185.61 / 188.69 |
+| Home PSS at 10 s, first / median / last MiB | 132.32 / 142.64 / 154.92 | 132.48 / 151.05 / 160.58 |
+| Home USS at 10 s, first / median / last MiB | 104.45 / 114.78 / 127.06 | 104.19 / 122.76 / 132.29 |
+| Home PSS within 150 MB | 6/12 | 3/12 |
+| Matched secondary heap PSS on returns 1 / 12, MiB | 30.57 / 51.85 | 29.82 / 56.57 |
+| Allocator bytes in use on returns 1 / 12, MiB | 25.54 / 28.06 | 25.51 / 28.12 |
+| Return time, median / maximum s | 0.572 / 0.846 | 0.585 / 0.829 |
+
+All 24 return snapshots matched allocator extents. No swap or DRM allocation reported in these samples. Media flags cleared by 1.98 s. Back restored the original card after a repeat focus query on the first run and immediately on the second. No matching player errors or incident files. The shorter configuration showed no useful saving. Retain the original controls. Separate process runs vary, especially after many exits.
+
+### Which mappings survived the first write
+
+Repeated [the synchronous write experiment](#the-synchronous-mse-call) using diagnostic 137 from 135. Same AArch64 Docker command with `BUILD_NUMBER=137`. Application types, ABI, VPT, 14 entries and SHA-256 passed. Digest `f2db8f83a47bce44eeceef9d91583856e8c51af6b04717295e5eff37037733f7`. Used [compact numeric records and stable per-process mapping ordinals](simulator.md#relate-retained-pages-to-the-first-sourcebuffer-write). Kept the raw addresses inside the app.
+
+Recorded 85 snapshots in all, with all aggregate rows available. On the very first and final confirmation plays the allocator and map extents immediately after the large append differed. Excluded both plays from interval comparisons. All five intervening plays had complete matches at every stage. The first large write was 1,280,252 bytes each time. The following entries are medians of paired changes across plays 2–6. The intervals include concurrent work. Do not add medians to predict an individual visit.
+
+| Stage, KiB | PSS change | Matched secondary heap change | Allocator bytes in use change |
+| --- | ---: | ---: | ---: |
+| First request to response hold | +3,495 | +3,468 | +2,125 |
+| Hold to first pre-write reading | +3,965 | +3,860 | +4,068 |
+| Two consecutive pre-write readings | +2 | 0 | 0 |
+| Across the first large append | +3,099 | +3,080 | +1,316 |
+| End of call to updateend | +108 | +108 | +119 |
+| Updateend to playback sample at 5.2 seconds after the hold | +14,176 | +13,716 | +15,065 |
+| Playback sample to Home | −492 | −504 | −2,893 |
+| Home to clearing the surface, pausing and detaching | −7,704 | −7,428 | −11,398 |
+| Through synchronous deinitialization | +20 | +92 | −2 |
+| Through first trim | −8,240 | −8,240 | +1 |
+| Through adapter cleanup, collection and next trim | −6,968 | −6,964 | −8,393 |
+| Through the next pre-render sample | −123 | +32 | −190 |
+
+The first write usually expanded the same mapping by 2,312 KiB. On the five returns its PSS differed from the preceding return by −8, +24, +4, +16 and 0 KiB. To locate larger changes, compare each secondary mapping to its own size at the previous return. Nine increases exceeded 320 KiB. Eight first crossed that threshold between the initial updateend and the playback sample. Those increases totaled 12,188 KiB. The remaining 448 KiB first appeared during detach. Reductions elsewhere offset some growth, including a net decline on play 4. The sum of positive changes is not the net result.
+
+On play 6, one mapping went from 92 KiB at the preceding return to 84 before and after the append, 3,484 during playback, 2,564 after detach and 2,556 on return. At return, the only matching allocator extent had about 33 KiB in use with 53 KiB in size bins and 3,398 KiB in remaining free space. This supports retained pages in mostly free native heaps. It does not identify which call allocated the pages.
+
+All 84/84 playback checks and 13/13 motion checks passed. Six returns kept the process. Ten-second Home PSS was 130.16, 133.51, 137.07, 136.66, 139.93 and 143.18 MiB. Flags cleared in at most 1.98 s. Back restored the card and the SDK incident export was empty. Probes and the deliberate hold affect timing. Exclude these response times from product comparisons.
+
+### One more trim during steady playback
+
+In a third 136 profile, requested the existing C++ trim just once at the sixth one-second tick of each player. Kept the original 8 s / 4 s goals. All 13 requests reported success and took at most 1 ms on the JavaScript wall clock. The 312 full checks and 30 picture pairs passed. The clock monitor recorded 403 readings, no repeated flat frame interval and no observed drops. Median / slowest return times were 0.60 / 0.64 s. Flags cleared by 1.98 s and Back restored focus. The incident export was empty.
+
+The first Home PSS of 127.35 MiB looked promising against 132.32 on the ordinary profile. However, at the first pre-render sample this process had 80.95 MiB in the file-backed categories versus 86.09 MiB in the control, while private dirty was 55.32 versus 55.16 MiB. Home median / last / maximum PSS was 142.92 / 144.96 / 145.40 MiB. Only six of 12 samples met the target, the same count as the control. Median matched secondary PSS was 45.58 versus 40.35 MiB. The lower maximum in one guest does not establish repeatable savings. Keep all three experimental settings out of the app.
+
+### Early playback with and without audio
+
+For 139, instrumented the 137 archive around delivery of metadata, the first playing event and seven points after the initial large write's updateend. Used `BUILD_NUMBER=139` with the same AArch64 Docker command. VPT, ABI, application types, 14 entries and SHA-256 passed. Digest `105be6635c3412fafe5eaffbd6a0fff812fda7646009f2ba42f45dc6cbd7e5e7`. Number 138 was unused.
+
+Ran the same six-visit comparison on two fresh simulator guests. Used FFmpeg to remux the generated 1080p60 fixture into two-second fMP4 segments with video only. For the first 44 seconds, `ffmpeg -i base.m3u8 -t 44 -map 0:v:0 -an -c copy -f hash -hash SHA256 -` gave the same video payload digest in both profiles, `d7db3339c8ce71f7253526c51a2283836303a272add707371065d5762680f003`. Kept the 1.6 s hold and the same route. Only the diagnostic omitted audio.
+
+| 139 metric | Audio and video | Video only |
+| --- | ---: | ---: |
+| Matched mapping and arena snapshots | 143/148 | 145/148 |
+| Expected flags | 84/84 with three | 84/84 with two |
+| Changed picture pairs | 13/13 | 13/13 |
+| Foreground PSS, median / P95 / peak MiB | 160.56 / 167.65 / 168.43 | 151.17 / 165.69 / 166.02 |
+| External ten-second Home PSS, first / sixth MiB | 130.02 / 141.23 | 124.73 / 138.20 |
+| External ten-second Home USS, first / sixth MiB | 101.67 / 112.88 | 99.15 / 112.60 |
+| Private dirty on returns 1 / 6, MiB | 53.02 / 64.19 | 52.88 / 66.34 |
+| Matched secondary heap PSS on returns 1 / 6, MiB | 28.12 / 38.61 | 29.82 / 42.76 |
+| Allocator bytes in use on returns 1 / 6, MiB | 25.52 / 26.72 | 24.77 / 25.85 |
+
+All twelve return readings matched. Excluded unmatched early reads from per-heap comparisons. Verified video and media ownership without the audio flag on all seven video-only opens. Both profiles retained the process, restored the expected card on Back and exported no incident files. These observations rule out a requirement for an audio track to reproduce the growth.
+
+The first timed sample after updateend was requested at 48 ms. The actual completed reads on plays 2–6 were 108–208 ms later with both tracks and 61–148 ms later with video alone. All preceded the observed playing callback. Median secondary heap PSS went from 44.78 to 51.52 MiB over that interval on the first profile and from 44.27 to 50.90 MiB on the second. Relative to the prior return, five mapping increases over 320 KiB on each profile first crossed that threshold at this timed sample. Together those five increases contributed 6,036 and 6,664 KiB of positive changes on return, respectively.
+
+There were other paths. For instance, on play 2 with both tracks, one mapping grew 2,600 KiB during the first download and was still 1,508 KiB larger on return. A curl thread recorded 650 minor faults over that download interval. On play 3 the two largest increases during the synchronous write were 1,308 and 2,288 KiB. Threads with names containing `js` and `demux` recorded 332 and 580 faults. The early playback interval also had activity on threads with `input` in their names. Concurrent work, asynchronous callbacks and extent reuse prevent exact attribution of pages to a thread. The repeated growth coincides with the combined playback pipeline. Keep network-only, image and overlay controls separate.
+
+### Delaying the mask shape table
+
+In private 126, moved resolution of seven SVG components from module scope into the valid mask path. Same synthetic source, native counters and AArch64 build command as 120 with `BUILD_NUMBER=126`. Application types, ABI, VPT, 14 entries and SHA-256 passed. Digest `06124bfcbcbb603ef7da8ef17cb2e44b3f3eb8ba561d45361c541d47f56bd03b`.
+
+Used the production Babel configuration and Metro inline-require transform in an isolated Node harness. Before the first mask, SVG export reads fell from seven to zero. The ordinary, valid vector and malformed mask fallback cases passed on both versions. The two guards avoided eager XML parsing in both cases.
+
+The 12-visit synthetic run on 126 passed 312/312 full checks, 30/30 motion pairs and all automatic returns. Median / maximum return times were 0.58 / 0.83 s. Flags cleared by 1.98 s. Back restored the card. No matching warnings or incident files. Home PSS rose from 126.92 to 147.61 MiB and eight readings met the target. The first return's read-only file category was 6.43 MiB lower than in 120, but its private dirty total was 56.52 versus 55.53 MiB. At the last visit those private dirty totals were 77.20 versus 71.54 MiB. Across the 12 visits the matched secondary footprint of 126 rose by 19.26 MiB. No demonstrated saving in retained anonymous pages. Keep ordinary mask loading, chat and danmaku in the product.
+
+### Local package candidate checks
+
+Ran `sh docker/check.sh` after the image change with application sources at `d36551e`. Locked installation, strict application types, format and 13 + 105 + 33 tests passed in Docker, zero skips. The same 44 vendor diagnostics and the previously noted deprecated type package were present. The release source contains the progressive grid and decoded cover cleanup. The experimental probes, changed stream settings and extra allocator passes are confined to the private tests.
