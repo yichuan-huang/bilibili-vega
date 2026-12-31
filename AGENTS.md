@@ -12,5 +12,6 @@ Start with [verification](docs/verification.md), [architecture](Architecture.md)
 ## Verification
 
 - Run `sh docker/check.sh` locally and in CI. For quick feedback use `npm test` and `npm run test:client`. Run the release build from a fixed checkout with `docker compose run --build --rm -T build sh docker/build.sh`. Add `-e VEGA_TARGET=aarch64` before `build` for the Apple Silicon simulator.
+- Build the optional viewer profile with `-e VEGA_PROFILE=viewer` before the Compose service name. Keep the default full build working. Run `npm run test:viewer` for focused checks. Stage the profile only in a disposable copy. Read the [viewer and quality handoff](docs/verification.md#viewer-profile-and-web-quality) before comparing packages.
 - Update the verification log with the revision, environment, commands, results, skips, artifact digests and next step. Keep simulator, device and offline results distinct.
 - The first release uses strict TypeScript, React Native for Vega 0.83 and C++ TurboModules. Rust decision pending device evidence. Only consider an isolated hotspot after measuring the first release on a third-generation Fire TV Stick 4K. Require repeatable gains beyond natural variation with equivalent behavior and no material regression. See the verification log.

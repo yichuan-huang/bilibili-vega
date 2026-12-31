@@ -4,6 +4,8 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
+**[Local viewer and web quality work](#viewer-profile-and-web-quality)** is on `perf/viewer-quality`. The public release below is unchanged. Keep private synthetic packages out of releases and compare their memory results only within the same test.
+
 **[Release 1.0.2 build 154](#release-102-build-154)** uses the application code from [build 148](#local-build-148). Both release packages passed validation. Build 154 passed a clean AArch64 simulator launch. Playback and memory measurements below refer to the named earlier builds. The [150 MB background target](https://developer.amazon.com/docs/vega/2.0/faq) remains open. We compare main-process PSS with 150,000,000 bytes (143.05 MiB). The device’s own accounting and behavior still need verification.
 
 - **Seek previews.** A single 10 × 10 [preview sheet](#isolating-the-seek-preview-image) accounted for a 49.44 MiB native allocation. A smaller request reduced this to [3.52 MiB](#comparing-smaller-preview-sheets) in the diagnostic build. On the [unmodified packages](#build-148-and-143-seek-preview-comparison), 148 used 40.68–54.77 MB less than 143 after three different exits. At 15 seconds on Home, PSS was still 153.64, 163.02 and 179.69 MB. The actual seek, cancellation, preview movement and confirmation on return passed. Each build had one unavailable picture pair.
@@ -3223,3 +3225,196 @@ The [same 30-minute local HLS test](#build-148-sustained-hls) ended at **161.79 
 1. Trace native allocation and release stacks from the first media response through the first large `SourceBuffer` append, its `updateend` event and the next few seconds when a supported profiler is available. [Diagnostic 152](#page-residency-after-updateend) located most newly resident page positions in this interval. The observed overlap with free heap space leaves the allocating function and reclaimable amount unresolved.
 2. Repeat with [downloads alone](#downloads-without-a-media-element). Compare any proposed change in both orders without probes. Keep the same media, picture checks, return timings and PSS sampling points. Retain the current [TypeScript and C++ split](../Architecture.md#language-choice-for-memory-work), danmaku and live chat unless a measured hotspot justifies a change.
 3. Once physical testing is authorized, measure actual background accounting, process survival and return latency on the third-generation Fire TV Stick 4K. Verify automatic live return and confirmation before on-demand resume.
+
+## Viewer profile and web quality
+
+**2026-12-31, local work on `perf/viewer-quality`.** The starting point was `0b0882fb30bebacd958809e44cefff6a1e07753a`, matching `origin/main` and 1.0.2. Fetched the user remote and read-only upstream separately. The upstream reference remained `425a121`. No physical device, account login, social writes or public release in this round. The host used macOS arm64, Node 24.24.0, npm 11.21.3 and Python 3.9.6. Docker used the pinned Node 22 check image and linux/amd64 release builder. Simulator runs used Vega SDK 2.0.15159, AArch64 TV guests, Appium 3.9.1 and the Vega driver 4.0.4.
+
+### Response-based quality and build profiles
+
+- `daef1d3` uses the current web response for the quality menu. Five offer tests and two integration tests cover mixed encodings, invalid ranges, unfamiliar and duplicate tiers, PGC, single-stream fallback, stale preferences and actual selection. After 95 seconds of simulated progress a preference missing from a new room had caused no upgrade requests. Existing tests cover restoring an offered tier after a temporary downgrade.
+- For three successful anonymous web play responses, each video described five tiers. One started with high-bitrate 1080P and two with 1080P60. Each delivered six video representations covering only 480P and 360P. One top-level response said 720P. Asking for 480P on the first title retained both delivered IDs. A fourth request returned service code −404. Two guest live responses each had eight global labels and three offered AVC HLS tiers. These are checks of the web playback service with guest access. Logged-in and premium browser parity remain unverified.
+- `f6a4cd0` isolates the optional modules at build time. Four viewer tests cover the staged entry and registrations, saved settings, guest controls, live return, DASH and subtitles. The test for live return uses a real suspended-room record after an initial fixture used an unsupported room deep link. `fb9a9fc` updates the app's privacy text and generated page. `39d457a` keeps the XML parser available for the media player. The revised verifier also accepted all 16 entries in the published AArch64 154 package using the matching generated license notices.
+- On the starting revision `sh docker/check.sh` passed 14 + 109 + 38 tests. After the profile change the same command passed 19 + 111 + 38 full tests and four viewer tests, with zero failures and skips. Both application type checks accepted exactly 44 known vendor diagnostics. Host checks used `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client`, `npm run test:soak` and `npm run test:viewer`. A scratch copy using a symlink to the host's dependencies produced different diagnostic paths. The Docker checks used fresh installs in the staged directory and the unchanged allowlist.
+
+### Private removal controls
+
+Each private AArch64 build used a fresh `git archive` of `0b0882f` with the same [local HLS room fixture](simulator.md#compare-the-viewer-and-full-profiles). Built in sequence with `docker compose run --build --rm -T -e BUILD_NUMBER=N -e VEGA_TARGET=aarch64 build sh docker/build.sh`. The builder checked application types, VPT, ABI, package contents and SHA-256 sidecars. The controls remove code in throwaway copies to isolate cost independently of the new player menu and build profiles. Neither overlays nor chat were enabled during playback. The full and middle controls kept the foreground receiver available.
+
+| Control | Private build | Removal | Bytes | SHA-256 |
+| --- | ---: | --- | ---: | --- |
+| A | 155 | None | 2338245 | `3901b395b4c402d29e171da86536bebcff8d4ed610e7f03a1111527e71b62f52` |
+| B | 156 | Danmaku, masks, live chat and SVG | 2217674 | `a2e704e28f320a21afbaad82e9cc220aa9e49326faf2d9567e883b5caad1b44f` |
+| C | 157 | B plus cast receiver, native Cast and MP4Box relay | 2000703 | `1a4f03b0f5f0a072d19a8a5faf9ac60b971e9696042af60ec819e66114295078` |
+
+Used fresh guests in A, B, C, C, B, A order. Each run had a 60-second window, six 12-second warm windows, eight picture pairs, six Home events and a final Back. Pressing Up, Right and OK checked the first and last quality menus. PSS and USS below are for the main process in decimal MB, converted from KiB. Start and return times include automation and stop at the first of two consecutive complete media flag readings. They do not measure the time to a decoded frame or audible sound.
+
+Two exploratory launches before timing established the guest lifetime and the need to reset the playlist only between plays. An initial reverse-order C launch lacked a complete six-card focus snapshot before playback. Repeated in a fresh guest, waiting for all six cards and focus together. This did not change any timed observation. The repeat then needed extra initializations on visits 5, 6 and 7. Those observations are included below.
+
+| Pass | Before play | Playback median / peak | Sixth Home +58 s PSS / USS | Warm return median / max (s) | Full flags | Moving pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 | 96.57 | 172.87 / 189.31 | 157.04 / 127.25 | 0.536 / 0.553 | 132/132 | 8/8 |
+| B1 | 90.41 | 168.50 / 186.79 | 151.59 / 122.15 | 0.561 / 1.825 | 132/132 | 8/8 |
+| C1 | 89.61 | 169.37 / 184.60 | 153.30 / 123.74 | 0.607 / 0.805 | 132/132 | 8/8 |
+| C2 repeat | 90.99 | 169.90 / 192.81 | 160.39 / 130.42 | 1.028 / 2.566 | 111/132 | 8/8 |
+| B2 | 87.92 | 162.12 / 186.21 | 151.11 / 123.42 | 0.584 / 1.768 | 132/132 | 8/8 |
+| A2 | 97.05 | 173.90 / 196.69 | 162.34 / 132.44 | 0.575 / 1.741 | 132/132 | 8/8 |
+
+All 36 warm launches kept the original process. All six final Back actions restored the first card with no active media flags. Swap PSS and DRM readings were zero. On C2, the partial flag counts were 8, 8 and 5, each with a second initialization fetch. Home after visit five took 5.988 s to reach the first background reading with zero flags. All other runs stayed below 1.4 s for this check. The early picture pairs in C2 do not rule out later freezes. The available logs did not establish a cause.
+
+**Interpretation.** B finished 5.46 and 11.23 MB below A. For the 12 matched visits at Home +10 s the median reduction was 7.03 MB. At the final +58 s point the two-run means were 159.69 MB (A), 151.35 MB (B) and 156.84 MB (C). A and B were already 7.64 MB apart before playback. Average growth since the initial reading was 62.88, 62.18 and 66.54 MB respectively. Removing overlay support saved baseline space and did little to the retained growth. Removing casting made the private package 14.44% smaller than A. A further runtime saving over B was not reproducible. C2 handled extra media requests. Do not infer a causal regression from two runs. No profile consistently met the 150 MB goal.
+
+The local ignored directory `dist/viewer-study/` has numeric input and a replay. Run `shasum -a 256 -c SHA256SUMS` and `python3 -B replay.py` there. The procedure above can be used without those local files.
+
+### From private controls to an installable viewer
+
+The viewer entry is selected in a temporary build tree. `fb9a9fc` updates the privacy notice in the app and the repository. `39d457a` retains the XML parser for Shaka DASH manifests. A first attempt at AArch64 159 passed SDK ABI validation but the project verifier rejected the SVG registration. The installed module was still being scanned despite removal from the staged manifest and dependencies. The failed package was never installed or distributed. `49a9c772e195e8e8e95c8247d9409620f4bc2352` excludes that installed module only after generating notices and checking types in the disposable tree.
+
+The replacement 159 passed the package checks. AArch64 viewer, 2,022,937 bytes, SHA-256 `40f155ee0bc4508b8d5e0851e7a9b299a67e3a29c3b5453a1a287a200316ec13`. The unpacked app had 16 entries, 2,143,309 bytes of Hermes code and an 847,296-byte `libbilimemory.so`. No test room, casting registration, SVG dependency or timed overlay implementation was present. This package is a measurement point before the live switching fix.
+
+### Retaining the live decoder on a same-tier response
+
+In a fresh guest on 159, Popular → Live → Search → CS2 led to a public CS2 stream. The first stable set of audio, video and media flags took 4.036 s from OK. The menu showed Auto, Original, Blu-ray and Full HD (the room label, not a pixel measurement). The service returned Full HD on line 1/2 for Original and Blu-ray as well. The app reinitialized on each of those selections and on switching back to Auto. Four initialization events included the initial play. The first three observed focus transitions took 324, 343 and 322 ms including the driver and UI tree round trip. No user login or social action was involved.
+
+`7aab6f03bb502a64c8b33566d21341aa8ccba532` checks the live response before tearing down the decoder. Eight new regressions failed against 159 before the change. They cover unchanged delivery, automatic recovery, pause, a real tier change, late replies after Back or another choice, timeouts, failures and manual priority over automatic recovery. A ninth check reproduced a request still active during synchronous Home. A tenth protects backup-line history and the last real media progress time. The host passed strict type checking (44 pinned vendor diagnostics), formatting and 19 + 121 + 38 + 4 tests.
+
+### Guest CS2 and video on viewer 159
+
+The simulator used an AArch64 release build and a new guest profile. Media state comes from Vega's resource manager. A complete sample has foreground, audio playback, video playback and media playback together. Moving pairs compare the center of a frame at seconds 3 and 5 of each minute. A static pair can reflect program content or a freeze. The test does not measure audible quality or every presented frame. All memory values below use the app's main process PSS in decimal MB, converting KiB by 0.001024. Process identity was checked locally throughout.
+
+- **CS2 HLS.** Following the final Auto choice, 1,791/1,800 one-second observations were complete. The nine partial observations occurred at seconds 2–7, 10, 12 and 13. The first picture pair was unchanged. The media clock resumed and 27/30 sampled pairs changed overall. Median PSS was 189.14 MB and peak PSS was 194.68 MB. Five-minute medians were 188.95, 188.10, 189.11, 189.14, 189.16 and 189.16 MB. This is stable after startup in one session.
+- **Home and return.** The first observed background sample with no media flags was at 1.37 s. At +10 s and +58 s, PSS was 162.68 and 162.66 MB. USS at +58 s was 135.67 MB. The live stream automatically returned on line 2/2 in 3.253 s, with 15/15 complete samples and two moving pairs. Back restored the focused CS2 search result and cleared the media flags.
+- **Video.** An anonymous 4:39 Popular item started in 3.229 s at 852 × 480 using DASH. The menu offered Auto, 480P and 360P. High-bitrate 1080P, 1080P and 720P appeared as unavailable. Right twice and OK selected 640 × 360. Both focus moves were observed in 337 and 332 ms. Right and OK moved the clock from 25 to 35 s. Pause held it at 45 s and playback continued.
+- **Video return.** Over 60 seconds after seeking and resuming, all 60 readings were complete. Median/peak PSS was 195.56/196.44 MB. The sampled pair moved. Home cleared all flags by the 1.38 s observation, with 170.24 MB at +10 s and 170.21 MB at +58 s (143.03 MB USS). This guest had already played 30 minutes of live video. Returning to the foreground showed Continue Watching and zero media flags. Only confirmation started playback. Flags returned after 2.572 s, with a moving picture at 360P and progress near the saved point. Back restored the original card and cleared playback.
+
+### Viewer switching build checks
+
+`sh docker/check.sh` passed on the source of `7aab6f0`. Strict type checks passed for both configurations with 44 known vendor diagnostics each. Formatting and all 182 tests passed (19 unit, 121 client, 38 soak, 4 staged viewer), with no failures or skips. The starting revision passed 161 tests. These are local results.
+
+### Same-room guest switching on viewer 161
+
+On a fresh simulator the search returned the same CS2 card label. Local matching used a temporary salted comparison without exposing any title. This matches the visible card, not the exact live frames or CDN conditions. Initial startup took 3.141 s. The same three selections (Original, Blu-ray, Auto) all returned the same current tier and kept line 1/2. The extra initialization count fell from three to zero. The on-screen clock advanced and the new preference was visible after each OK. The top navigation focus transitions took 336, 329 and 343 ms.
+
+Of the first 575 one-second readings, 574 had full media flags. The exception at second 409 recovered on the next sample. Ten of ten picture pairs changed. Median/peak PSS was 177.89/180.73 MB. At second 575 a terminal interval began. After 38 consecutive partial observations the UI reported the room offline. Retry repeated that message and a new search no longer showed the same card in the visible results. Back restored focus on the way out. Retain this interrupted trace separately. It provides neither a 30-minute result nor a background measurement.
+
+The same guest then opened the same 4:39 Popular video. A first stable sample pair took 3.318 s. It offered the same two delivered tiers and three unavailable tiers. Right took 316 and 328 ms to reach the next two buttons. A successful switch changed 852 × 480 to 640 × 360, followed by a forward jump and pause/resume. All 60 readings were complete and the picture pair changed. Median/peak PSS was 191.39/194.19 MB. Home cleared flags by the 1.38 s observation. PSS was 165.70 MB at +10 s and 165.67 MB at +58 s (138.84 MB USS). The foreground prompt had no media flags until OK. Playback resumed in 2.310 s at the saved tier, and Back returned focus to the same item. Prior live durations differed, so the 4.54 MB difference at +58 s is descriptive.
+
+### Live AV1 decoder failure and recovery
+
+A different CS2 result in a fresh 161 guest started in 2.310 s. It delivered the same lower tier for Auto and Original. Selecting Blu-ray twice in separate attempts interrupted playback both times. Each attempt lost full flags for 31/32 quarter-second readings over eight seconds, exhausting that check before the player recovered. The first recovery used about 22 seconds. Auto itself returned the same tier without a restart. Do not count either aborted run as a long-play pass.
+
+A separate guest web query matched both visible card fields locally. The web source offered IDs 10000, 400 and 250. With a request for 400, AVC and HEVC returned 250, while fMP4 AV1 returned 400. Both AV1 playlists responded with HTTP 200, as did both AVC and HEVC playlists. A bounded read of the initialization and media segment on the first AVC and AV1 routes returned HTTP 206 in each case. These were availability checks only. No media, titles or addresses are in the saved results.
+
+Two private diagnostics used AArch64 viewer archives from `7aab6f0` with temporary stage counters. The additional instrumentation is absent from the deliverables.
+
+| Build | Check | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| 164 | Selection, media stages and numeric error codes | 2026968 | `5d976745ed0e3e111e29951b45d9a37b7bc459d8d52d4c986568f4a83b641c72` |
+| 165 | Same instrumentation plus a capability check | 2028850 | `f75e39ece4836ce7b837e6135f994a524781bab0657c8d066ba5ec57196c892e` |
+
+- **164.** The same room began on AVC 250. On Blu-ray the player had ready state 3 and was neither seeking nor ended. The exact AV1 400 response triggered one real decoder change. The AV1 load resolved after receiving initialization and media data. The native player reported error 3 followed by Shaka event 3016. Recovery then tried both TS AVC 250 lines and received timeout code 1003 on each. Fresh fMP4 AVC 250 on line one restored playback, 24.28 s after the choice. This confirms a specific decode and recovery failure on the simulator. It does not establish a general AV1 limitation on hardware.
+- **165.** The [Vega media capability API](https://developer.amazon.com/docs/vega/2.0/media-capabilities) and the MIME check both reported support for AVC, HEVC and two AV1 profile strings at 720p30 and 1080p60. The diagnostic used 2.5 and 6 Mbps respectively. All eight combinations returned false for both smooth and power-efficient playback. The bundled SDK marks power efficiency when a matching decoder is hardware-backed. A MIME check alone was insufficient for this room.
+- **Fixes.** `b1255e359e770e8511fed8d57512c9e74f0d1a5e` retries the previous working tier, format and host with a fresh response. Two tests first reproduced a TS detour and a stale route after 30 seconds on an intermediate tier. `0e599f6ac80902c30f1d3b8707e52ca9f5f5731b` ranks AV1 behind available alternatives when acceleration cannot be confirmed. A new test covers a known accelerated decoder, software fallback, HEVC at the requested tier, AV1-only playback, query failure, timeout and request counts. It exercises the selector and uses no real media. The initial unguarded selection failed this test. `sh docker/check.sh` passed 19 + 124 + 38 + 4 tests with no failures or skips, formatting and both strict type checks (44 known vendor diagnostics each).
+
+### Public playback on viewer 166
+
+Built the unmodified AArch64 viewer from `0e599f6`. The unpacked Hermes bundle has none of the diagnostic stages or local room fixtures. The fresh guest matched the same second room by both card fields. A fresh anonymous query still returned 400 on AV1 only. Initial startup took 2.623 s. Selecting Blu-ray kept the healthy player on 250 with both the 400 preference and 250 delivery visible. In the first eight seconds all 32 quarter-second readings were complete, compared with 1/32 on each of the two attempts on 161. The center crop changed. A further 20-second window spanning the first automatic recovery check had 80/80 complete readings. Only the original initialization was present.
+
+There was a separate interruption after selecting Original. Fifteen of 32 readings were partial, with a moving pair and no new initialization during the eight-second sample. The test paused before dispatching its next choice because the readiness check failed. The app then moved to line 2/2 automatically. The available observations do not establish the cause. Blu-ray on that line kept the player, and Auto had 32/32 full readings, a moving pair and no restart. The sustained window below starts after that recovery. The earlier interruption remains part of the overall result.
+
+**Thirty minutes of guest CS2 on the second line.** Of 1,800 scheduled one-second readings, 1,785 were complete. The other 15 occurred at seconds 858–860, 862–863, 997–998, 1002–1003, 1743–1744, 1765–1766 and 1768–1769. The longest consecutive run was three. Readbacks at seconds 845–847 ran 1.69, 2.65 and 1.75 s late. The observations in the partial runs were separate from those late reads. All 30 sampled picture pairs changed. There was no additional initialization during this half-hour. PSS median/peak was 187.50/199.12 MB. Five-minute medians were 181.40, 181.94, 182.29, 192.51, 192.55 and 192.58 MB.
+
+| Windows in seconds, inclusive | PSS medians before → after (MB) | USS medians before → after (MB) |
+| --- | ---: | ---: |
+| 825–854 and 867–896 | 182.41 → 187.49 | 155.55 → 160.62 |
+| 965–994 and 1007–1036 | 187.64 → 192.51 | 160.78 → 165.65 |
+| 1745–1762 and 1772–1799 | 192.71 → 199.12 | 165.85 → 172.26 |
+
+Each interval with a step in private memory coincided with incomplete flags and subsequent playing events. The observations cannot identify an allocator or prove a leak. The last pair of windows is shorter because the run ended. Swap PSS and DRM were zero. The first background observation with zero media flags was at 1.37 s. At +10 and +58 s PSS was 161.31 and 161.29 MB respectively, with 134.47 MB USS at +58 s. This is 11.29 MB over the 150 MB goal. The warm return took 2.043 s, retaining line 2/2 and the process. There were 14/15 complete samples (second 13 had two flags), with two moving pairs. Back restored the same card and cleared playback.
+
+The 159 and 166 half-hours had different broadcasts, network conditions and prior decoder lifetimes. Differences in background PSS and return time across those two runs are descriptive. No claim of a repeatable saving can be made from the public runs.
+
+**Video after the half-hour on 166.** Matched the same 4:39 video on the second card. Its 480P DASH stream started in 2.310 s, with three higher unavailable tiers. The first two Right movements took 340 and 324 ms. Selecting 360P changed the video from 852 × 480 to 640 × 360. Seek advanced the clock, pause held it at 40 s and OK continued playback. Sixty of 60 one-second readings were complete, with a changing picture pair and median/peak PSS of 191.51/192.89 MB. Home cleared the flags by 1.37 s. PSS reached 167.45 MB at +10 s and 167.42 MB at +58 s (140.53 MB USS). The return prompt waited for OK, then playback resumed in 3.203 s with a moving 360P image. Back returned focus to the original video. On the first catalog read the audio and video flags were gone, but the general media flag remained. A separate check follows.
+
+**Back timing check.** A fresh guest opened the same video three times at the default 480P setting. Each time a pair of moving pictures preceded Back. The first complete observation with zero flags was at 1.365, 0.186 and 1.366 s respectively. The first and third visits still had only the general media flag at the 0.91–0.92 s observation. All flags stayed clear through ten seconds, with the same process and focused card. Foreground catalog PSS at ten seconds was 153.25, 156.82 and 160.53 MB. These are foreground observations. They show residual growth even when the flags clear.
+
+### Controlled tier changes and repeated returns
+
+Built two local AArch64 viewer controls with identical isolated room fixtures from separate archived trees. The earlier source has the higher diagnostic build number because the pre-change package was rebuilt after measuring public streams. No public package includes a test stream.
+
+| Source | Diagnostic build | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `49a9c77` before switching changes | 169 | 2022534 | `fda5f9c1e72fa19cdf126ff54a316b5055541dfdf36e832341e4d0a544586411` |
+| `0e599f6` after switching changes | 168 | 2027605 | `8882c492c9d226f6c33a2a167fe260ea57c4fcf30a1e7c2f554da9ea5a994a08` |
+
+On the same local rolling 1080p60 playlist, alternate Original and Auto six times after startup. These choices return the same quality ID. Run before, after, after, before with a new guest each time. Each eight-second window has 32 resource readings and one picture pair. Sample Home separately through +58 seconds. Both the event stream and the host initialization request counts include initial playback. The counts agreed in all four trials.
+
+| Run | PSS before choices (MB) | PSS during choices, median / peak (MB) | Total initializations | Full flags | Moving pairs | Home +58 s PSS / USS (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before 1 | 161.87 | 171.65 / 190.40 | 7 | 157/192 | 6/6 | 157.32 / 127.90 |
+| After 1 | 157.97 | 164.58 / 168.61 | 1 | 192/192 | 6/6 | 142.80 / 115.09 |
+| After 2 | 159.09 | 165.53 / 169.37 | 1 | 192/192 | 6/6 | 140.29 / 111.07 |
+| Before 2 | 161.68 | 177.51 / 190.10 | 7 | 163/192 | 6/6 | 165.52 / 136.39 |
+
+The two-run mean at +58 s fell from 161.42 to 141.55 MB. The unrounded difference was 19.88 MB, with 14.52 and 25.23 MB reductions in the matched runs. The initial PSS already differed by 3.24 MB on average. The change relative to that reading differed by 16.63 MB. Full media observations went from 320/384 to 384/384. The sample size is two per version and covers repeated requests returning the same tier. It establishes neither a general 19.88 MB saving nor compliance on other workloads.
+
+In a separate 168 guest, selecting a lower ID and then Auto caused exactly two additional startups and the expected current and selected labels. This source uses the same encoded bytes under distinct URLs. Both picture pairs changed. The two real restarts yielded 54/64 full readings, 141.82 MB PSS and 116.77 MB USS at +58 s. There is a visible cost to a real source change. The real guest DASH change above exercises different pixel dimensions.
+
+**Twelve warm returns on 168.** From a fresh guest, one minute of playback followed by twelve 12-second windows produced 204/204 complete readings and 27/27 moving pairs. Every playback fetched exactly one initialization segment. The missing flags in the earlier C2 control did not recur here. Median/peak playback PSS was 179.35/196.92 MB. Warm delay median/max was 0.532/1.929 s across 12 returns, using the first of two complete resource observations. This measures media flags, separately from subsequent motion checks. All Home actions were observed clear by 1.37 s. The final Back restored the first card with no media flags at ten seconds.
+
+PSS before opening the first room was 92.71 MB. At Home +10 s the 12 readings were 142.02, 143.14, 146.86, 150.12, 155.93, 159.28, 162.16, 159.94, 165.77, 168.28, 164.30 and 164.92 MB. The longer Home windows at visits six and twelve ended at 159.25/129.23 and 164.90/134.90 MB PSS/USS after 58 s. This exceeds the target despite clean media state. Repeated decoder lifetimes remain an optimization target.
+
+### Local delivery pauses
+
+Used two fresh 168 guests and the [same playlist with three controlled delivery pauses](simulator.md#compare-the-viewer-and-full-profiles). Each 150-second run fetched one initialization segment, with four changing picture pairs. Only media segments were delayed. The held requests in the three ten-second intervals numbered 1, 1 and 2. The control had no holds.
+
+| Condition | Full flags | PSS medians in four playback windows (MB) | Peak PSS (MB) | Home +58 s PSS / USS (MB) |
+| --- | ---: | --- | ---: | ---: |
+| Continuous | 150/150 | 160.91, 166.50, 165.18, 162.33 | 168.15 | 137.38 / 108.74 |
+| Delayed media | 144/150 | 159.70, 163.82, 170.24, 171.48 | 171.73 | 135.96 / 108.26 |
+
+The delay run had partial flags at seconds 36–39 and 78–79. The third delay did not produce a partial reading. Private memory rose during playback in the delay run, but no larger retained footprint was observed at Home +58 s. One pair of short trials cannot establish the cause of the growth in the public session. Repeated exits are a more promising next comparison.
+
+### Same nominal viewing time with and without Home
+
+Compare the first twelve visits of the 168 return test through the twelfth Home with one more fresh guest playing continuously. Use the same 12 windows, four-second settling intervals and menu checks. This is about 240 seconds of scheduled foreground time in both runs. Exclude the last warm window that ended with Back. The repeated run starts a fresh playlist clock for each visit, while the continuous run advances without interruption.
+
+| Run | Initial PSS | Playback PSS median / peak | Init / media segment requests | Complete samples | Moving pairs | Last Home +58 s PSS / USS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Continuous | 89.85 | 167.66 / 171.94 | 1 / 124 | 192/192 | 25/25 | 138.79 / 109.05 |
+| Twelve visits | 92.71 | 176.86 / 196.24 | 12 / 168 | 192/192 | 25/25 | 164.90 / 134.90 |
+
+The PSS difference at +58 s was **26.11 MB**. Relative to the initial readings, growth differed by 23.25 MB. This comparison covers one run of each kind. The repeated guest spent extra time in the background and fetched 44 additional media segments, so the comparison cannot isolate the effect of decoder count from buffering, downloads or lifecycle transitions.
+
+### Memory engineering decision
+
+Keep the existing C++ `BiliMemory` helper in both editions. The largest repeatable improvement here came from keeping a working decoder alive during a same-tier request. The [removal comparison](#private-removal-controls) suggests that deleting optional code mostly changes the initial footprint. The [earlier residency study](#page-residency-after-updateend) found retained pages near estimated free blocks in native heaps. It did not attribute those pages to an app-owned buffer. Neither an additional C++ wrapper, a Go runtime nor a Rust module would by itself control the allocation and teardown policies of the existing media stack. No new runtime was added. No comparative native rewrite was tested.
+
+Next, reverse the test order, add a control with the same number of media downloads and separate repeated attachment from repeated Home events. Keep the route and encoded media fixed. Gather native allocation and release stacks at the first large SourceBuffer append and across the later teardown intervals if the target supports them. Check whether resident private pages follow the number of decoder lifetimes. Test an isolated native change only after identifying an app-owned buffer, then rerun without probes in both orders with the same picture and recovery checks. Hardware validation still requires separate authorization.
+
+### Local packages 166 and 167
+
+From `0e599f6ac80902c30f1d3b8707e52ca9f5f5731b`, used a new `git archive` per target with no local patches. The version string stays 1.0.2. Use `docker compose run --build --rm -T -e BUILD_NUMBER=167 build sh docker/build.sh` for full ARMv7. Replace `-e BUILD_NUMBER=167` with `-e VEGA_PROFILE=viewer -e BUILD_NUMBER=166` for the viewer. For either simulator build add `-e VEGA_TARGET=aarch64` before the service name. Build serially. The compatible release SDK is 2.0.15159 with React Native Vega 0.83, Node 22 in Docker and Amazon Shaka 4.16.13-r1.2.
+
+| Package | VPKG bytes | Hermes bytes | Native library bytes | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `bilibili-vega-viewer-1.0.2-166-armv7.vpkg` | 1990007 | 2148473 | 653288 | `a66148e5cbee24c17112c514d6ca52ebdcdedf10a9cfa79071a81d8e528d8db0` |
+| `bilibili-vega-viewer-1.0.2-166-aarch64.vpkg` | 2026294 | 2148473 | 847296 | `360d282b22038aa8e7009a0b2103193a4867bff22c4c0e91c4f064f5d674df7e` |
+| `bilibili-vega-1.0.2-167-armv7.vpkg` | 2311172 | 2556205 | 719920 | `9dd37dd9b25eef896f97d4d5d899d6c4d9ed72ef4a27e4a6f8642dda6f6881f8` |
+| `bilibili-vega-1.0.2-167-aarch64.vpkg` | 2346442 | 2556205 | 942256 | `07358846b23ea568a56c199a79889bfdd59f9be4ff225a5c985f74f93aff5889` |
+
+VPT third-party validation, manifest and ABI checks, the project verifier, unpacking and SHA-256 checks passed on all four archives. Each contains 16 entries. Both viewer packages include the memory-only native library. Both full packages retain Cast, SVG and the timed overlay implementation. The viewer removes 321,165 bytes (13.90%) on ARMv7 and 320,148 bytes (13.64%) on AArch64. Both profiles retain the XML parser and public playback routes. Checked the unpacked Hermes bundles for diagnostic markers and fixture addresses. None were present.
+
+The SDK dependency scanner still reported version metadata mismatches for Async Storage 2.1.9000000000-rn-83 and W3C Media 2.3.4-rn-83. It also warned about module lineage for Cookies and React Native Kepler. The builds completed with the pinned dependencies and passed independent package validation. No vendor files or check thresholds were changed to hide those messages.
+
+The full AArch64 package also launched on a fresh simulator. Its home page exposed casting and its guest video controls included timed comments. Three visits to the same public item each showed movement and restored the original card. All media flags were clear by 0.185, 1.357 and 0.192 s after Back and stayed clear through ten seconds. Foreground catalog PSS at +10 s was 152.16, 156.28 and 161.44 MB. No sender connected for this check.
+
+### Local handoff
+
+Use `perf/viewer-quality` and start from the [viewer and quality section](#viewer-profile-and-web-quality). Installable files and checksums are in the ignored `dist/` directory. Viewer 166 is the suggested local edition for watching live streams and video. Both editions have the same app ID. The lower build number does not imply older application code. This cycle did not publish, tag, install on hardware or replace any existing installation. Public 1.0.2 build 154 is unchanged.
+
+The anonymous inputs, their checksums and two offline analysis scripts remain in `dist/viewer-study/`. From there, run `shasum -a 256 -c SHA256SUMS`, `python3 -B replay.py` and `python3 -B playback.py`. All 26 listed files verified, including the local procedure. The SHA-256 of `SHA256SUMS` is `49d09c27f30c4e5488fc6a9059018002df8164580c8bc3e507fe46db91adf5f6`. Keep these local. The [simulator procedure](simulator.md#compare-the-viewer-and-full-profiles) covers the setup for another checkout.
+
+All temporary test guests were stopped and disconnected and both local test services exited. The public runs are guest-only. Logged-in and premium web parity, AV1 hardware playback, audible output, actual TV memory accounting and service availability outside the test region remain unverified. The [next controlled comparison](#memory-engineering-decision) should precede a decision about additional native code.
+
+A final local `sh docker/check.sh` passed all 185 tests with no skips or failures, formatting and both strict checks. All 30 local links on added documentation lines resolved. Replayed the anonymous inputs and checked the four local packages against this table and their adjacent checksum files. Removed the isolated workspace containing private builds, temporary service output and comparison tokens. No remote CI was triggered for this local branch.
