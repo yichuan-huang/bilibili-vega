@@ -6,6 +6,55 @@ const { createCommentSchedule } = require('../src/media/danmaku');
 const { useLiveChat } = require('../liveChat');
 const { cast, controls, startReceiver, stopReceiver } = require('../cast/receiver');
 const api = require('../api');
+test('a regular live playlist can reuse its first playable fMP4 fragment for metadata', () => {
+  const { adaptLiveProbe, probeSegments } = require('./vega-shaka.cjs');
+  const init = {};
+  function playlist(count) {
+    return Array.from({ length: count }, (_, i) => ({
+      initSegmentReference: init,
+      startTime: 12 + i,
+      endTime: 13 + i,
+      discontinuitySequence: 2,
+      getStatus: () => 4,
+      isPreload: () => false,
+      isPartial: () => false,
+      hasPartialSegments: () => false,
+    }));
+  }
+  for (const size of [0, 1, 4, 5]) {
+    const list = playlist(size);
+    assert.equal(probeSegments(list, 4), list);
+  }
+  for (const size of [6, 7, 8, 13]) {
+    const list = Object.freeze(playlist(size).map(Object.freeze));
+    const selected = probeSegments(list, 4);
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0], list[size - 3]);
+  }
+  for (const changed of [
+    { initSegmentReference: null },
+    { initSegmentReference: {} },
+    { discontinuitySequence: 3 },
+    { getStatus: () => 5 },
+    { aesKey: {} },
+    { isPreload: () => true },
+    { isPartial: () => true },
+    { hasPartialSegments: () => true },
+    { startTime: 17.25 },
+    { endTime: -1 },
+    { endTime: Infinity },
+  ]) {
+    for (const index of [3, 5, 7]) {
+      const list = playlist(8);
+      Object.assign(list[index], changed);
+      assert.equal(probeSegments(list, 4), list);
+    }
+  }
+  init.aesKey = {};
+  const encrypted = playlist(8);
+  assert.equal(probeSegments(encrypted, 4), encrypted);
+  assert.throws(() => adaptLiveProbe('changed parser'), /Unexpected Shaka/);
+});
 test('HLS refresh reuses only an unchanged full fragment from this player', () => {
   const { adaptPrefetch, matchPrefetch } = require('./vega-shaka.cjs');
   const part = {

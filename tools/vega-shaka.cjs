@@ -110,19 +110,76 @@ function adaptPrefetch(input) {
   return input.slice(0, i) + change + input.slice(i);
 }
 
+// For a normal sliding fMP4 playlist the player begins three full segments
+// from the edge. Let its single-use metadata sample serve that first append.
+function probeSegments(segments, available) {
+  if (segments.length < 6) return segments;
+  const index = segments.length - 3;
+  const middle = Math.floor((segments.length - 1) / 2);
+  const init = segments[middle].initSegmentReference;
+  if (!init || init.aesKey) return segments;
+  for (let i = middle; i < segments.length; i++) {
+    const part = segments[i];
+    if (
+      part.initSegmentReference !== init ||
+      part.discontinuitySequence !== segments[middle].discontinuitySequence ||
+      part.aesKey ||
+      part.getStatus() !== available ||
+      part.isPreload() ||
+      part.isPartial() ||
+      part.hasPartialSegments() ||
+      !Number.isFinite(part.endTime) ||
+      !(part.endTime > part.startTime) ||
+      (i > middle && part.startTime !== segments[i - 1].endTime)
+    )
+      return segments;
+  }
+  return [segments[index]];
+}
+
+function adaptLiveProbe(input) {
+  const digest = 'd52262624bd135941bc022458b629135b4e9c3c56ca7693e178ffbb275f377bd';
+  if (createHash('sha256').update(input).digest('hex') !== digest)
+    throw Error('Unexpected Shaka HLS parser. Review the initial fragment choice.');
+  const anchor = '      const basicInfo = await this.getBasicInfoFromSegments_(segments);';
+  const i = input.indexOf(anchor);
+  if (i < 0 || input.lastIndexOf(anchor) !== i) throw Error('Ambiguous HLS metadata request');
+  const change = [
+    '      // Modified by BiliTV Vega to reuse the first playable HLS fragment.',
+    '      let probe = segments;',
+    '      if (this.presentationType_ === shaka.hls.HlsParser.PresentationType_.LIVE &&',
+    '          playlistSegments.length === segments.length &&',
+    '          this.config_.hls.liveSegmentsDelay === 3 &&',
+    '          !this.partialTargetDuration_ && !this.config_.defaultPresentationDelay &&',
+    '          this.startTime_ == null && !this.presentationDelay_ && !this.lowLatencyPresentationDelay_ &&',
+    "          !shaka.hls.Utils.getFirstTagWithName(playlist.tags, 'EXT-X-START') &&",
+    "          !shaka.hls.Utils.getFirstTagWithName(playlist.tags, 'EXT-X-SERVER-CONTROL')) {",
+    '        probe = (' + probeSegments.toString() + ')(segments,',
+    '            shaka.media.SegmentReference.Status.AVAILABLE);',
+    '      }',
+    '      const basicInfo = await this.getBasicInfoFromSegments_(probe);',
+  ].join('\n');
+  return input.slice(0, i) + change + input.slice(i + anchor.length);
+}
+
 if (require.main === module) {
+  const hls = path.resolve('lib/hls/hls_parser.js');
+  const parser = adaptLiveProbe(readFileSync(hls, 'utf8'));
   const file = path.resolve('lib/media/media_source_engine.js');
   const preload = path.resolve('lib/media/preload_manager.js');
   const prefetch = path.resolve('lib/media/segment_prefetch.js');
   const segments = adaptPrefetch(readFileSync(prefetch, 'utf8'));
   const mediaSource = adapt(readFileSync(file, 'utf8'));
   const manager = adaptPreload(readFileSync(preload, 'utf8'));
+  writeFileSync(hls, parser);
   writeFileSync(file, mediaSource);
   writeFileSync(preload, manager);
   writeFileSync(prefetch, segments);
 }
 
 module.exports = {
+  adaptLiveProbe,
+  probeSegments,
   adapt,
   adaptPreload,
   adaptPrefetch,
