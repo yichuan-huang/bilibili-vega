@@ -2698,3 +2698,20 @@ Reanalyzed 34 retained numeric snapshots with the [offline matched-extent calcul
 The public profile also had one on-demand return, included only in the helper checks. Treat the last column as an estimate conditional on the matched snapshots. Differences between two lower estimates cannot quantify the actual increase. The estimates indicate a substantial share of private pages remains in free blocks even after the app requests cleanup. They cannot distinguish page fragmentation from the allocator retaining completely empty pages. Never advise the kernel to discard these ranges based on aggregate sizes.
 
 Ran `node --test --test-name-pattern='secondary|nonresident' tools/memory.test.cjs`. Three tests failed before implementing the host helper and passed afterward. Cross-checked against an independent Python calculation using the 34 snapshots in their original order and two separate shuffles of each pair of lists. All 102 comparisons agreed, including the estimated overlap and the matched PSS. The [synthetic example](simulator.md#estimating-resident-free-space) returned 768 KiB. This analysis code runs on the host. The native counters remain outside the client.
+
+## Local build 140
+
+Built 1.0.1 build 140 from a clean archive of `a0530d76f4ecc4834e745abac48a503f441df4c8` on `perf/background-memory` using Vega SDK 2.0.15159. The last application change was `d36551e0443cfb8ce6d05c261e6816e94e3d7df4`. [The offline analysis helper](#resident-pages-in-free-blocks) was committed separately at `8e707ad` and does not enter the app. The candidate includes the progressive grid and decoded image cleanup. The published [build 90](#delivery-verification--101-build-90) is unchanged.
+
+```sh
+docker compose run --build --rm -T -e BUILD_NUMBER=140 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=140 build sh docker/build.sh
+(cd dist && shasum -a 256 -c bilibili-vega-1.0.1-140-*.sha256)
+```
+
+| File in the ignored local `dist/` directory | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.1-140-aarch64.vpkg` | 2,336,116 | `8bccb0f74c4ca87244a9fefa697b1563de514c0d279d39e7a4425d5942531394` |
+| `bilibili-vega-1.0.1-140-armv7.vpkg` | 2,300,516 | `17d18e41c3d9d4a1dab18914c9550c820fb11c9a1cd400aa49ea633d1ba717b8` |
+
+Both builds passed application types, VPT third-party validation, Hermes and ELF identification, FastImage registration and alias checks, notices, all 16 manifest digest entries and external SHA-256 verification. Relative to [117](#local-build-117), the packages grew by 294,329 and 299,468 bytes, respectively. Repeated validation and unpacking on the host. Checked each target's relative FastImage link against the real library in the same directory. Scanned the unpacked content for diagnostic methods, fixture strings, loopback test routes and build paths. A positive control on private 130 identified the probes. Both 140 packages were clear of the checked markers. Copied only these two packages and their sidecars to the local output directory and checked byte equality with the builds. ARMv7 was built and inspected only.
