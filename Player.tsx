@@ -6,7 +6,7 @@ import { MediaLifetime } from './src/media/lifetime';
 import { PlaybackVideo } from './src/media/playbackVideo';
 import { FrameTally, sourceRate } from './src/media/statistics';
 import { LiveEnded } from './api';
-import type { Item, Source, Part } from './src/types';
+import type { Item, Live, Source, Part } from './src/types';
 import { errorText } from './src/types';
 import type { Variants } from './src/media/engine';
 import type { Intent } from './cast/castController';
@@ -132,6 +132,7 @@ export default function Player({
     liveDeadline = useRef<number | null>(null),
     upgrade = useRef<Source | null>(null),
     checkRoom = useRef<(() => void) | null>(null),
+    livePicker = useRef<{ pick: (q: number) => void; cancel: () => void } | null>(null),
     speed = useRef(1);
   const [trackSize, setTrackSize] = useState(''),
     [nativeSize, setNativeSize] = useState(''),
@@ -148,14 +149,14 @@ export default function Player({
   const nominal = useRef<{ frameRate?: number; bandwidth?: number }>({});
   const rate = sourceRate(variants?.frameRate ?? nominal.current.frameRate);
   const bandwidth = variants?.bandwidth ?? nominal.current.bandwidth;
-  function refreshAt(q: number) {
+  function refreshAt(q: number, prepared?: Source) {
     resumeAt.current = item.roomId || completed.current ? 0 : lastTime.current;
     stayPaused.current = isPaused.current;
     setAtEnd(false);
     forceMP4.current = false;
     attempts.current = 0;
     if (item.roomId) {
-      upgrade.current = null;
+      upgrade.current = prepared ?? null;
       liveRecovery.current.reset(q);
       liveDeadline.current = null;
     }
@@ -222,10 +223,17 @@ export default function Player({
       refreshAt(q);
       return;
     }
-    saveSetting(item.roomId ? 'quality.live' : 'quality', q)
+    if (item.roomId) {
+      livePicker.current?.pick(q);
+      return;
+    }
+    saveSetting('quality', q)
       .then(() => refreshAt(q))
       .catch((e) => setQualityNote(errorText(e)));
   }
+  useEffect(() => {
+    if (menu !== 'quality') livePicker.current?.cancel();
+  }, [menu]);
   useEffect(
     () => () => {
       lookupRequest.current?.abort();
@@ -492,7 +500,8 @@ export default function Player({
     const recovery = liveRecovery.current;
     const candidate = upgrade.current;
     upgrade.current = null;
-    let probing = false;
+    let probing: AbortController | undefined;
+    let picking = false;
     let checkingRoom = false;
     let lastCheck = Date.now();
     let reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -510,17 +519,73 @@ export default function Player({
         checkingRoom = false;
       }
     }
-    async function probe(info: Item) {
-      if (probing) return;
-      probing = true;
+    function liveNote() {
+      return recovery.actual < recovery.preferred ? t('downgraded') : '';
+    }
+    function updateLiveLabels(live: Live) {
+      setAvailable(live.accept.map((o) => ({ q: o.qn, label: o.label })));
+      setGrade(live.accept.find((o) => o.qn === live.qn)?.label || '');
+      setQualityNote(liveNote());
+    }
+    function cancelPick() {
+      if (!picking) return;
+      const previous = probing;
+      probing = undefined;
+      picking = false;
+      previous?.abort();
+      if (alive) setQualityNote(liveNote());
+    }
+    async function probe(info: Item, choice?: number) {
+      const manual = choice !== undefined;
+      if (!alive || reconnect || (!manual && probing)) return;
+      probing?.abort();
       const request = new AbortController();
+      probing = request;
+      picking = manual;
+      if (manual) setQualityNote(t('checkingTier'));
+      const requested = choice ?? recovery.preferred;
+      const current = () =>
+        alive && !reconnect && probing === request && (manual || recovery.preferred === requested);
       const abort = () => request.abort();
-      const timer = setTimeout(abort, 8000);
-      const requested = recovery.preferred;
+      const timer = setTimeout(() => {
+        abort();
+        if (manual && current()) {
+          probing = undefined;
+          picking = false;
+          setQualityNote(t('tierCheckFailed'));
+        }
+      }, 8000);
       cancel.signal.addEventListener('abort', abort);
       try {
         const next = await playback(info, request.signal, requested, false, [], recovery.format);
-        if (!alive || reconnect || recovery.preferred !== requested) return;
+        if (!current()) return;
+        if (choice !== undefined) {
+          if (request.signal.aborted || !next.live) throw Error('Missing live tier');
+          clearTimeout(timer);
+          await saveSetting('quality.live', choice);
+          if (!current()) return;
+          const active = lastSource.current?.live;
+          // A room can offer multiple choices but deliver the same tier for
+          // this account. Keep the working URL, decoder and line in that case.
+          if (
+            active?.qn &&
+            next.live.qn === active.qn &&
+            !v.ended &&
+            !v.seeking &&
+            v.readyState >= 2
+          ) {
+            const live = { ...active, accept: next.live.accept };
+            lastSource.current = { ...lastSource.current, live };
+            recovery.reselect(choice, live, Date.now());
+            setQuality(choice);
+            updateLiveLabels(live);
+            setMenu('');
+            show();
+          } else {
+            refreshAt(choice, next);
+          }
+          return;
+        }
         if (
           request.signal.aborted ||
           isPaused.current ||
@@ -537,11 +602,15 @@ export default function Player({
           setRetry((n) => n + 1);
         }
       } catch (e) {
-        if (!alive || reconnect || recovery.preferred !== requested) return;
+        if (!current()) return;
         if (e instanceof LiveEnded) fail('offline');
+        else if (manual) setQualityNote(t('tierCheckFailed'));
         else recovery.confirmUpgrade(undefined);
       } finally {
-        probing = false;
+        if (probing === request) {
+          probing = undefined;
+          picking = false;
+        }
         clearTimeout(timer);
         cancel.signal.removeEventListener('abort', abort);
       }
@@ -633,6 +702,7 @@ export default function Player({
     const v = new PlaybackVideo();
     const lifetime = new MediaLifetime(v, () => {
       alive = false;
+      probing?.abort();
       progressiveSeek.current?.close();
       const handle = ready.current && surface.current;
       ready.current = false;
@@ -945,8 +1015,7 @@ export default function Player({
         if (source.dash || source.live || source.manifest) {
           if (source.live) {
             recovery.received(source.live, Date.now());
-            setAvailable(source.live.accept.map((o) => ({ q: o.qn, label: o.label })));
-            setQualityNote(recovery.actual < recovery.preferred ? t('downgraded') : '');
+            updateLiveLabels(source.live);
           }
           const result = await attachAdaptive(
             v,
@@ -986,6 +1055,7 @@ export default function Player({
           }
           if (source.live) {
             checkRoom.current = verifyRoom;
+            livePicker.current = { pick: (q) => void probe(info, q), cancel: cancelPick };
             monitor = setInterval(() => {
               if (!alive || reconnect) return;
               const buffering = result.player?.isBuffering() ?? false;
@@ -1000,7 +1070,6 @@ export default function Player({
               if (status === 'probe') void probe(info);
               else if (Date.now() - lastCheck >= 30000) void verifyRoom();
             }, 1000);
-            setGrade(source.live.accept.find((o) => o.qn === source?.live?.qn)?.label || '');
           }
           setFormat(
             track ? 'DASH' : source.live ? '直播 HLS' : source.manifest?.format.toUpperCase() || '',
@@ -1086,6 +1155,7 @@ export default function Player({
     return () => {
       alive = false;
       checkRoom.current = null;
+      livePicker.current = null;
       progressiveSeek.current?.close();
       progressiveSeek.current = null;
       hold.stop();

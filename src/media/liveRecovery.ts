@@ -113,6 +113,18 @@ export class LiveRecovery {
     const host = new URL(live.url).host;
     this.hosts = [...this.hosts.filter((h) => h !== host), host].slice(-8);
   }
+  // The preference changed, but this decoder has not moved to a new line.
+  reselect(q: number, live: Live, now: number) {
+    const { hosts, rerouted, position, movedAt, progressedAt } = this;
+    this.reset(q);
+    this.hosts = hosts;
+    this.received(live, now);
+    this.rerouted ||= rerouted;
+    this.position = position;
+    this.movedAt = movedAt;
+    this.progressedAt = progressedAt;
+    this.target = live.qn;
+  }
   // Only a confirmed response may change the current target or discard line history.
   confirmUpgrade(offered: number | undefined) {
     if (!offered || offered < this.preferred || offered <= this.actual) {

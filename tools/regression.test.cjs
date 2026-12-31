@@ -2858,3 +2858,194 @@ test('DASH, PGC and single-stream playback preserve web labels but only offer de
   );
   assert.match(mp4.text, /当前画质 Web Low/);
 });
+
+test('a manual quality request returning the active live tier keeps the decoder and still probes later', async (t) => {
+  const { tree, first, requests, loads, step } = await liveFixture(
+    t,
+    (n) => liveSource(n < 3 ? 250 : 10000),
+    0,
+  );
+  await step(5);
+  const before = first.currentTime;
+  const { press } = await openQualityMenu(tree);
+  await press('10000');
+  assert.deepEqual(
+    requests.map((r) => r.q),
+    [0, 10000],
+  );
+  assert.deepEqual(loads, [250]);
+  assert.equal(first.active, true);
+  assert.equal(first.currentTime, before);
+  assert.equal(storage.get('bilitv.quality.live'), '10000');
+  const menu = await openQualityMenu(tree);
+  assert.match(menu.text, /首选画质 10000 · 当前画质 250/);
+  assert.ok(menu.labels.includes('✓ 10000'));
+  await step(44);
+  assert.deepEqual(loads, [250]);
+  await step(1);
+  assert.deepEqual(
+    requests.map((r) => r.q),
+    [0, 10000, 10000],
+  );
+  assert.deepEqual(loads, [250, 10000]);
+  assert.equal(players.filter((p) => p.active).length, 1);
+});
+
+test('switching back to Auto at the same delivered tier leaves a paused room paused and cancels upgrades', async (t) => {
+  const { tree, first, requests, loads, step } = await liveFixture(t, () => liveSource(250));
+  await step(4);
+  await act(async () => first.pause());
+  const { press } = await openQualityMenu(tree);
+  await press('自动最高可用');
+  assert.equal(storage.get('bilitv.quality.live'), '0');
+  assert.equal(first.paused, true);
+  assert.equal(first.active, true);
+  await act(async () => first.play());
+  await step(100);
+  assert.deepEqual(
+    requests.map((r) => r.q),
+    [10000, 0],
+  );
+  assert.deepEqual(loads, [250]);
+});
+
+test('a real manual live switch uses the new response once and honors pause during the lookup', async (t) => {
+  let complete;
+  const { tree, first, requests, loads, step } = await liveFixture(
+    t,
+    (n) =>
+      n === 1
+        ? liveSource(250)
+        : new Promise((resolve) => {
+            complete = resolve;
+          }),
+    0,
+  );
+  await step(4);
+  const { press } = await openQualityMenu(tree);
+  await press('150');
+  assert.equal(first.active, true);
+  await act(async () => first.pause());
+  await act(async () => complete(liveSource(150)));
+  assert.deepEqual(
+    requests.map((r) => r.q),
+    [0, 150],
+  );
+  assert.deepEqual(loads, [250, 150]);
+  assert.equal(first.active, false);
+  assert.equal(players.at(-1).paused, true);
+  assert.equal(storage.get('bilitv.quality.live'), '150');
+});
+
+for (const action of ['back', 'another choice', 'timeout']) {
+  test('a late manual live response cannot override ' + action, async (t) => {
+    let complete;
+    const { tree, first, requests, loads, step } = await liveFixture(
+      t,
+      (n) =>
+        n === 2
+          ? new Promise((resolve) => {
+              complete = resolve;
+            })
+          : liveSource(250),
+      0,
+    );
+    await step(2);
+    const { press } = await openQualityMenu(tree);
+    await press('10000');
+    if (action === 'back') await act(async () => events.emit('hardwareBackPress'));
+    if (action === 'another choice') await press('250');
+    if (action === 'timeout') await step(8);
+    assert.equal(requests[1].signal.aborted, true);
+    await act(async () => complete(liveSource(10000)));
+    assert.deepEqual(loads, [250]);
+    assert.equal(first.active, true);
+    assert.equal(storage.get('bilitv.quality.live'), action === 'another choice' ? '250' : '0');
+  });
+}
+
+test('a failed manual tier check leaves the stream playing with the previous preference', async (t) => {
+  const { tree, first, loads, step } = await liveFixture(
+    t,
+    (n) => {
+      if (n === 2) throw Error('temporary');
+      return liveSource(250);
+    },
+    0,
+  );
+  await step(2);
+  const { press } = await openQualityMenu(tree);
+  await press('10000');
+  assert.deepEqual(loads, [250]);
+  assert.equal(first.active, true);
+  assert.equal(storage.get('bilitv.quality.live'), '0');
+  assert.match(JSON.stringify(tree.toJSON()), /继续播放当前画质/);
+});
+
+test('a manual live choice wins over a pending automatic upgrade', async (t) => {
+  let complete;
+  const { tree, first, requests, loads, step } = await liveFixture(t, (n) =>
+    n === 2
+      ? new Promise((resolve) => {
+          complete = resolve;
+        })
+      : liveSource(250),
+  );
+  await step(45);
+  const { press } = await openQualityMenu(tree);
+  await press('250');
+  assert.equal(requests[1].signal.aborted, true);
+  await act(async () => complete(liveSource(10000)));
+  assert.deepEqual(loads, [250]);
+  assert.equal(first.active, true);
+  assert.equal(storage.get('bilitv.quality.live'), '250');
+});
+
+test('Home immediately cancels a pending tier lookup before React unmounts the player', async (t) => {
+  let complete;
+  const { releaseForBackground } = require('../src/media/lifetime');
+  const { tree, first, requests, loads, step } = await liveFixture(
+    t,
+    (n) =>
+      n === 1
+        ? liveSource(250)
+        : new Promise((resolve) => {
+            complete = resolve;
+          }),
+    0,
+  );
+  await step(2);
+  const { press } = await openQualityMenu(tree);
+  await press('10000');
+  await act(async () => releaseForBackground());
+  assert.equal(requests[1].signal.aborted, true);
+  await act(async () => complete(liveSource(10000)));
+  assert.equal(first.active, false);
+  assert.deepEqual(loads, [250]);
+  assert.equal(storage.get('bilitv.quality.live'), '0');
+});
+
+test('reselecting a live tier keeps the working backup line and does not fabricate progress', () => {
+  const { LiveRecovery } = require('../src/media/liveRecovery');
+  const state = new LiveRecovery();
+  state.reset(0);
+  state.received(liveSource(250).live, 0);
+  state.retry();
+  const next = liveSource(250, 'backup').live;
+  state.received(next, 1000);
+  state.tick(2000, 1, false, true);
+  state.reselect(10000, next, 3000);
+  assert.deepEqual(state.hosts, ['primary.invalid', 'backup.invalid']);
+  assert.equal(state.target, 250);
+  assert.deepEqual(state.checkpoint(3000), {
+    host: 'backup.invalid',
+    savedAt: 3000,
+    preferred: 10000,
+    actual: 250,
+    setting: 10000,
+    format: 'fmp4',
+  });
+  state.tick(4000, 1, false, true);
+  assert.equal(state.checkpoint(5100), undefined);
+  assert.equal(state.tick(12000, 1, false, true), 'stalled');
+});
