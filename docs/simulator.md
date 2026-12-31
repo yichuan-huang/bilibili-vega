@@ -270,15 +270,15 @@ Rapid repeated simulator screenshots can increase guest shared memory by hundred
 
 ### Repeating a live memory test
 
-For a network-independent check, use the [two live origins](#two-live-origins) with Auto, no chat and no comments. Put the six synthetic rooms on the first page in the private copy so each run starts in the same place. Generate the usual fixtures in a private temporary directory. In a separate empty folder remux the 1080p60 sample with continuous timestamps. The command needs about 1.5 GB of temporary storage.
+For [unmodified packages](#comparing-cover-cleanup-in-unmodified-packages), use the cast receiver. To exercise live return with no public requests, follow the [two live origins](#two-live-origins) procedure with the six synthetic rooms in a private copy, Auto quality and both overlays off. In either case start the rolling server from the checkout. Allow about 1.6 GB of temporary storage and install FFmpeg as for the [cast checks](#reproduce-the-cast-checks).
 
 ```sh
-ffmpeg -nostdin -stream_loop 40 -i "$FIXTURES/flash.mp4" -map 0:v -map 0:a -c copy \
-  -hls_time 2 -hls_playlist_type vod -hls_segment_type fmp4 \
-  -hls_segment_filename 'seg%d.m4s' base.m3u8
+node tools/simulator-media.cjs --rolling
 ```
 
-Serve only the generated init file, numbered fragments and a moving playlist on loopback. Map the two ports into the guest as above. At each open or return, reset elapsed time to zero. For either tier's `tv.m3u8`, send the version, target duration and init mapping from the base playlist. Set the media sequence to elapsed whole two-second intervals and return the eight corresponding `EXTINF` and segment pairs. Omit the VOD type and end marker. Use `Cache-Control: no-store`. Stop before reaching the end of the underlying recording.
+Map the two printed loopback ports to guest 43879 and 43880 as above. Enter `reset` in the server terminal before each cast or live relaunch. The first playlist GET starts the shared clock. HEAD requests leave it unchanged. For an unmodified app, run `node tools/simulator-cast.cjs room 1 10000` with the verified simulator variables set. No diagnostic package is needed for this path. Stop the server with Ctrl+C and remove only the reverse mappings made for this run.
+
+The server remuxes 41 copies of the 56-second 1080p60 sample into one continuous fMP4 timeline. Both tier labels use the same input. Only the init file, numbered fragments and eight-entry rolling playlist are served. The sequence advances every two seconds, without caching, a VOD type or an end marker. Stop before the 38-minute mark. The window stops advancing near the end of the recording.
 
 Begin sampling six seconds after readiness. Check flags once a second, memory every fifth sample and motion twice per minute. After 180 seconds press Home for 12 seconds. Check background memory at ten seconds. Launch the same app, repeat, then confirm a final return and Back. For the mixed-media test, wait for the library and run HLS, 4K MP4, HLS and 4K MP4 using the [cast schedule](#comparing-background-reclamation). Use a separate mapping for the cast server. Keep failed starts out of memory comparisons and record them separately. Repeat with an empty profile for each build.
 
@@ -378,3 +378,14 @@ For the first write above 900,000 bytes in each opening, take two mapping snapsh
 For a repeat, keep the start of each heap mapping inside the native diagnostic and give it a stable ordinal for this process. Export only the ordinal and aggregate sizes. Do not use ordinals across process restarts or assume that an address identifies a particular live allocation. Group several numeric rows per message. Include the matching first `updateend`, steady playback, the Home callback, media detach, native deinitialization, the first trim, the post-release collection and trim, and the next active callback before React renders. Validate the [heap sizes and multiplicities](#locating-retained-anonymous-pages) separately at each step. A block may already be free while its page remains resident.
 
 If the media flags fail to recover, keep the failed sequence in the results. Before pressing a new key, observe repeated picture samples and the presence of new requests. If the app still responds, check its playback statistics, return to the first card and reopen the same generated fixture separately. Never fold this manual retry into the automatic return count.
+
+### Comparing cover cleanup in unmodified packages
+
+Use a fresh simulator profile for each build. Check both SHA-256 sidecars before installing. Start as a guest, wait for Popular, open Live and search for CS2. Focus the first result and leave the room unopened. Record the visible grid geometry. This exercises real catalog loading. The number of results and individual covers can vary between profiles.
+
+1. Check for zero media flags and an empty cast receiver. Wait 3.5 seconds. Reset the local [rolling playlist](#repeating-a-live-memory-test) to segment zero. Use the [simulator cast sender](../tools/simulator-cast.cjs) with `room 1 10000`. Serve the same generated eight-entry fMP4 window at the requested path on the first reverse route. Leave the app and its network configuration unmodified.
+2. Poll from dispatch through second 24. Compare second 3 onward. Read the sender at seconds 4 and 22. Compare separate picture pairs at 5 / 7 and 15 / 17 seconds. At second 25 press Home for 16 seconds. Record the first background reading with no flags and memory at seconds 10 and 15.
+3. Relaunch. At 2.5 seconds or later verify the same process, zero flags, empty transport with zero time and duration and the original card. Send a new cast for each visit. Repeat for three visits. Match the same visit index across builds in both build orders.
+4. For sustained playback after the three visits, reset the moving playlist and cast once more. Verify playback at three seconds. Sample for 1,800 seconds. Read the sender every five minutes, compare one picture pair each minute and use every fifth poll for memory. Press Home for 60 seconds, check memory at 10 and 58 seconds, then confirm the receiver and card again.
+
+These casts share the HLS media engine with live playback. They bypass the public room lookup, line and tier selection and live chat. A cast ends on Home. Only a room test exercises automatic live return.

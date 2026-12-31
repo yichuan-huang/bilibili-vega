@@ -98,6 +98,32 @@ function roomPlan(profile) {
   };
 }
 
+function rollingPlan(base) {
+  const durations = base.split(/\r?\n/).filter((line) => line.startsWith('#EXTINF:'));
+  if (durations.length < 9 || durations.length > 10000) throw Error('Invalid rolling playlist');
+  let started;
+  return (_line, url, method, now) => {
+    if (method !== 'GET' && method !== 'HEAD') return { status: 405 };
+    const match = /^\/tier(?:10000|250)\/(tv\.m3u8|init\.mp4|seg(0|[1-9]\d{0,3})\.m4s)$/.exec(url);
+    if (!match || (match[2] !== undefined && Number(match[2]) >= durations.length))
+      return { status: 404 };
+    if (match[1] !== 'tv.m3u8') return { file: match[1], delay: 0 };
+    if (method === 'GET') started ??= now;
+    // Keep the final, potentially partial segment outside the live window.
+    const elapsed = Math.max(0, now - (started ?? now));
+    const first = Math.min(durations.length - 9, Math.floor(elapsed / 2000));
+    const lines = [
+      '#EXTM3U',
+      '#EXT-X-VERSION:7',
+      '#EXT-X-TARGETDURATION:2',
+      '#EXT-X-MEDIA-SEQUENCE:' + first,
+      '#EXT-X-MAP:URI="init.mp4"',
+    ];
+    for (let i = first; i < first + 8; i++) lines.push(durations[i], 'seg' + i + '.m4s');
+    return { playlist: lines.join('\n') + '\n' };
+  };
+}
+
 function byteRange(header, size) {
   if (header === undefined) return { status: 200, start: 0, end: size - 1 };
   const m = /^bytes=(\d+)-(\d*)$/.exec(header);
@@ -113,6 +139,13 @@ function serve(directory, plan = createPlan()) {
     const step = plan(req.url, req.method, performance.now());
     res.setHeader('Cache-Control', 'no-store');
     if (step.status) return res.writeHead(step.status).end();
+    if (step.playlist) {
+      res.writeHead(200, {
+        'Content-Length': Buffer.byteLength(step.playlist),
+        'Content-Type': 'application/vnd.apple.mpegurl',
+      });
+      return res.end(req.method === 'HEAD' ? undefined : step.playlist);
+    }
     const file = path.join(directory, step.file);
     const size = fs.statSync(file, { throwIfNoEntry: false })?.size;
     if (!size) return res.writeHead(404).end();
@@ -138,7 +171,7 @@ function serve(directory, plan = createPlan()) {
   });
 }
 
-function generate(directory) {
+function generate(directory, rolling = false) {
   const ffmpeg = (...args) =>
     execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', ...args], {
       cwd: directory,
@@ -157,6 +190,7 @@ function generate(directory) {
     ['flash.mp4', '1920x1080', 60, 5300],
     ['large.mp4', '3840x2160', 30, 14000],
   ]) {
+    if (rolling && file !== 'flash.mp4') continue;
     const gop = String(rate * 2);
     ffmpeg(
       '-f',
@@ -197,6 +231,7 @@ function generate(directory) {
     );
   }
   ffmpeg(
+    ...(rolling ? ['-stream_loop', '40'] : []),
     '-i',
     'flash.mp4',
     '-map',
@@ -212,9 +247,10 @@ function generate(directory) {
     '-hls_segment_type',
     'fmp4',
     '-hls_segment_filename',
-    'chunk%d.m4s',
-    'tv.m3u8',
+    rolling ? 'seg%d.m4s' : 'chunk%d.m4s',
+    rolling ? 'base.m3u8' : 'tv.m3u8',
   );
+  if (rolling) return;
   // Preserve the exact numbered pictures. A quiet tone between the louder
   // markers makes it possible to measure the sound tail on any Pause.
   ffmpeg(
@@ -242,32 +278,41 @@ function generate(directory) {
   );
 }
 
-function serveRooms(directory) {
-  let plan = roomPlan('normal');
+function serveRooms(directory, rolling) {
+  const base = rolling && fs.readFileSync(path.join(directory, 'base.m3u8'), 'utf8');
+  const options = rolling ? ['reset'] : profiles;
+  const select = (name) => (rolling ? rollingPlan(base) : roomPlan(name));
+  let plan = select(options[0]);
   for (const line of [1, 2]) {
-    const server = serve(directory, (url, method) => plan(line, url, method));
+    const server = serve(directory, (url, method, now) => plan(line, url, method, now));
     server.listen(0, '127.0.0.1', () => {
       console.log('Live line ' + line + ' on loopback port ' + server.address().port);
     });
   }
   const input = require('node:readline').createInterface({ input: process.stdin });
-  console.log('Select a profile before pressing OK. Options include ' + profiles.join(', '));
+  console.log(
+    rolling
+      ? 'Enter reset before each cast.'
+      : 'Select a profile before pressing OK. Options include ' + profiles.join(', '),
+  );
   input.on('line', (name) => {
-    if (!profiles.includes(name)) return console.error('Unknown live profile');
-    plan = roomPlan(name);
+    if (!options.includes(name)) return console.error('Unknown live profile');
+    plan = select(name);
     console.log('Live profile ' + name);
   });
   input.on('close', () => process.exit(0));
 }
 
 if (require.main === module) {
-  if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--rooms'))
-    throw Error('Usage: node tools/simulator-media.cjs [--rooms]');
+  const mode = process.argv[2];
+  if (process.argv.length > 3 || (mode && !['--rooms', '--rolling'].includes(mode)))
+    throw Error('Usage: node tools/simulator-media.cjs [--rooms | --rolling]');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bili-simulator-'));
   process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit(0));
-  generate(directory);
-  if (process.argv[2] === '--rooms') serveRooms(directory);
+  const rolling = mode === '--rolling';
+  generate(directory, rolling);
+  if (mode) serveRooms(directory, rolling);
   else {
     const server = serve(directory);
     server.listen(0, '127.0.0.1', () => {
@@ -276,4 +321,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { byteRange, createPlan, generate, roomPlan };
+module.exports = { byteRange, createPlan, generate, rollingPlan, roomPlan };

@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { roomPlan } = require('./simulator-media.cjs');
+const { rollingPlan, roomPlan } = require('./simulator-media.cjs');
 
 test('the cast sender can replay only the two fixture lines and tiers', async () => {
   const { commands, run } = require('./simulator-cast.cjs');
@@ -72,6 +72,43 @@ test('loopback live faults target only the selected route, tier and request', ()
   assert.equal(once(1, '/tier250/init.mp4', 'GET').file, 'init.mp4');
   assert.equal(once(1, top, 'GET').status, 503);
   assert.equal(once(1, top, 'GET').delay, 0);
+});
+
+test('rolling HLS shares an eight-segment clock across both fixture lines', () => {
+  const base = '#EXTINF:2.000000,\n'.repeat(28);
+  const plan = rollingPlan(base);
+  const top = '/tier10000/tv.m3u8';
+  const low = '/tier250/tv.m3u8';
+  const read = (now) => plan(1, top, 'GET', now).playlist;
+  // Status probes cannot start the stream.
+  assert.match(plan(2, low, 'HEAD', 5).playlist, /MEDIA-SEQUENCE:0\n/);
+  const first = read(10000);
+  assert.match(first, /#EXT-X-MAP:URI="init.mp4"/);
+  assert.equal(first.match(/#EXTINF/g).length, 8);
+  assert.ok(first.endsWith('seg7.m4s\n'));
+  assert.equal(read(11999), first);
+  const next = plan(2, low, 'GET', 12000).playlist;
+  assert.equal(next, read(12000));
+  assert.match(next, /MEDIA-SEQUENCE:1\n/);
+  assert.doesNotMatch(next, /seg0\.m4s/);
+  const last = read(90000);
+  assert.match(last, /MEDIA-SEQUENCE:19\n/);
+  assert.ok(last.endsWith('seg26.m4s\n'));
+  assert.doesNotMatch(last, /ENDLIST/);
+  assert.equal(rollingPlan(base)(1, top, 'GET', 90000).playlist, first);
+});
+
+test('rolling HLS serves only its own initialization file and numbered fragments', () => {
+  const base = '#EXTINF:2.000000,\n'.repeat(1148);
+  const plan = rollingPlan(base);
+  const get = (file) => plan(1, '/tier10000/' + file, 'GET', 0);
+  assert.equal(get('seg1147.m4s').file, 'seg1147.m4s');
+  assert.equal(get('init.mp4').file, 'init.mp4');
+  for (const invalid of ['seg1148.m4s', '../init.mp4', 'seg01.m4s', 'init.mp4?q=1', 'base.m3u8'])
+    assert.equal(get(invalid).status, 404);
+  assert.equal(plan(1, '/tier80/tv.m3u8', 'GET', 0).status, 404);
+  assert.equal(plan(1, '/tier250/tv.m3u8', 'POST', 0).status, 405);
+  assert.throws(() => rollingPlan('#EXTINF:2.000000,\n'.repeat(8)), /playlist/);
 });
 
 test('both installation guides use the default release package names', () => {
