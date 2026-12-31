@@ -55,13 +55,9 @@ test('the viewer has no optional modules, native cast entry, SVG dependency or d
     assert.deepEqual(Object.keys(table), ['BiliMemory']);
     assert.deepEqual(table.BiliMemory.turbomodules, ['BiliMemory']);
     assert.doesNotMatch(require('node:fs').readFileSync('manifest.toml', 'utf8'), /\.svg_/);
-    for (const dep of [
-      '@amazon-devices/react-native-svg',
-      'events',
-      'mp4box',
-      'pako',
-      '@xmldom/xmldom',
-    ]) {
+    // The Vega player still needs an XML parser for DASH without SVG masks.
+    assert.ok(require('../package.json').dependencies['@xmldom/xmldom']);
+    for (const dep of ['@amazon-devices/react-native-svg', 'events', 'mp4box', 'pako']) {
       assert.ok(!Object.hasOwn(require('../package.json').dependencies, dep));
     }
   }

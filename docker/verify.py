@@ -63,10 +63,10 @@ def check_modules(filename, expected):
 
 viewer = os.environ.get("VEGA_PROFILE", "full") == "viewer"
 bundle = read("bundle/index.hermes.bundle")
-for marker in (b"releaseFreePages", b"/x/player/wbi/playurl", b"getRoomPlayInfo"):
+for marker in (b"releaseFreePages", b"/x/player/wbi/playurl", b"getRoomPlayInfo", b"[xmldom"):
     require(marker in bundle, "Missing playback or memory code")
 for marker in (b"getDanmuInfo", b"/x/v2/dm/web/seg.so", b"Cast receiver failed",
-               b"urn:schemas-upnp-org:device:MediaRenderer", b"mp4box",
+               b"urn:schemas-upnp-org:device:MediaRenderer", b"mp4box", b"inflateRaw",
                b"@amazon-devices/react-native-svg"):
     require((marker in bundle) != viewer, "Unexpected profile for " + marker.decode())
 if viewer:

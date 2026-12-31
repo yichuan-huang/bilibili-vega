@@ -12,13 +12,7 @@ function stageViewer() {
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   // Omit optional modules from Vega autolinking. No lockfile changes or
   // package reinstalls are needed in the build container.
-  for (const dep of [
-    '@amazon-devices/react-native-svg',
-    '@xmldom/xmldom',
-    'events',
-    'mp4box',
-    'pako',
-  ]) {
+  for (const dep of ['@amazon-devices/react-native-svg', 'events', 'mp4box', 'pako']) {
     assert.ok(pkg.dependencies[dep], dep);
     delete pkg.dependencies[dep];
   }
