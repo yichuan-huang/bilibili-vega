@@ -8,7 +8,7 @@
 
 **已知限制**
 
-- 长时间播放后，模拟器上的后台占用仍超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)，离开应用期间系统可能结束进程。已发布的 build 90 在两场公开直播后的[主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)。另一次[使用相同本地直播流的半小时对照](docs/verification.md#build-140-and-117-sustained-hls)中，后台主进程 PSS 从 build 117 的 172.85 MB 降至本地 build 140 的 161.85 MB。
+- 长时间播放后，模拟器上的后台占用仍超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)，离开应用期间系统可能结束进程。已发布的 build 90 在两场公开直播后的[主进程 PSS 约为 179 和 205 MiB](docs/verification.md#build-90-cs2-category-and-home)。在[使用同一本地直播流的半小时对照](docs/verification.md#build-148-sustained-hls)中，按 Home 后第 58 秒，build 117、140 和 148 的主进程 PSS 分别为 172.85、161.85 和 161.79 MB。
 - 用方向键预览进度后，整张预览大图可能留在内存里。本地 build 148 会为支持的视频请求较小的预览图。在同一集视频的[三种退出场景](docs/verification.md#build-148-and-143-seek-preview-comparison)中，后台占用比 build 143 少约 41–55 MB。预览图可能稍模糊或加载较慢，加载失败时会重试原图，不影响视频画质。
 - 本地 build 148 的[一次公开直播测试](docs/verification.md#build-148-public-live-return)约 2 秒自动恢复。build 140 的六次直播返回约需 1.8–3.8 秒，其中[三次在连续播放半小时后进行](docs/verification.md#build-140-completed-public-live-session)。部分公开直播在[播放中超时](docs/verification.md#build-140-interrupted-public-live-session)，停在错误页时可选择「重试」。播放器会在两分钟内[优先尝试最近可用的备用线路](docs/verification.md#return-with-a-stale-backup)。如果这条线路失效，重新连接需要更多时间。
 - 模拟器反复中断播放时，可以尝试重新启动模拟器。一次[音频输出故障](docs/verification.md#build-117-interrupted-run-and-audio-control)中，单独重启应用未能解决问题。

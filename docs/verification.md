@@ -8,6 +8,7 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 - **Seek previews.** A single 10 × 10 [preview sheet](#isolating-the-seek-preview-image) accounted for a 49.44 MiB native allocation. A smaller request reduced this to [3.52 MiB](#comparing-smaller-preview-sheets) in the diagnostic build. On the [unmodified packages](#build-148-and-143-seek-preview-comparison), 148 used 40.68–54.77 MB less than 143 after three different exits. At 15 seconds on Home, PSS was still 153.64, 163.02 and 179.69 MB. The actual seek, cancellation, preview movement and confirmation on return passed. Each build had one unavailable picture pair.
 - **Catalog and live playback.** Delaying the video SDK import cut [catalog-only background PSS](#build-143-and-140-catalog-comparison) to 113–115 MB on 143. The benefit ends once media loads. A [public room on 148](#build-148-public-live-return) had 154.41 MB PSS after 58 seconds on Home. Automatic return took 2.003 seconds. All 132 media checks and five picture pairs passed.
+- **Sustained HLS.** After three short casts, [30 minutes of the same stream](#build-148-sustained-hls) passed 1,800 media checks and 30 picture pairs. Main PSS at 58 seconds on Home was 161.79 MB, down 11.06 MB from 117 and within 0.06 MB of 140. After the third short cast it was already 158.54 MB.
 
 **Earlier controls on [build 140](#local-build-140)** used source `a0530d7`.
 
@@ -3070,3 +3071,24 @@ Used a fresh AArch64 simulator profile with the unmodified package. Opened the s
 After Home, the first background reading with zero media flags was at 1.901 s. At 10 and 58 s main PSS was 147.29 and 147.26 MiB. At 58 s USS was 121.43 MiB and PSS was **154.41 MB**, 4.41 MB above target. After a minute on Home, playback resumed automatically in 2.003 s from launch dispatch, timed to the first of two full readings 250 ms apart. All 12 further checks were full. Across the run, the five picture pairs changed without black retries. Back restored the same card in process with zero media flags. No matching warnings or incident files. These samples do not verify sound or every frame, or resolve previous public stream timeouts.
 
 Keep HLS and DASH on MSE. Amazon's [playback mode guidance](https://developer.amazon.com/docs/vega/2.0/media-player-select-playback) restricts direct URL mode to non-adaptive sources. Switching the same live stream to a URL property to avoid the [early MSE activity](#which-mappings-survived-the-first-write) would rely on unsupported behavior.
+
+### Build 148 sustained HLS
+
+Repeated the [same four casts](simulator.md#comparing-cover-cleanup-in-unmodified-packages) on the unmodified AArch64 package in a new guest. The tree again contained 6 / 9 / 6 card positions on Popular / Live / CS2 search. The launch check initially reported no focused item. The next read, before the first key, found the first card. No in-app memory probes or concurrent builds. Used the [same generated 1080p60 stream](#reproducible-rolling-hls-control) as on 117 and 140. These casts bypass room selection, chat and automatic return. The [public room test](#build-148-public-live-return) covers the latter.
+
+**Three short casts.** All 66 observations from second 3 through 24 had full media flags. Six of six picture pairs changed. Each cast made 12 playlist, one initialization and 15 media requests. The two clock readings were 13 → 31 s, 13 → 32 s and 14 → 32 s. Each Home restored the original card in process with an empty receiver. Initial PSS was 116.51 MiB. The first sample with background state and no media flags took 0.410 / 0.855 / 1.907 s. At 15 s, PSS was **150.62 / 158.53 / 158.54 MB** and USS was 117.82 / 125.36 / 125.38 MiB. All three were above the target.
+
+**Thirty minutes after the three short casts.** The [two previous runs](#build-140-and-117-sustained-hls) and this one each had 1,800 full one-second observations, 360 memory samples and 30 changing picture pairs. On 148, all 60 captures had nonzero central luminance without retries. The sender's whole-second clock read 12, 313, 613, 913, 1,213, 1,514 and 1,814 seconds. The sender reports a live stream position. Its 1,802 s change does not imply a different test duration. At the origin there were 903 playlist requests, one initialization and 905 media requests. The largest start-time offset of any scheduled one-second poll was 0.871 s.
+
+| Same fixture, one run per build | 117 | 140 | 148 |
+| --- | ---: | ---: | ---: |
+| PSS before long cast (MiB) | 160.63 | 152.75 | 155.29 |
+| Playback PSS median / P95 / peak (MiB) | 193.52 / 193.74 / 193.75 | 181.52 / 184.02 / 184.97 | 182.71 / 184.56 / 185.21 |
+| Playback PSS median (MB) | 202.92 | 190.33 | 191.59 |
+| Playback USS median / P95 / peak (MiB) | 167.86 / 168.09 / 168.09 | 155.90 / 158.41 / 159.36 | 156.89 / 158.75 / 159.40 |
+| First background reading with zero flags (s) | 0.403 | 1.908 | 1.905 |
+| PSS at 10 s / 58 s on Home (MiB) | 164.86 / 164.84 | 154.37 / 154.35 | 154.33 / 154.30 |
+| USS at 58 s (MiB) | 139.20 | 128.76 | 128.50 |
+| PSS at 58 s (MB) | 172.85 | 161.85 | **161.79** |
+
+On 148 the six five-minute PSS medians were 181.88, 182.35, 183.63, 182.38, 183.17 and 183.28 MiB. Swap PSS and DRM were zero. At 58 s on Home the process used 0.99 MiB less than it did immediately **before** the sustained cast, after three earlier exits. That starting state was already above 150 MB. The final PSS was 11.06 MB below 117, still **11.79 MB over target**. The 0.06 MB difference from 140 is well within ordinary variation. The preview is never opened in this test. The app returned to the original card with zero media flags, an empty receiver and PSS of 156.59 MiB. No matching warnings or incident files. These results do not establish a continuing leak during a single uninterrupted play.
