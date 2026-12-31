@@ -2826,3 +2826,69 @@ A fourth empty AArch64 profile used the live search for `24h` to reduce the chan
 All three returns kept the same process. Timing starts at launch dispatch and ends at the start of the first complete poll of two, 250 ms apart. All 32 follow-up checks were full and all six return picture pairs changed. The first visit was below 150 MiB but above 150 MB. The last visit retained 3.51 MiB more than the first. Waiting from 10 to 58 seconds saved less than 0.03 MiB each time. The first timed check after Back showed no focused element and zero flags. A read without input then found the expected second search result, confirmed again before the next Home.
 
 On the same guest, pressed Home once more from the search results after Back. PSS changed from 159.72 MiB before Home to 159.62 MiB (167.38 MB) at both 10 and 58 s. USS was 133.88 MiB at 58 s. The first background reading with zero flags took 0.404 s. Launch returned to the second card in the same process without playback. Main PSS was 160.72 MiB at the two return checks. No incident files or matching player, cleanup or trim warnings. This sequence included three prior live returns and reloading the grid. It does not isolate the cost of Back.
+
+### Home from the catalog before playback
+
+Private diagnostic 141 used the same application source as 140 with [the mapping counters from 132](#which-cover-cache-was-released), a loopback selector and numeric cover callbacks. Ran `docker compose run --build --rm -T -e BUILD_NUMBER=141 -e VEGA_TARGET=aarch64 build sh docker/build.sh` in a temporary archive. Application types, VPT, ABI and 16 entries passed. SHA-256 `4b0afbf6914d042a1b6442f900fb0362cc5cd1411af00b43730ff9afd8270384`.
+
+Used separate empty simulator profiles and the same Popular → Live → CS2 search as in [the cast comparison](#build-140-and-117-matched-casts). Stayed on the first result without opening a player. Pressed Home three times with 16 s away each time. Each visit sampled the live process with `vlcm dump-state rm` and sampled its own mappings immediately before background cleanup and at the start of the next active callback, before remounting the grid. No signed-in account, real TV, social action or cast. Compared ordinary cleanup, skipping only the hidden cover purge, and asking the allocator to return free pages once more on completion of that purge while still hidden.
+
+| 141, MiB | Normal | Skip cover purge | Extra trim |
+| --- | ---: | ---: | ---: |
+| External PSS before first Home | 115.16 | 115.11 | 113.95 |
+| External PSS at 15 s, visits 1 / 2 / 3 | 118.57 / 119.69 / 120.05 | 124.10 / 125.22 / 125.67 | 116.76 / 118.21 / 118.48 |
+| Direct allocator mappings before / after first Home | 10.49 / 4.59 | 10.98 / 10.98 | 10.98 / 4.59 |
+| Direct mappings at third return | 2.12 | 10.98 | 2.12 |
+| Anonymous bytes before / after first Home | 59.83 / 55.36 | 60.52 / 61.77 | 60.07 / 54.66 |
+| Anonymous bytes at third return | 56.79 | 63.30 | 56.82 |
+| File mapping PSS before / after first Home | 62.74 / 70.94 | 62.03 / 70.11 | 61.36 / 69.29 |
+| Of that, media-related names before / after | 1.29 / 7.00 | 1.11 / 6.78 | 1.07 / 6.74 |
+
+The cover purge completed three times in each enabled profile. Two cover error callbacks occurred with normal cleanup, including one before the first Home. None appeared in the other profiles. Public covers can differ, and monitoring could start after the initial load. All nine returns restored the first card in process, with zero playback flags. No observed player or cleanup warnings and no incident files. The extra trim had no clear advantage. Retain ordinary cleanup.
+
+The first Home increased PSS even where anonymous memory fell. All three profiles gained about 8 MiB of PSS on file mappings despite no playback. About 5.7 MiB of each gain came from paths with media-related names. The sums of `Anonymous` in `smaps`, file mapping PSS and direct allocator sizes overlap. Do not add them or treat a pathname as an allocation stack. Follow up on the import of `VideoPlayer` when the background callback first uses `releaseForBackground()`.
+
+**Picture sampling limitation.** On the extra-trim profile, two of six additional full-screen captures of a visible catalog were completely black while the expected focus and application state remained available. Other captures showed image variation across all six cover regions. Focus also moved right and back correctly. The cause was not identified. Prior picture-pair counts describe changes between captures. They did not independently exclude every black capture and cannot establish continuous rendering. Use the media clock and state alongside these counts. For new playback checks, discard all-black central images, retry with a bound and count excluded captures separately.
+
+### Avoid loading the video SDK on the first Home
+
+The first call to `releaseForBackground()` loaded the lifetime module. Defining its `PlaybackVideo` subclass resolved the native video package even with no owner. Moved that subclass intact to `src/media/playbackVideo.ts`. The owner now uses only a type import. The release queue, synchronous Home handling and player settings are unchanged.
+
+Private diagnostic 142 was identical to 141 apart from the split. Ran the same AArch64 command with `BUILD_NUMBER=142`. VPT, ABI, application types and 16 entries passed. SHA-256 `8e1e5a13f6f3c75f5eac43eca80617e8ff8059568e1409be286c35256cf278e5`. Used the normal cover setting and repeated [the three catalog Home visits](#home-from-the-catalog-before-playback).
+
+| 142, no playback yet | Before Home | First return | Second return | Third return |
+| --- | ---: | ---: | ---: | ---: |
+| External PSS, before or at 15 s away (MiB) | 116.78 | 110.18 | 111.57 | 111.96 |
+| Anonymous bytes (MiB) | 60.32 | 53.76 | 55.01 | 55.34 |
+| File mapping PSS (MiB) | 63.95 | 63.87 | 64.09 | 64.09 |
+| Direct allocator mappings (MiB) | 10.98 | 5.08 | 2.12 | 2.12 |
+
+On the first return, PSS of the media-related files stayed at 1.28 MiB. The first Home reduced external PSS by 6.61 MiB in this run. With 141 and ordinary cleanup it increased by 3.41 MiB. These are separate guests with some initial differences in file PSS and cover loads. All three returns kept the process, first card and zero media flags. All three purge calls completed. No cover error callback observed.
+
+On that same guest, then cast the [rolling HLS control](#reproducible-rolling-hls-control) twice for 25 s and used Home for 16 s each time. Both passed all 22 scheduled checks from second 3, both sender clocks advanced and all four picture pairs changed. All eight individual pictures had nonzero central luminance. Both returns restored the same card, followed by one more Home from the catalog. No incident files or observed player or cleanup warnings.
+
+| After media, MiB | First cast | Second cast | Home from results |
+| --- | ---: | ---: | ---: |
+| PSS at 15 s | 146.31 | 149.99 | 152.96 |
+| PSS of file mappings before render | 88.19 | 88.19 | 88.19 |
+| Of that, media-related names | 19.02 | 19.02 | 19.02 |
+| Matched secondary heap PSS | 38.44 | 41.80 | 44.05 |
+| Anonymous bytes | 67.67 | 71.34 | 74.34 |
+| Direct allocator mappings | 2.48 | 2.48 | 2.48 |
+
+Once the app played media, the file pages were present on all three returns. Secondary heap growth also persisted. The import change helps the browsing case only. Keep this separate from the open post-playback target.
+
+Checked both versions with the production Babel configuration and Metro inline requires in an isolated Node harness. The idle release loaded the video package once before the change and zero times afterward. A subsequent playback loaded it in either version and preserved surface, pause, detach and release order. `node --require ./tools/register.cjs --test src/media/lifetime.test.js` first failed on the SDK's caption view import and passed after the split. Compared the three production source files byte-for-byte with the split used in 142. Committed the change and updated tests as `78f01df477f5c777e817026ed53a3ce8611634d1`. Host `npm run typecheck`, `npm run format:check`, `npm test`, `npm run test:client` and `npm run test:soak` passed with 44 known vendor diagnostics and 14 + 105 + 38 passing tests, zero skips.
+
+### Extra collection after clearing the grid
+
+Repeated the 142 schedule on a new profile with an extra collection and trim as soon as the hidden cover purge resolved, provided the app was still hidden. This control includes a possible extra collection on the media path, independent of the normal adapter completion. Confirmed six successful collector calls in that branch. Same diagnostic package. No extra collection in the checked-in application.
+
+| Measurement, MiB | 142 ordinary | 142 extra collection |
+| --- | ---: | ---: |
+| PSS at 15 s before playback, visits 1 / 2 / 3 | 110.18 / 111.57 / 111.96 | 107.55 / 108.36 / 108.55 |
+| Anonymous bytes at the third return | 55.34 | 53.29 |
+| PSS at 15 s after casts 1 / 2 and Home from results | 146.31 / 149.99 / 152.96 | 144.45 / 152.92 / 153.96 |
+| Secondary heap PSS before rendering after those visits | 38.44 / 41.80 / 44.05 | 38.53 / 46.62 / 47.37 |
+
+The extra profile started 1.69 MiB lower and had 1.02 MiB less file PSS at the end. It still missed the target on all three exits after playback. Both casts passed the 44 media checks, all four picture pairs had changes with eight nonblack captures and both clocks advanced. All returns kept the expected card and process. No matching warnings or incident files. The small pre-playback difference did not carry through to the two later exits. Skip the extra collector call.

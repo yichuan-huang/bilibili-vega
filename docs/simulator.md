@@ -355,6 +355,8 @@ On an empty guest, launch Popular. Confirm the first card, open Live, check the 
 
 For a short memory comparison, use the same live quality and two disabled overlays. Record the first pair of full polls, check pictures at five and seven seconds, then observe 24 seconds at one-second intervals. Take ten- and 15-second readings on Home. After 18 seconds, launch again. Verify the first pair of full polls, new motion, and the original search focus ten seconds after Back. Use a separate one-minute Home after a longer run for the release. Do not pool broadcasts as identical media.
 
+**Check the captures before comparing pictures.** The simulator sometimes returned [a completely black capture on a static catalog](verification.md#home-from-the-catalog-before-playback). For moving test footage, reject a central sample with zero maximum luminance. Try up to five captures about 230 ms apart, record exclusions and report a missing pair if no valid capture arrives. A dark scene can also be intentional. Keep clock, flag and focus checks separate. Never count a black capture followed by a valid one as proof of motion.
+
 For a navigation check, press Back again to return to Live. Start at the first card on the first row. Move down to the last row, then up in reverse order. Compare identities only in memory. Check that each new row of images loads by the time it is reached. Check the load counter again on the way back. The same cards should remain mounted. Repeat with a small page and a saved deeper focus.
 
 ### Separate downloads from the first media writes
