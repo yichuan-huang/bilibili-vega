@@ -111,18 +111,35 @@ test('rolling HLS serves only its own initialization file and numbered fragments
   assert.throws(() => rollingPlan('#EXTINF:2.000000,\n'.repeat(8)), /playlist/);
 });
 
-test('both installation guides use the default release package names', () => {
+test('both installation guides link each release package and its matching checksum', () => {
   const read = (name) => fs.readFileSync(join(__dirname, '..', name), 'utf8');
   const { version } = JSON.parse(read('package.json'));
-  const number = read('docker/build.sh').match(/BUILD_NUMBER:-(\d+)/)?.[1];
-  assert.ok(number, 'Missing default build number');
+  const build = read('docker/build.sh');
   assert.equal(read('manifest.toml').match(/^version = "([^"]+)"$/m)?.[1], version);
-  const packages = ['aarch64', 'armv7'].map(
-    (target) => `bilibili-vega-${version}-${number}-${target}.vpkg`,
-  );
+  const packages = [];
+  for (const [profile, prefix] of [
+    ['full', 'bilibili-vega'],
+    ['viewer', 'bilibili-vega-viewer'],
+  ]) {
+    const settings = build.split(`${profile})`)[1]?.split(';;')[0] ?? '';
+    const number = settings.match(/BUILD_NUMBER:-(\d+)/)?.[1];
+    assert.ok(number, `Missing default ${profile} build number`);
+    assert.equal(settings.match(/name=([^\s]+)/)?.[1], prefix);
+    for (const target of ['aarch64', 'armv7']) {
+      packages.push(`${prefix}-${version}-${number}-${target}.vpkg`);
+    }
+  }
+  const assets = packages.flatMap((file) => [file, file + '.sha256']);
+  const releases = 'https://github.com/yichuan-huang/bilibili-vega/releases';
   for (const name of ['README.md', 'README.zh-CN.md']) {
-    const files = read(name).match(/bilibili-vega-[\w.-]+\.vpkg/g);
+    const guide = read(name);
+    const files = guide.match(/bilibili-vega-[\w.-]+\.vpkg/g);
     assert.deepEqual([...new Set(files)].sort(), packages, name);
+    const tag = guide.match(/\/releases\/tag\/([\w.-]+)/)?.[1];
+    assert.ok(tag, `Missing release link in ${name}`);
+    for (const file of assets) {
+      assert.ok(guide.includes(`(${releases}/download/${tag}/${file})`), `${name} lacks ${file}`);
+    }
   }
 });
 

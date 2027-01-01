@@ -4,8 +4,14 @@ target=${VEGA_TARGET:-armv7}
 case "$target" in armv7|aarch64) ;; *) echo "Unsupported target" >&2; exit 2;; esac
 export VEGA_PROFILE=${VEGA_PROFILE:-full}
 case "$VEGA_PROFILE" in
-  full) name=bilibili-vega ;;
-  viewer) name=bilibili-vega-viewer ;;
+  full)
+    name=bilibili-vega
+    number=${BUILD_NUMBER:-179}
+    ;;
+  viewer)
+    name=bilibili-vega-viewer
+    number=${BUILD_NUMBER:-178}
+    ;;
   *) echo "Unsupported build profile" >&2; exit 2 ;;
 esac
 export KEPLER_SDK_PATH="$(vega -v --json | jq -er .sdkPath)"
@@ -36,7 +42,6 @@ if [ "$VEGA_PROFILE" = viewer ]; then
   rm -r -- "$work/node_modules/@amazon-devices/react-native-svg"
 fi
 version=$(node -p 'require("./package.json").version')
-number=${BUILD_NUMBER:-154}
 node_modules/.bin/react-native build-vega --build-type Release --target "$target" --build-number "$number" --build-version "$version"
 set -- "build/$target-release/"*.vpkg
 test "$#" = 1

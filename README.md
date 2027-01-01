@@ -2,17 +2,24 @@
 
 [简体中文](README.zh-CN.md) · [Architecture](Architecture.md) · [Privacy](PRIVACY.md) · [Verification](docs/verification.md) · [Simulator tests](docs/simulator.md)
 
-A community Bilibili client for the third-generation Fire TV Stick 4K with Vega OS 2.x. It uses React Native for Vega, W3C Media, Amazon's Shaka integration and a C++ casting module. Its package ID is `com.yichuanhuang.bilibilivega`, separate from the upstream app. The interface starts in Simplified Chinese. English, Spanish and the TV locale are available in Settings.
+A community Bilibili client for the third-generation Fire TV Stick 4K with Vega OS 2.x. It uses React Native for Vega, W3C Media, Amazon's Shaka integration and a C++ memory helper. Its package ID is `com.yichuanhuang.bilibilivega`, separate from the upstream app. The interface starts in Simplified Chinese. English, Spanish and the TV locale are available in Settings.
 
-## [Download 1.0.2 · build 154](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2)
+## [Download 1.0.2 · Viewer 178 and Full 179](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-178-179)
 
-Choose **ARMv7** for a third-generation Fire TV Stick 4K or **AArch64** for the Apple Silicon Vega simulator. Download the matching `.sha256` file and [verify it before installation](#sideload). Both packages passed build and integrity checks. Physical TV playback, memory, frame rate and audio sync remain untested.
+Choose **Viewer** for live streams and videos. Choose **Full** if you also want danmaku, live chat or a cast receiver. In Full, the receiver is on by default in the foreground. Use a trusted network or disable it in Cast.
 
-This release loads covers as you browse, clears decoded images when you leave and requests smaller seek previews where supported. Preview tiles can look softer. If loading fails, the app retries the original image. The video quality stays the same. When you return to live playback, the player can try a [recently working backup line](docs/verification.md#return-with-a-stale-backup) for up to two minutes using a fresh playback address.
+| Target | Viewer 178 | Full 179 |
+| --- | --- | --- |
+| Fire TV Stick 4K (3rd generation) | [ARMv7](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-armv7.vpkg) · [SHA-256](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-armv7.vpkg.sha256) | [ARMv7](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-armv7.vpkg) · [SHA-256](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-armv7.vpkg.sha256) |
+| Apple Silicon Vega simulator | [AArch64](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-aarch64.vpkg) · [SHA-256](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-aarch64.vpkg.sha256) | [AArch64](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-aarch64.vpkg) · [SHA-256](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-aarch64.vpkg.sha256) |
+
+Download one package and its matching checksum. [Verify the file before installation](#sideload). Both editions share the app ID and version number with [build 154](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2). They cannot be installed side by side. Switching editions requires a different package. In-place switching, especially from 179 to 178, is untested.
+
+All four packages passed integrity checks. Playback was tested only on the AArch64 simulator. [Background memory can exceed 150 MB](#background-memory-and-next-steps) in either edition, especially after repeated live visits.
 
 ## Viewer edition and quality selection
 
-The [source on `main`](docs/verification.md#viewer-profile-and-web-quality) includes a **viewer** edition for live streams and videos. It omits danmaku, live chat and casting. Subtitles, chapters, line switching and playback recovery remain available. The full edition is still the default build. Both editions use the same app ID and cannot be installed side by side. The public 1.0.2 download above predates these changes.
+[Both editions](docs/verification.md#viewer-profile-and-web-quality) support subtitles, chapters, video replies, line switching and playback recovery. Viewer leaves out danmaku, live chat and casting. Full is the default build.
 
 Press **Up → Quality** to see the current video's or room's tiers. The names come from Bilibili's web playback response. A video tier with no usable track appears as unavailable. Live choices come from the room's compatible HLS streams. Account entitlements, region, source and codec support can change what plays. A saved preference from another title cannot add an extra choice.
 
@@ -20,9 +27,9 @@ In one guest CS2 room, choosing Original or Blu-ray still returned the same tier
 
 ## Background memory and next steps
 
-**The viewer can still exceed [Amazon's 150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq).** Vega may stop the app while you are away. The table gives mean main-process PSS on the AArch64 simulator, in decimal MB, 58 seconds after Home unless noted. The Fire TV Stick remains untested.
+**Both editions can still exceed [Amazon's 150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq).** Vega may stop the app while you are away. The table gives mean main-process PSS on the AArch64 simulator, in decimal MB, 58 seconds after Home unless noted. The Fire TV Stick remains untested.
 
-On `main`, pressing Back to leave a live room starts shutdown while the video surface is still present. The library opens without waiting for shutdown. On compatible fMP4 streams the player can use the first playable fragment to identify the stream, saving a download on each visit.
+Pressing Back to leave a live room starts shutdown while the video surface is still present. The library opens without waiting for shutdown. On compatible fMP4 streams the player can use the first playable fragment to identify the stream, saving a download on each visit.
 
 | Local 1080p60 stream | Earlier viewer | Updated viewer |
 | --- | ---: | ---: |
@@ -55,7 +62,7 @@ The controlled quality test cut decoder starts from seven to one per run. In a [
 </details>
 
 <details>
-<summary>Published 1.0.2 memory comparison</summary>
+<summary>Earlier 1.0.2 build 154 memory comparison</summary>
 
 Build 154 uses the application code tested in build 148. The [release checks](docs/verification.md#release-102-build-154) distinguish package verification from playback tests.
 
@@ -104,7 +111,7 @@ For host tests, use Node 22.14 or newer and `npm ci --ignore-scripts`. Run `npm 
 
 ## Sideload
 
-Get the package and its matching `.sha256` file from [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases) or build them locally. The example uses the ARMv7 files in `dist/`. For downloaded files, use your download directory instead.
+Get the package and its matching `.sha256` file from [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases) or build them locally. The example uses Viewer 178 for ARMv7 in `dist/`. For Full 179, substitute its filename in both commands. For downloaded files, use your download directory instead.
 
 Install and activate the host Vega SDK. Pair an authorized device in developer mode. Confirm the architecture, verify the digest and inspect installed applications before installing. Stop if this package is already present unless you intend to upgrade it. Supply the actual device serial in place of `DEVICE`.
 
@@ -112,12 +119,12 @@ Install and activate the host Vega SDK. Pair an authorized device in developer m
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.2-154-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.2-154-armv7.vpkg
+shasum -a 256 -c bilibili-vega-viewer-1.0.2-178-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-viewer-1.0.2-178-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-1.0.2-154-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. If casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
+For a new simulator instance, use the AArch64 file with `VVD_PATH` and `VEGA_CLI` set to the local virtual-device root and SDK CLI. Run `sh tools/simulator.sh dist/bilibili-vega-viewer-1.0.2-178-aarch64.vpkg`. On an unavailable service, retry from the catalog or switch source. In Full, if casting fails, confirm that the TV is in the foreground, Cast is enabled and the phone is on the same network.
 
 If several otherwise playable clips lose sound and show error 3 on one simulator, try another clip, then restart the virtual device. Keep the existing profile intact. In [one simulator trial](docs/verification.md#interrupted-order-control-and-audio-isolation) the audio output failed across two app versions. The error code alone cannot identify the cause.
 

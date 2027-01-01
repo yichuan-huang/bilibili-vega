@@ -2,17 +2,24 @@
 
 [English](README.md) · [架构](Architecture.md) · [隐私说明](docs/privacy.html) · [验证记录](docs/verification.md) · [模拟器测试](docs/simulator.md)
 
-这是面向第三代 Fire TV Stick 4K 和 Vega OS 2.x 的第三方哔哩哔哩电视客户端。使用 React Native for Vega、W3C Media、Amazon Shaka 和 C++ 投屏模块。独立包名为 `com.yichuanhuang.bilibilivega`，可以与上游原版共存。默认简体中文，设置中可切换英语、西班牙语或跟随电视语言。
+这是面向第三代 Fire TV Stick 4K 和 Vega OS 2.x 的第三方哔哩哔哩电视客户端。使用 React Native for Vega、W3C Media、Amazon Shaka 和 C++ 内存回收模块。独立包名为 `com.yichuanhuang.bilibilivega`，可以与上游原版共存。默认简体中文，设置中可切换英语、西班牙语或跟随电视语言。
 
-## [下载 1.0.2 · build 154](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2)
+## [下载 1.0.2 · 精简版 178 与完整版 179](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-178-179)
 
-第三代 Fire TV Stick 4K 选 **ARMv7**，Apple Silicon 上的 Vega 模拟器选 **AArch64**。请一并下载同名的 `.sha256` 文件，[校验后再安装](#安装)。两个安装包均已通过构建和完整性检查。尚未在实体机上安装，电视上的播放、内存、帧率和音画同步仍待验证。
+只看直播和点播，选**精简版**。还需要弹幕、直播聊天或投屏接收，选**完整版**。完整版默认在前台开启投屏接收，请在可信局域网使用，也可以在投屏页关闭。
 
-本版随浏览进度加载封面，离开页面后清理已解码的图片，并在支持的视频上请求更小的进度预览图。预览图可能略模糊，加载失败时会重试原图，视频画质不变。返回直播间时，播放器会重新获取播放地址，两分钟内可优先尝试[最近可用的备用线路](docs/verification.md#return-with-a-stale-backup)。
+| 设备 | 精简版 178 | 完整版 179 |
+| --- | --- | --- |
+| 第三代 Fire TV Stick 4K | [ARMv7](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-armv7.vpkg) · [校验](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-armv7.vpkg.sha256) | [ARMv7](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-armv7.vpkg) · [校验](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-armv7.vpkg.sha256) |
+| Apple Silicon 上的 Vega 模拟器 | [AArch64](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-aarch64.vpkg) · [校验](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-viewer-1.0.2-178-aarch64.vpkg.sha256) | [AArch64](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-aarch64.vpkg) · [校验](https://github.com/yichuan-huang/bilibili-vega/releases/download/v1.0.2-builds-178-179/bilibili-vega-1.0.2-179-aarch64.vpkg.sha256) |
+
+下载一个安装包和配套的校验文件，[校验后再安装](#安装)。两个版本与[上次发布的 154](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2) 使用相同的包名和应用版本号，无法并排安装。切换版本需要另装对应的包，尚未验证能否直接覆盖，尤其是从 179 换到 178。
+
+四个包均通过完整性检查。播放仅在 AArch64 模拟器上测试，未在实体机安装。两版的[后台内存都可能超过 150 MB](#后台内存与下一步计划)，反复进出直播间后尤为明显。
 
 ## 精简版与画质选择
 
-[`main` 分支的源码](docs/verification.md#viewer-profile-and-web-quality)提供适合看直播和视频的**精简版**，移除了弹幕、直播聊天和投屏，保留字幕、章节、切换线路和播放恢复。默认构建仍为完整版。两个版本使用相同的应用 ID，无法并排安装。上面的公开版 1.0.2 尚未包含这些改动。
+[两个版本](docs/verification.md#viewer-profile-and-web-quality)都保留字幕、章节、视频评论回复、切换线路和播放恢复。精简版移除了弹幕、直播聊天和投屏。默认构建为完整版。
 
 播放时按**上键 → 画质**，查看当前视频或直播间的档位。档位名称来自哔哩哔哩网页播放接口。点播没有可播放轨道的档位会标为不可用，直播只列出当前房间兼容的 HLS 线路所提供的档位。账号权限、地区、片源和设备解码能力都会影响播放。之前保存的偏好不会给新片源额外添加档位。
 
@@ -20,9 +27,9 @@
 
 ## 后台内存与下一步计划
 
-**精简版的后台内存仍可能超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)。** 离开应用期间，系统可能结束进程。下表为 AArch64 模拟器的主进程 PSS 均值，单位为十进制 MB。除特别标注外，均在按 Home 后第 58 秒测量。实体机尚未安装或测试。
+**两版的后台内存仍可能超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)。** 离开应用期间，系统可能结束进程。下表为 AArch64 模拟器的主进程 PSS 均值，单位为十进制 MB。除特别标注外，均在按 Home 后第 58 秒测量。实体机尚未安装或测试。
 
-在 `main` 分支，按返回键退出直播间时，播放器会在视频画面移除前开始释放资源，直接返回列表。对兼容的 fMP4 直播流，播放器会用起播分片识别媒体格式，每次进入可少下载一个分片。
+按返回键退出直播间时，播放器会在视频画面移除前开始释放资源，直接返回列表。对兼容的 fMP4 直播流，播放器会用起播分片识别媒体格式，每次进入可少下载一个分片。
 
 | 本地 1080p60 直播 | 此前精简版 | 本次精简版 |
 | --- | ---: | ---: |
@@ -55,7 +62,7 @@
 </details>
 
 <details>
-<summary>已发布版 1.0.2 的内存对照</summary>
+<summary>此前 1.0.2 构建 154 的内存对照</summary>
 
 build 154 沿用 build 148 测试过的应用代码。[发布验证记录](docs/verification.md#release-102-build-154)分别列出了包校验和播放实测结果。
 
@@ -102,7 +109,7 @@ docker compose run --build --rm -T -e BUILD_NUMBER=179 -e VEGA_TARGET=aarch64 bu
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases) 下载安装包和配套的 `.sha256` 文件，也可以自行构建。下例使用 `dist/` 下的 ARMv7 文件。如果使用下载的文件，请切换到实际下载目录。
+从 [GitHub Releases](https://github.com/yichuan-huang/bilibili-vega/releases) 下载安装包和配套的 `.sha256` 文件，也可以自行构建。下例使用 `dist/` 下的精简版 178 ARMv7 文件。安装完整版 179 时，请在校验和安装命令中同时替换文件名。如果使用下载的文件，请切换到实际下载目录。
 
 在宿主机安装并激活 Vega SDK，配对已授权的开发设备。确认架构、包摘要和现有安装状态。若同包名已存在，确认要升级后再继续。将 `DEVICE` 替换为实际序列号。
 
@@ -110,12 +117,12 @@ docker compose run --build --rm -T -e BUILD_NUMBER=179 -e VEGA_TARGET=aarch64 bu
 vega device list
 vega device is-app-installed -d DEVICE -a com.yichuanhuang.bilibilivega.main
 cd dist
-shasum -a 256 -c bilibili-vega-1.0.2-154-armv7.vpkg.sha256
-vega device install-app -d DEVICE -p bilibili-vega-1.0.2-154-armv7.vpkg
+shasum -a 256 -c bilibili-vega-viewer-1.0.2-178-armv7.vpkg.sha256
+vega device install-app -d DEVICE -p bilibili-vega-viewer-1.0.2-178-armv7.vpkg
 vega device launch-app -d DEVICE -a com.yichuanhuang.bilibilivega.main
 ```
 
-新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-1.0.2-154-aarch64.vpkg`。投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
+新模拟器实例请在项目根目录设置 `VVD_PATH` 和 `VEGA_CLI`，分别指向模拟器目录和 SDK 命令，再运行 `sh tools/simulator.sh dist/bilibili-vega-viewer-1.0.2-178-aarch64.vpkg`。完整版投屏失败时先确认电视处于前台、投屏开关已开启、手机和电视在同一网络。
 
 如果模拟器中多个原本能播放的片源突然没有声音并报错 3，可以先换片源，再重启模拟器，保留原有数据。在[一次模拟器测试](docs/verification.md#interrupted-order-control-and-audio-isolation)中，新旧两个版本都遇到了音频输出故障。仅凭错误码无法确定原因。
 
