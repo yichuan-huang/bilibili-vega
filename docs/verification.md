@@ -4027,6 +4027,7 @@ The following private builds passed strict application type checking with 44 kno
 | 204 | Read-only allocator and residency snapshots, followed by a separate reuse test after Home | `5b8ae72164ed8d1fc95c24ed8d3cfaa58e651b5bfc4658dc6e3231ea3f9367c2` |
 | 205 | One allocator intervention after the sixth ordinary cleanup, with before and after readings | `7bdf74fd91e231cb2e942d5372102c8c8cc49e9e2cc0a1a51bb5bcbfe8fd64ed` |
 | 206 | Repeated idle interventions and fixed-input controls without in-app memory measurements | `dcdfe9e631673816d15dd53b338da91b87e13e9bee73fa513014e5083645037f` |
+| 207 | Synchronized snapshots before, during and after allocation in the quiet library | `51201aa85589234c0696cead50b85a4f1d440914e8a43c14e2469d218efe101a` |
 
 ### Startup and focus checks
 
@@ -4086,3 +4087,45 @@ After the sixth quiet cleanup, delayed the extra operation by 1.15 seconds. In o
 The worker run lost 3.57 MB of anonymous PSS and 3.72 MB of secondary heap PSS. Estimated resident free ends fell by 3.69 MB. Allocator bytes in use rose by 0.01 MB. External PSS changed from 153.36 to 149.79 MB between the six- and eight-second Back samples. The two guests already differed by about 5.3 MB before the intervention. Their 8.87 MB difference after Home overstates the evidence for this method.
 
 The two completed guests had 144/144 full media states, twelve moving picture pairs and the same transfer sequences. Memory-backed descriptors, including shared memory and DMA buffers, went from 67 to three on all twelve visits. In the comparison guest the observer validated three missing focus readings using the calibrated card. A previous comparison attempt stopped at the third exit with no focused item in 24 polls before adding that card check. Excluded it from the totals. No measurements here establish that worker creation is safe for the TV or that it will reliably bring PSS below the target.
+
+### Repeated idle cleanup in the viewer
+
+Build 206 used the ordinary six-card grid, live player, source selection and retirement path. After each completed five-second quiet cleanup, the private treatment ran eight short-lived workers. Each allocated either one 2 MiB block beside a 768 KiB block or four 768 KiB blocks beside a 1 MiB block. The first blocks were released while the neighbor was still held. The caller asked the allocator to trim, allowed the workers to release the neighbors, joined them and trimmed again. The reference path had no extra calls. For the treatments the app saved timings and completion counts in memory and exported them only on reopening after the final background sample. No measurements of process memory from within this package.
+
+| Six visits, decimal MB | Library | Back 1 | Back 6 | Growth | Home +58 s | Active peak | Extra time median / max (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary cleanup | 88.75 | 134.44 | 151.59 | 17.15 | 151.70 | 181.33 | — |
+| One block and neighbor | 84.62 | 129.00 | 144.99 | 15.99 | 145.13 | 173.29 | 1.474 / 2.066 |
+| Four blocks and neighbor | 88.48 | 135.37 | 149.53 | 14.16 | 149.64 | 177.99 | 1.772 / 2.864 |
+
+All 216 playback observations had audio, video and media flags. All 18 picture pairs changed, each Back restored the selected card and each guest returned to the same instance after Home. Each guest received the same 88,172,790 media bytes. All 96 requested workers started and finished without a reported allocation or synchronization error. The baseline difference accounts for much of the apparent advantage of the second row. These six-visit samples include neither the instantaneous cost of allocating the blocks nor enough repetitions to select a product change.
+
+### Cost of holding temporary allocations
+
+Build 207 paused all eight workers while sampling the heap, process mappings and high-water counters. It repeated the single 2 MiB block and neighbor treatment above. The second configuration kept four 64-byte allocations with 1 MiB alignment per worker through the first trim. It requested alignment through `posix_memalign`. Both used a 256 KiB stack attribute. Samples covered the ordinary cleanup result, simultaneous ownership, initial frees, the first extra trim, joining and final trim, and 1.8 seconds of settling. These diagnostic barriers and synchronous reads took the measured operation to 25.70–31.48 ms. Exclude those timings from normal playback comparisons.
+
+| Six visits per guest, decimal MB | In-use plus direct increase while held, median | Held PSS increase, largest observed | Held virtual increase, largest observed | Settled PSS change, median | Library | Back 1 / 6 | Home +58 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Block with neighbor | 23.08 | 0.16 | 4.85 | −0.70 | 83.77 | 127.07 / 145.64 | 145.73 |
+| Small aligned blocks | 0.01 | 0.36 | 2.62 | −1.40 | 88.63 | 135.15 / 153.19 | 153.27 |
+
+All 144 playback samples, twelve picture checks, original-card returns and transfer checks passed. The allocator and mapping checks reported no errors at the six synchronized stages. The two PSS sources differed by at most 0.14 MB. The thread counts returned to their starting values. No sampled operation raised the process RSS or virtual high-water mark set during earlier activity. A snapshot can still miss a brief peak.
+
+The decreases from immediately before the operation to the settled reading were 3.60, 1.13, 0.73, 0.67, 0.20 and 0.18 MB for the first guest. For the second they were 3.29, 0.15, 0.41, 7.08, 1.26 and 1.54 MB. The decreases were in anonymous pages. In the second guest, 5.58 MB of the fourth decrease had already occurred when the aligned allocations were held. The estimated resident free ends after the last cleanup still accounted for 17.79 and 19.31 MB. Adding the per-call decreases would double-count pages that can be reused at the next visit. Compare final background measurements and growth across fresh guests instead.
+
+### Same-package minimal player results
+
+Ran the [minimal live comparison](simulator.md#minimal-live-player-comparison) on six fresh guests with the same viewer 206 package. No additional allocation or trim treatment on these paths. Each row includes six initialization responses and exactly 66 complete media responses, indices 5 through 15 on each visit, 88,172,790 media bytes per guest. Each adaptive path made 54 playlist requests. The direct paths used a single multiplexed SourceBuffer with no playlist or Shaka activity. One used an XMLHttpRequest with an ArrayBuffer response, the other used `fetch` and `arrayBuffer()`. The last guest requested all six 480 × 268 JPEG covers before playback.
+
+| Path, decimal MB | Idle | Back 1 | Back 6 | Growth | Home +58 s | Home minus idle | Playing peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Six cards without artwork, ordinary viewer | 88.75 | 134.44 | 151.59 | 17.15 | 151.70 | 62.95 | 181.33 |
+| One button, ordinary viewer | 80.48 | 130.47 | 148.51 | 18.04 | 148.45 | 67.96 | 178.44 |
+| One button, minimal surface with Shaka | 75.12 | 115.71 | 138.44 | 22.73 | 138.38 | 63.26 | 161.91 |
+| One button, direct append via XMLHttpRequest | 80.27 | 121.85 | 140.18 | 18.33 | 140.14 | 59.87 | 176.11 |
+| One button, direct append via fetch | 80.59 | 119.23 | 143.91 | 24.68 | 143.84 | 63.26 | 172.58 |
+| Six cards with artwork, ordinary viewer | 93.04 | 144.09 | 162.66 | 18.57 | 162.76 | 69.72 | 187.68 |
+
+All 432 scheduled samples had all three media flags and all 36 picture pairs showed motion. Back restored the intended focus every time. On 7 exits the tree omitted focus and the calibrated image check passed. Media flags cleared by 2.002 s. All six Home returns reused the original instance and restored the control.
+
+The single-button and direct-append controls also accumulated memory. The rise from Back 1 to Back 6 remained between 18.04 and 24.68 MB on the four single-button paths. The result reproduces growth without cards, overlays or Shaka. It does not establish a decoder leak. The small direct players use fixed fragments and have none of the viewer's live recovery or quality handling. A single run under 150 MB on one of these paths does not qualify the shipping client.
