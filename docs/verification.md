@@ -4276,3 +4276,52 @@ At warm return, before rendering, internal PSS was 168.45 MB and allocator bytes
 | 32 | 8 | 512 | 0 | +0.84 | 158.83 |
 
 The first row increased direct allocation size by 46.32 MB while held. The second had no such increase and temporarily grew arena space by 35.45 MB. The last two rows used 75 live threads at the measurement point. PSS fell by 9.62 MB overall, all in anonymous pages. Arena space ended 82.11 MB higher, virtual size 3.21 MB lower and the RSS high-water counter unchanged. The measured release effects depend on what the preceding rows did. The 32-worker and large block-count paths are diagnostic only. Test smaller alignments with fewer allocations per worker on fresh guests.
+
+### Effect of the library on the public viewer
+
+Two diagnostic archives of `d431b0d` retained the same worker and allocation counts as 211 but changed alignment to 512 KiB. They also measured the extra work after the library unmounted on Home. Once the decoded image clear completed with the application still hidden, they requested ordinary trim, one collection with trim and the additional live helper. Capture the final external reading before resuming. As in 213, four more calls ran before rendering the library on the next launch. No extra Home or return-time work in 211.
+
+| Build | Private experiment | AArch64 SHA-256 |
+| --- | --- | --- |
+| 215 | Ordinary library and the additional hidden cleanup measurements | `41e8a010125d94c3d3d12433942065beb1acb93d4188290f9ecbb66a1a83bb7f` |
+| 216 | Same controls with every card image omitted throughout guest navigation | `41bd69c9ae912832049272f20c7062d5f09304a4385e61b549c6a208561aa004` |
+
+Both passed application types and the [AArch64 package checks](#minimal-live-player-and-allocator-reuse). The comparison used the same public CS2 card, HLS and visible tier as the preceding viewers. No overlays or changes to video quality. All figures are decimal MB except the final row.
+
+| Observation | 215 with covers | 216 without covers |
+| --- | ---: | ---: |
+| Idle PSS | 123.03 | 108.52 |
+| Active PSS median / peak | 171.67 / 180.07 | 165.19 / 171.16 |
+| Back 1 / 6 / 12 | 156.80 / 163.30 / 166.23 | 151.36 / 154.29 / 155.94 |
+| Internal PSS after image clear | 166.33 | 156.03 |
+| After ordinary trim | 166.11 | 155.82 |
+| After collection and trim | 165.96 | 155.34 |
+| After the helper | 164.66 | 154.62 |
+| External Home +58 s PSS / USS | 164.47 / 134.97 | 154.50 / 124.56 |
+| On warm return, anonymous / file PSS | 79.43 / 85.03 | 69.94 / 84.58 |
+| On warm return, allocator bytes in use / direct | 40.80 / 2.23 | 37.32 / 2.23 |
+| After four additional passes on return | 160.83 | 153.04 |
+| Quiet native helper median / maximum, ms | 2.280 / 3.098 | 2.384 / 2.767 |
+
+With covers, 137 of 144 scheduled observations were complete. Four missed audio and three had only the generic media flag. In three separate pre-menu checks the first complete observation took another 2.855, 1.449 and 6.166 seconds. Every picture pair changed and every exit restored focus.
+
+**Failed no-cover guest.** The first eight visits had motion and all flags. The ninth had identical nonblack pictures and four incomplete observations. All flags were present again before the menu. Back restored focus in the same instance after an observer reconnection. Stopped with 104/108 complete observations. No final Home sample or diagnostic export. On a new guest all twelve pairs changed, 143/144 observations had all three flags and all Back checks passed. One scheduled sample lacked audio. A separate pre-menu check took an additional 1.886 seconds.
+
+The unillustrated grid started 14.51 MB lower and ended 9.97 MB lower in these two complete guests. Removing all artwork still missed the objective and would impair browsing. The after-clear collection and worker pass together reduced PSS by 1.45 MB and 1.20 MB respectively relative to the ordinary post-clear trim. Their effect is much smaller than the overall difference between these separate streams. Neither guest provides evidence of a decoder object accumulating per visit.
+
+### Isolating the live hint in the ordinary player
+
+Host VPT validation, unpack and independent SHA-256 checks for 211 and 212 passed. For each, compared all 137 source files with `git archive d431b0d`. Checked all 20 unpacked files per package. No local origins, test selectors, memory counters, process map reads, allocator overrides or fixture markers. The same scan matched the test selector and media origin in 210 and the counter method, endpoint and heap reporting in 214. The host VPT warned that it regenerates package metadata during validation.
+
+Private 210 uses the ordinary player on the [fixed stream](simulator.md#minimal-live-player-comparison). Each reference guest disables only the after-live flag. Both paths include normal media retirement and the first trim. No timing or memory probes in the app. The six cards have no images in these first trials. Memory values use main-process decimal MB. Each row represents one blank AArch64 simulator. The first two used 12 visits to the same room with at least eleven seconds in the library. The last two alternated two cards on the [short switching schedule](simulator.md#switching-before-the-library-has-been-idle-for-five-seconds).
+
+| Mode in order | Idle | Back 1 / 6 / 12 | Growth | Home +58 s PSS / USS | Active peak | Repeat start median / max, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quiet with hint | 89.25 | 132.57 / 138.72 / 146.43 | 13.86 | 146.51 / 116.91 | 177.99 | 0.847 / 1.072 |
+| Quiet reference | 89.07 | 132.97 / 151.04 / 159.73 | 26.77 | 156.95 / 127.04 | 187.45 | 0.833 / 1.111 |
+| Rapid with hint | 86.38 | 156.12 / 172.29 / 178.65 | 22.53 | 160.80 / 133.16 | 191.81 | 0.836 / 1.084 |
+| Rapid reference | 88.26 | 158.61 / 195.97 / 204.50 | 45.88 | 184.28 / 155.17 | 204.06 | 0.826 / 1.072 |
+
+All 480 scheduled samples, 48 motion pairs, 48 focus returns and four same-instance relaunches passed. No interrupted responses. Each quiet guest received the same 132 fragments totaling 176,345,580 media bytes. Each rapid guest received 96 fragments totaling 127,578,048 media bytes. All sessions used one initialization response. Flags cleared by 1.986 s.
+
+With quiet returns, the final difference was 10.44 MB. Both starting points were within 0.18 MB. During rapid switching Back-to-OK intervals were 3.340–4.065 seconds, with the last Back-to-Home intervals of 3.005 and 3.224 seconds. Every visit canceled the five-second quiet wait. The two guests already differed by 25.85 MB at the last Back. At Home the gap was 23.48 MB. This comparison cannot assign that difference to the extra hint, which had no opportunity to run before Home.
