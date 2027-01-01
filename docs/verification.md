@@ -4218,3 +4218,61 @@ Selected an accessible live card in CS2 as a guest. Matched its visible text fie
 * A second fresh 211 guest started at 123.26 MB. The first five visits ended at 155.74, 158.67, 160.08, 160.94 and 162.18 MB. Of 60 samples two lacked the audio flag. The sixth pre-menu check remained incomplete through the short retry window. Its original twelve observations were not saved. Without another launch, a follow-up had 15/15 complete samples, motion and the original card on Back. The next six visits had 72/72 complete samples, motion on every pair and all six focus returns. Home +58 seconds left 174.24 MB PSS and 144.05 MB USS. The guest has no uninterrupted twelve-visit result.
 
 The public guest journal search also missed the expected start marker. It cannot explain the interruptions. For later trials, retain every scheduled sample even if the pre-menu observation fails, log any additional recovery interval separately for up to forty 0.4 s retries, and stop on persistent interruption. Never substitute the recovery samples for the scheduled ones.
+
+### Public CS2 allocator snapshots
+
+Private 213 ran twelve visits in one new guest with the same visible card and tier. All twelve picture pairs changed. All exits cleared the media flags by 1.976 s and returned to the card. Of 144 scheduled observations, 138 were complete, four lacked audio and two had only the generic media flag. On visit three the separate pre-menu sample lacked audio. The next check at 0.460 s was complete. Repeating the measurements with an ordinary archive is necessary because the diagnostic reads process counters.
+
+| Decimal MB | Before first entry | After first quiet cleanup | After twelfth quiet cleanup | At warm callback before rendering |
+| --- | ---: | ---: | ---: | ---: |
+| Main PSS | 122.93 | 154.78 | 168.97 | 169.08 |
+| Anonymous PSS | 61.92 | 70.06 | 83.75 | 83.91 |
+| File PSS | 61.01 | 84.72 | 85.22 | 85.17 |
+| Allocator bytes in use | 31.82 | 41.53 | 43.62 | 42.15 |
+| Direct allocator mappings | 13.66 | 2.23 | 2.23 | 2.23 |
+| Arena space including free capacity | 36.99 | 58.75 | 110.65 | 110.65 |
+
+PSS rose 14.18 MB from the first to the twelfth return. Anonymous PSS rose 13.69 MB, file PSS 0.49 MB and allocator bytes in use 2.09 MB. Direct mappings stayed at 2.23 MB. Three memory-backed descriptors remained at each quiet checkpoint. The external observer measured **168.98 MB PSS / 139.09 MB USS** at Home +58 s. The differences between external PSS and the settled internal snapshots were at most 0.08 MB in the library and 0.10 MB on warm return. Values in the table overlap. All 81 observations had at least one mapping where residency, private dirty memory and PSS disagreed. Excluded attribution across individual heaps. The maximum difference between summed mappings and process PSS was 0.18 MB.
+
+The final ordinary trim reported progress on all twelve exits. The following helper ran for a median 3.358 ms and a maximum 4.579 ms. Across its paired snapshots the median PSS change was −1.92 MB. The arena extent and RSS high-water counter did not change. Virtual size rose by 5.24 MB during each pair and fell again between visits. From the first to the last settled library snapshot it fell by 7.04 MB. On warm return four additional passes before rendering changed PSS by −3.44 MB in total. The last two saved no additional anonymous memory. These four passes were only diagnostic and came after the external Home measurement. They do not count toward the background result.
+
+### Public CS2 on the first viewer candidate
+
+These are the three complete ordinary-archive runs, in order, from the same card and tier. The [interrupted attempts](#public-cs2-interruptions-and-control) and private 213 are separate. Measurements include the quality menu and do not change the selected tier. PSS and USS are decimal MB. Start time is the first of two consecutive samples with all three flags.
+
+| Viewer | Idle | Back 1 / 6 / 12 | Growth | Home +58 s PSS / USS | Active median / P95 / peak | Complete samples | Repeat start median / max, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Published 178 | 122.85 | 157.60 / 170.76 / 178.08 | 20.47 | 178.17 / 148.50 | 179.94 / 184.64 / 185.21 | 144/144 | 1.812 / 2.056 |
+| Candidate 211 | 121.54 | 151.69 / 158.96 / 162.35 | 10.66 | 162.44 / 133.27 | 167.15 / 173.74 / 174.89 | 143/144 | 1.810 / 2.091 |
+| Published 178 repeat | 122.84 | 157.39 / 169.32 / 176.80 | 19.41 | 176.96 / 147.06 | 179.65 / 184.84 / 188.06 | 142/144 | 1.822 / 2.083 |
+
+Every visit had a moving picture pair, cleared all three flags by 2.007 s after Back and restored the selected card. Each warm launch returned to the same instance and card. The three missing scheduled flags were audio. On 211, the separate pre-menu checks on visits six and nine regained all three flags after 1.389 and 1.483 s. On the second 178, visits three and eleven did so after 1.396 and 1.415 s. Do not infer continuous audio from these samples. On this 178 the observer had to reconnect after the focus tree stayed empty for 25 polls on visits one, seven and nine. These three gaps exceeded 17 s instead of the usual 11 s. The app instance was unchanged.
+
+The completed candidate run ended 15.13 MB below the mean of the two published runs and 12.44 MB above target. The earlier incomplete guest ended at 174.24 MB after the interrupted visit and the six additional plays. Keep it visible when judging variability. This prevents treating a single stronger result as a reliable bound.
+
+### Smaller alignments on the public path
+
+Used the [public diagnostic protocol](simulator.md#measuring-viewer-cleanup-after-public-playback) on another archive of `d431b0d`. Same build command, type check and 16-entry AArch64 validation as 213. The following private package adds a comparison **after** the last Home reading.
+
+| Build | Private experiment | AArch64 SHA-256 |
+| --- | --- | --- |
+| 214 | Ten successive alignment and worker tests on warm return, with measurements while holding the allocations | `efed52f2ee339ba3d2831219aa2fdd6ea036dcfa7ee635d74ba5e6e00bdafd29` |
+
+Before the comparison, twelve visits with the same 1 MiB alignment as 211 had 144/144 complete observations, twelve changing picture pairs and twelve returns to the correct card. Idle PSS was 123.07 MB. Back 1 / 6 / 12 left 156.75 / 166.71 / 168.31 MB. Home +58 s left 168.39 MB PSS and 138.32 MB USS. The twelve helper calls took 3.786 ms at the median and 4.258 ms at most.
+
+At warm return, before rendering, internal PSS was 168.45 MB and allocator bytes in use were 42.66 MB. Each row uses 64-byte blocks. The change is from immediately before that row to after freeing the blocks, joining every worker and trimming. Read the rows in order. Every worker started and joined. No reported allocation errors.
+
+| Workers | Blocks per worker | Alignment, KiB | Additional direct mappings while held | Change in PSS, MB | Settled PSS, MB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 4 | 1024 | 44 | −0.88 | 167.54 |
+| 16 | 8 | 512 | 0 | −5.78 | 161.76 |
+| 16 | 16 | 256 | 0 | −1.24 | 160.53 |
+| 16 | 32 | 128 | 0 | +0.75 | 161.28 |
+| 16 | 48 | 64 | 0 | +3.25 | 164.54 |
+| 24 | 16 | 256 | 0 | −3.21 | 161.33 |
+| 32 | 16 | 256 | 0 | −0.49 | 160.85 |
+| 32 | 48 | 64 | 0 | +6.11 | 166.96 |
+| 32 | 4 | 1024 | 80 | −8.97 | 158.02 |
+| 32 | 8 | 512 | 0 | +0.84 | 158.83 |
+
+The first row increased direct allocation size by 46.32 MB while held. The second had no such increase and temporarily grew arena space by 35.45 MB. The last two rows used 75 live threads at the measurement point. PSS fell by 9.62 MB overall, all in anonymous pages. Arena space ended 82.11 MB higher, virtual size 3.21 MB lower and the RSS high-water counter unchanged. The measured release effects depend on what the preceding rows did. The 32-worker and large block-count paths are diagnostic only. Test smaller alignments with fewer allocations per worker on fresh guests.
