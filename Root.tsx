@@ -32,9 +32,9 @@ import BiliMemory from './src/NativeBiliMemory';
 
 const useReceiver = extras?.receiver.default ?? (() => null);
 
-function releaseFreePages() {
+function releaseFreePages(afterLive = false) {
   try {
-    BiliMemory.releaseFreePages();
+    BiliMemory.releaseFreePages(afterLive);
   } catch {
     console.warn('Memory trim unavailable');
   }
@@ -52,6 +52,13 @@ function collectReleasedMedia() {
   }
 }
 
+type RetiredMedia = 'live' | 'other';
+
+function finishCleanup(media: RetiredMedia) {
+  const afterLive = media === 'live' && extras === null;
+  if (collectReleasedMedia() || afterLive) releaseFreePages(afterLive);
+}
+
 function App() {
   const t = useMessage();
   const manager = useKeplerAppStateManager();
@@ -60,7 +67,7 @@ function App() {
   const [liveReturn, setLiveReturn] = useState<ResumePoint['live']>();
   const snapshot = useRef<(() => ResumePoint | null) | null>(null);
   const hidden = useRef(!foreground);
-  const mediaPending = useRef(false);
+  const mediaPending = useRef<RetiredMedia | null>(null);
   const postponeCleanup = useRef<(() => void) | null>(null);
   useTVEventHandler(useCallback(() => postponeCleanup.current?.(), []));
   useEffect(() => {
@@ -113,17 +120,19 @@ function App() {
   const [route, setRoute] = useState('library'),
     [view, setView] = useState<ViewState>(homeView),
     [item, setItem] = useState<Item | null>(null);
+  const live = route === 'player' && !!item?.roomId;
   useEffect(() => {
     if (!foreground) {
       // The library has detached. Also cover Home during a quick transition.
       if (hidden.current) void clearDecodedImages();
       // The player has unmounted. Skip collection if Vega already brought the app back.
       if (hidden.current && mediaPending.current) {
-        mediaPending.current = false;
+        const media = mediaPending.current;
+        mediaPending.current = null;
         // Adapter cleanup can retain the last segment after the surface is gone.
         let canceled = false;
         void pendingMediaRelease().then(() => {
-          if (!canceled && hidden.current && collectReleasedMedia()) releaseFreePages();
+          if (!canceled && hidden.current) finishCleanup(media);
         });
         return () => {
           canceled = true;
@@ -133,7 +142,7 @@ function App() {
     }
     if (confirmResume) return;
     if (route === 'player') {
-      mediaPending.current = true;
+      mediaPending.current = live ? 'live' : 'other';
       // Let the grid detach and keep its covers warm for an immediate Back.
       const clear = setTimeout(() => {
         if (!hidden.current && navigation.current.route === 'player') void clearDecodedImages();
@@ -152,11 +161,13 @@ function App() {
         void pendingMediaRelease().then(() => {
           if (visit !== generation || hidden.current || navigation.current.route !== 'library')
             return;
+          const media = mediaPending.current;
+          if (!media) return;
           postponeCleanup.current = null;
-          mediaPending.current = false;
+          mediaPending.current = null;
           // Return already free pages first, then any pages freed by collection.
           releaseFreePages();
-          if (collectReleasedMedia()) releaseFreePages();
+          finishCleanup(media);
         });
       }, 5000);
     }
@@ -167,7 +178,7 @@ function App() {
       clearTimeout(timer);
       postponeCleanup.current = null;
     };
-  }, [foreground, confirmResume, route]);
+  }, [foreground, confirmResume, route, live]);
   const [ready, setReady] = useState(false),
     [scope, setScope] = useState('guest'),
     [cols, setCols] = useState(3),

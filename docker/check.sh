@@ -14,6 +14,7 @@ docker compose run --rm -T check sh -ec '
   npm test
   npm run test:client
   npm run test:soak
+  sh tools/check-live-memory.sh
   export VEGA_PROFILE=viewer
   node tools/stage-viewer.cjs
   npm run typecheck

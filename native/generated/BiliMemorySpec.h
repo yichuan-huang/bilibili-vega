@@ -32,7 +32,7 @@ protected:
 public:
   void aggregateMethods(com::amazon::kepler::turbomodule::MethodAggregator<KeplerTurboModule>& methodAggregator) const noexcept override;
 
-  virtual bool releaseFreePages() = 0;
+  virtual bool releaseFreePages(bool afterLive) = 0;
 };
 
 } // namespace bilivega
