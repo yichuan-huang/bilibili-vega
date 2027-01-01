@@ -10,4 +10,6 @@ The viewer edition omits the receiver and its local discovery and command listen
 
 Translation and segment lookup are separately disabled by default. Translation sends the selected subtitle text and target language to Google Translate. Segment lookup sends the BV ID and CID to the community service at `bsb.prts.cc` with credentials omitted. Automatic skipping has a separate switch. See [the in-app policy](docs/privacy.html) in Chinese, English and Spanish.
 
+When the viewer goes into the background after live playback, it can read its own process's memory mapping metadata to find read-only media library pages the system can reload. The checks run locally. The app does not store, log or transmit the mapping records, library paths or addresses.
+
 Use synthetic data for diagnostics. Keep account credentials, local network addresses, device identifiers, full playback URLs and private records out of reports and issue submissions.

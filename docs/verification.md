@@ -4441,3 +4441,28 @@ In the private 223 archive, considered only selected GStreamer and codec librari
 | Subsequent checks | 48/48 | 48/48 |
 
 The file operations lowered PSS by 6.26 MB and 18.54 MB using the original KiB. Both retained their lower media-category values at the next active callback. On 223, four original samples missed audio and nine had only the generic media flag. On 224, four had just the generic flag. One separate pre-menu recovery took 5.723 s on 223 and one 1.858 s on 224. Those interruptions preceded the first file operation. All 28 pairs had motion and all 28 Back actions restored the original card. The result below 150 MB on 224 warrants a check with a normal viewer build, repeated returns and no in-app PSS probes.
+
+### Live file requests in an ordinary viewer archive
+
+Rebuilt the [viewer-only timing change](#viewer-live-deadline-and-remote-input) as 225. Added the [hidden viewer file request](../Architecture.md#idle-media-files) in `64da3fc6a6fca7a9ad7285cc23df29597364de6c`. Build 226 uses the ordinary grid, cover resolution, live HLS and 1 MiB alignment. It omits in-app PSS probes, post-return experiments and the second JavaScript collection from 224. A new play replaces the pending state. The [test procedure](simulator.md#returning-after-live-file-release) measures the second and third launches of the player in the same process after leaving the grid for Home.
+
+| Build | Unmodified viewer archive | AArch64 SHA-256 |
+| --- | --- | --- |
+| 225 | `d3c2595` before file release | `11c90d399de8e00d3b3b229b101efc9739bba382a438b7c4be3c624efc4a7688` |
+| 226 | `64da3fc` with file release | `5ae85c1d31f84b34c8a37735ab119039facf9050a9a7aca09c38b9614790b89a` |
+
+Four of the updated viewer tests failed on the earlier archive. With the new code, `npm run test:viewer` passed 12/12. Regenerated the memory binding and checked formatting. `sh docker/check.sh` passed both strict type checks with 44 pinned vendor diagnostics, Prettier, 19 + 126 + 39 + 12 tests without skips, and both Linux checks. The native file tests use simulated loader entries and mapping text, with page advice intercepted. They cover private read-only and executable flags, exact file and offset matching, boundary rounding, zero-fill and overflow, protected names, missing and malformed data, mount checks and kernel refusal. These tests establish behavior on those inputs only.
+
+Both builds passed the [AArch64 build checks](#minimal-live-player-and-allocator-reuse). Compared all 137 and 139 source files respectively with the Git archives. Unpacked each package, checked all 20 files for experiment markers and inspected native imports with the SDK's `llvm-readelf --dyn-syms --wide`. The first audit incorrectly treated `dl_iterate_phdr` as a unique identifier for the feature. It was present on 225 too. The distinctive imports on 226 were `madvise` and `statvfs`. Only its viewer library contained the mapping path. The diagnostic 224 positive control matched five probe markers.
+
+Used the same visible CS2 live card and tier as [the published viewer comparison](#public-cs2-on-the-first-viewer-candidate). PSS and USS are decimal MB. Back refers to the foreground library after ten seconds. Home refers to 58 seconds in the background.
+
+| Viewer | Idle | Back 1 / 6 / 12 | Growth | Home PSS / USS | Active median / peak | Complete samples | Repeat start median / max, s | Next two starts after Home, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 225 | 122.84 | 155.33 / 163.50 / 166.89 | 11.56 | 166.97 / 137.39 | 174.03 / 182.94 | 136/144 | 2.057 / 2.308 | 2.549 / 2.046 |
+| 226 first guest | 123.33 | 155.72 / 165.15 / 167.26 | 11.54 | 166.60 / 136.20 | 175.35 / 178.85 | 144/144 | 2.064 / 2.555 | 2.558 / 2.079 |
+| 226 second guest | 119.26 | 148.21 / 158.84 / 158.77 | 10.56 | 142.16 / 119.23 | 170.69 / 179.21 | 144/144 | 2.055 / 2.068 | Incomplete |
+
+All 36 picture pairs changed. All 36 exits reached zero flags by 1.986 s and restored the card. All three original processes came back with focus on the same card. On 225, four scheduled samples lacked audio and four had only the generic media flag. Three separate pre-menu checks recovered after 1.899, 1.888 and 1.867 s. The two additional plays passed 48/48 samples on 225 and on the first 226. On the second 226 the post-return player reached two consecutive complete media states, then the first menu inspection after the next 24 s failed to confirm both HLS and the quality control. The observer stopped before writing those 24 samples. This is an unresolved return check. Later trials keep the observations on failure and retry reading the menu without sending another key.
+
+Across the two 226 guests, the mean final PSS was 154.38 MB. One of the two reached the target. The difference from the last Back was 0.66 and 16.61 MB. The earlier 224 result was insufficient to predict either one. Check whether Home enters the file helper and which checks it passes, including the time limit. Preserve every exclusion on private, altered or unidentified memory.
