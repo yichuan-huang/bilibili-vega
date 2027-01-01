@@ -12,7 +12,7 @@ This release loads covers as you browse, clears decoded images when you leave an
 
 ## Viewer edition and quality selection
 
-The [local development builds](docs/verification.md#viewer-profile-and-web-quality) include a **viewer** edition for live streams and videos. It omits danmaku, live chat and casting. Subtitles, chapters, line switching and playback recovery remain available. The full edition is still the default build. Both editions use the same app ID and cannot be installed side by side. The public 1.0.2 download above predates these changes.
+The [source on `main`](docs/verification.md#viewer-profile-and-web-quality) includes a **viewer** edition for live streams and videos. It omits danmaku, live chat and casting. Subtitles, chapters, line switching and playback recovery remain available. The full edition is still the default build. Both editions use the same app ID and cannot be installed side by side. The public 1.0.2 download above predates these changes.
 
 Press **Up → Quality** to see the current video's or room's tiers. The names come from Bilibili's web playback response. A video tier with no usable track appears as unavailable. Live choices come from the room's compatible HLS streams. Account entitlements, region, source and codec support can change what plays. A saved preference from another title cannot add an extra choice.
 
@@ -20,7 +20,29 @@ In one guest CS2 room, choosing Original or Blu-ray still returned the same tier
 
 ## Background memory and next steps
 
-**The viewer can still exceed [Amazon's 150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq).** Vega may stop the app while you are away. These AArch64 simulator readings are main-process PSS in decimal MB, 58 seconds after Home.
+**The viewer can still exceed [Amazon's 150 MB background budget](https://developer.amazon.com/docs/vega/2.0/faq).** Vega may stop the app while you are away. The table gives mean main-process PSS on the AArch64 simulator, in decimal MB, 58 seconds after Home unless noted. The Fire TV Stick remains untested.
+
+On `main`, pressing Back to leave a live room starts shutdown while the video surface is still present. The library opens without waiting for shutdown. On compatible fMP4 streams the player can use the first playable fragment to identify the stream, saving a download on each visit.
+
+| Local 1080p60 stream | Earlier viewer | Updated viewer |
+| --- | ---: | ---: |
+| [12 visits to one room](docs/verification.md#changing-live-buffer-duration), 2 earlier and 6 updated runs | 173.57 MB | 165.35 MB |
+| [12 rapid visits alternating between rooms](docs/verification.md#when-to-start-live-prefetch), 6 runs each | 164.39 MB | 174.92 MB |
+| [20 alternating visits, then 5 minutes each in the library and on Home](docs/verification.md#five-minutes-at-home-after-twenty-switches), 2 runs each, final-minute medians | 176.96 MB | 170.56 MB |
+| [36 alternating visits](docs/verification.md#comparing-36-live-switches-without-probes), 2 runs each | 166.29 MB | 169.64 MB |
+
+**Memory remained above target.** Switching quickly left 10.53 MB more in the background. After the two five-minute waits the updated viewer used 6.40 MB less. In a [separate test with identical media writes](docs/verification.md#same-bytes-on-one-or-six-players), one continuous session left 134.21 MB and six separate sessions left 150.13 MB.
+
+In the 36-visit test, all 144 visits showed moving pictures and restored focus to the right card. The updated viewer saved one download per visit. Starts taking over one second fell from 8 to 1 across 70 repeat entries per build. The video output logged 100 failed buffer releases on the earlier build and 1 on the updated build. These messages cannot tell us how many buffers remained in memory.
+
+In [30 minutes of public CS2 on viewer 178](docs/verification.md#public-cs2-on-viewer-178), all 1,800 playback checks and 30 picture pairs passed. PSS was **159.05 MB** after Home. Live resumed automatically in **2.84 s**. These samples cannot verify audible output or frame rate.
+
+In [a separate public CS2 room](docs/verification.md#repeating-twelve-public-cs2-visits), each build completed two runs of 12 visits at the same quality. Mean background PSS rose from **172.26 MB on 166 to 176.90 MB on 178**. Both builds briefly lost audio and video status. All 48 visits showed picture changes and returned to the original card. The broadcast and network varied over time.
+
+[Full 179 in the same room](docs/verification.md#full-edition-cs2-check) ended at 181.73 MB. Most of the difference from viewer 178 was already present before playback. On [the same on-demand video](docs/verification.md#matched-guest-video-on-178-and-179), viewer 178 used 148.95 MB and full 179 used 152.57 MB. Both waited for confirmation before resuming.
+
+<details>
+<summary>Earlier viewer measurements</summary>
 
 | Scenario | Earlier viewer | Updated viewer |
 | --- | ---: | ---: |
@@ -28,9 +50,9 @@ In one guest CS2 room, choosing Original or Blu-ray still returned the same tier
 | [30 minutes of public CS2](docs/verification.md#public-playback-on-viewer-166), different rooms | 162.66 MB | 161.29 MB |
 | [Same guest video](docs/verification.md#public-playback-on-viewer-166) after those broadcasts | 170.21 MB | 167.42 MB |
 
-The controlled test cut decoder starts from seven to one per run. In a [separate removal test](docs/verification.md#private-removal-controls), omitting danmaku and chat saved about 8 MB at Home. Most of that difference was already present before playback. Removing casting shrank the package without a consistent additional memory saving. Public results vary by stream and session. The latest half-hour had 15 incomplete media readings out of 1,800 and resumed automatically in 2.04 s. No physical device was tested.
+The controlled quality test cut decoder starts from seven to one per run. In a [separate removal test](docs/verification.md#private-removal-controls), omitting danmaku and chat saved about 8 MB at Home. Most of that difference was present before playback. Removing casting shrank the package without a consistent additional memory saving. Public results vary by stream and session. The half-hour on viewer 166 had 15 incomplete media readings out of 1,800 and resumed automatically in 2.04 s.
 
-[Repeated entry](docs/verification.md#same-nominal-viewing-time-with-and-without-home) remains the larger problem. After about four minutes of local video, continuous playback left 138.79 MB in the background. Twelve visits left 164.90 MB and requested 44 more media segments. The next test will separate the cost of refilling the buffer from the cost of restarting the player.
+</details>
 
 <details>
 <summary>Published 1.0.2 memory comparison</summary>
@@ -47,7 +69,7 @@ The half-hour test used the same local stream after three short casts. Memory fe
 
 </details>
 
-[Diagnostics](docs/verification.md#page-residency-after-updateend) found that many pages stayed resident where the native allocator appeared to have free space. The allocating function is still unknown. Next, trace allocations and releases around the first media buffer write and recovery from short stalls, compare with downloads alone, then repeat the playback tests without instrumentation. Check memory and resume behavior on a physical TV once device testing is authorized.
+[Positioning the first frame while paused](docs/verification.md#locating-the-first-frame-without-playing) reproduced much of the growth. The buffers closed, yet [some native heap pages](docs/verification.md#page-residency-after-updateend) appeared to remain resident after being freed. The next step is to trace allocations and releases during video startup and shutdown. The app keeps its existing C++ memory helper. There is no evidence yet that a new C++, Go or Rust module could release those pages. Physical TV tests require separate authorization.
 
 ## Playback limitations
 
@@ -70,13 +92,13 @@ Use Docker Desktop on Apple Silicon or Docker with Compose on Linux. The build r
 
 ```sh
 sh docker/check.sh
-docker compose run --build --rm -T -e BUILD_NUMBER=167 build sh docker/build.sh
-docker compose run --build --rm -T -e BUILD_NUMBER=167 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=179 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=179 -e VEGA_TARGET=aarch64 build sh docker/build.sh
 ```
 
-Use a clean checkout and run one target at a time. Only verified packages are copied into `dist/`. The ARMv7 package targets the TV. AArch64 targets the Apple Silicon virtual device. Increase the manifest and npm versions and the build number for an upgrade. See [verification](docs/verification.md) for the exact build evidence.
+Use a clean checkout and run one target at a time. Only verified packages are copied into `dist/`. The ARMv7 package targets the TV. AArch64 targets the Apple Silicon virtual device. Increase the manifest and npm versions and the build number for an upgrade. See the [build records and SHA-256 digests](docs/verification.md#local-packages-178-and-179).
 
-These commands build local full edition 167. For viewer 166, replace `-e BUILD_NUMBER=167` with `-e VEGA_PROFILE=viewer -e BUILD_NUMBER=166`. The viewer filename starts with `bilibili-vega-viewer-`. Settings shows the edition next to the version. Keep development builds separate from published packages.
+These commands build local full edition 179. For viewer 178, replace `-e BUILD_NUMBER=179` with `-e VEGA_PROFILE=viewer -e BUILD_NUMBER=178`. The viewer filename starts with `bilibili-vega-viewer-`. Settings shows the edition next to the version. Keep development builds separate from published packages.
 
 For host tests, use Node 22.14 or newer and `npm ci --ignore-scripts`. Run `npm run typecheck`, `npm test`, `npm run test:client`, `npm run test:soak` and `npm run test:viewer`. The type gate checks all project files and compares the known vendor declaration diagnostics against a pinned list.
 

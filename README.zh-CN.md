@@ -12,7 +12,7 @@
 
 ## 精简版与画质选择
 
-[本地开发版本](docs/verification.md#viewer-profile-and-web-quality)提供适合看直播和视频的**精简版**，移除了弹幕、直播聊天和投屏，保留字幕、章节、切换线路和播放恢复。默认构建仍为完整版。两个版本使用相同的应用 ID，无法并排安装。上面的公开版 1.0.2 尚未包含这些改动。
+[`main` 分支的源码](docs/verification.md#viewer-profile-and-web-quality)提供适合看直播和视频的**精简版**，移除了弹幕、直播聊天和投屏，保留字幕、章节、切换线路和播放恢复。默认构建仍为完整版。两个版本使用相同的应用 ID，无法并排安装。上面的公开版 1.0.2 尚未包含这些改动。
 
 播放时按**上键 → 画质**，查看当前视频或直播间的档位。档位名称来自哔哩哔哩网页播放接口。点播没有可播放轨道的档位会标为不可用，直播只列出当前房间兼容的 HLS 线路所提供的档位。账号权限、地区、片源和设备解码能力都会影响播放。之前保存的偏好不会给新片源额外添加档位。
 
@@ -20,7 +20,29 @@
 
 ## 后台内存与下一步计划
 
-**精简版的后台内存仍可能超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)。** 离开应用期间，系统可能结束进程。下表是 AArch64 模拟器按 Home 后第 58 秒的主进程 PSS，单位为十进制 MB。
+**精简版的后台内存仍可能超过 [Amazon 公布的 150 MB 预算](https://developer.amazon.com/docs/vega/2.0/faq)。** 离开应用期间，系统可能结束进程。下表为 AArch64 模拟器的主进程 PSS 均值，单位为十进制 MB。除特别标注外，均在按 Home 后第 58 秒测量。实体机尚未安装或测试。
+
+在 `main` 分支，按返回键退出直播间时，播放器会在视频画面移除前开始释放资源，直接返回列表。对兼容的 fMP4 直播流，播放器会用起播分片识别媒体格式，每次进入可少下载一个分片。
+
+| 本地 1080p60 直播 | 此前精简版 | 本次精简版 |
+| --- | ---: | ---: |
+| [进出同一直播间 12 次](docs/verification.md#changing-live-buffer-duration)，旧版 2 轮、新版 6 轮 | 173.57 MB | 165.35 MB |
+| [快速交替进出两个直播间 12 次](docs/verification.md#when-to-start-live-prefetch)，各 6 轮 | 164.39 MB | 174.92 MB |
+| [交替进出 20 次，再在列表和系统主页各停留 5 分钟](docs/verification.md#five-minutes-at-home-after-twenty-switches)，各 2 轮，每轮取最后一分钟的中位数 | 176.96 MB | 170.56 MB |
+| [交替进出 36 次](docs/verification.md#comparing-36-live-switches-without-probes)，各 2 轮 | 166.29 MB | 169.64 MB |
+
+**后台内存仍未达标。** 快速换房后新版多占了 10.53 MB，在列表和系统主页各停留 5 分钟后少占了 6.40 MB。[另一组对照](docs/verification.md#same-bytes-on-one-or-six-players)固定写入缓冲区的数据，连续播放一次后后台占用 134.21 MB，分六次播放后为 150.13 MB。
+
+在每轮进出 36 次的测试中，两版共 144 次进入均观察到动态画面，返回时焦点都回到了原卡片。新版每次少下载一个分片。两版各有 70 次重复进入，起播超过 1 秒的次数从 8 次降到 1 次。视频输出端记录的缓冲区释放失败消息从 100 条降到 1 条。消息数量无法用来推算仍占用内存的缓冲区数量。
+
+[精简版 178 连续观看公开 CS2 直播 30 分钟](docs/verification.md#public-cs2-on-viewer-178)，1,800 次播放状态检查全部通过，30 组画面均有变化。按 Home 后的主进程 PSS 为 **159.05 MB**，返回时 **2.84 秒**自动恢复。这些采样无法确认实际声音和帧率。
+
+在[另一个公开 CS2 直播间](docs/verification.md#repeating-twelve-public-cs2-visits)，两版使用相同画质，各完成两轮测试，每轮进出 12 次。后台 PSS 均值从**精简版 166 的 172.26 MB 升至 178 的 176.90 MB**。两版都短暂出现过音视频状态缺失，48 次进入均观察到画面变化，返回焦点正确。公网直播内容和网络条件随时间变化。
+
+[完整版 179 进出同一直播间](docs/verification.md#full-edition-cs2-check)后测得 181.73 MB，与精简版 178 的差距大多在播放前就已存在。[点播同一视频](docs/verification.md#matched-guest-video-on-178-and-179)后，精简版为 148.95 MB，完整版为 152.57 MB。两版返回时都等待确认后才继续播放。
+
+<details>
+<summary>此前精简版的内存对照</summary>
 
 | 测试场景 | 优化前的精简版 | 优化后的精简版 |
 | --- | ---: | ---: |
@@ -28,9 +50,9 @@
 | [公开 CS2 直播半小时](docs/verification.md#public-playback-on-viewer-166)，不同房间 | 162.66 MB | 161.29 MB |
 | 以上直播结束后观看[同一条访客视频](docs/verification.md#public-playback-on-viewer-166) | 170.21 MB | 167.42 MB |
 
-固定片源测试中，每轮解码器启动次数从 7 次降到 1 次。[单独对照](docs/verification.md#private-removal-controls)显示，移除弹幕和直播聊天后，后台内存约少 8 MB，其中大部分差异在开始播放前就已存在。移除投屏缩小了安装包，额外的内存收益不稳定。公网直播结果受房间和网络影响，最新半小时的 1,800 次采样中有 15 次播放状态不完整，从主页返回后 2.04 秒自动恢复。本轮未安装或测试实体机。
+固定片源的画质切换测试中，每轮解码器启动次数从 7 次降到 1 次。[单独对照](docs/verification.md#private-removal-controls)显示，移除弹幕和直播聊天后，后台内存约少 8 MB，其中大部分差异在开始播放前就已存在。移除投屏缩小了安装包，额外的内存收益不稳定。公网直播结果受房间和网络影响。精简版 166 的半小时测试中，1,800 次采样有 15 次播放状态不完整，从主页返回后 2.04 秒自动恢复。
 
-[反复进出直播间](docs/verification.md#same-nominal-viewing-time-with-and-without-home)仍是重点问题。同样约 4 分钟的本地视频，连续播放后后台占用 138.79 MB，分 12 次进入后则为 164.90 MB，并多请求了 44 个媒体分片。下一步会分开测量重新缓冲和重启播放器的影响。
+</details>
 
 <details>
 <summary>已发布版 1.0.2 的内存对照</summary>
@@ -47,7 +69,7 @@ build 154 沿用 build 148 测试过的应用代码。[发布验证记录](docs/
 
 </details>
 
-[诊断结果](docs/verification.md#page-residency-after-updateend)显示，许多仍然驻留的内存页落在推测已空闲的原生堆区域内，具体分配函数尚未确定。下一步将追踪首次写入媒体缓冲区以及卡顿恢复前后的内存分配和释放，与只下载、不播放的情况对照，再用不带诊断代码的包复测。获得授权后再验证实体机上的后台占用和恢复播放表现。
+即使一直暂停，[只定位到首帧](docs/verification.md#locating-the-first-frame-without-playing)也能复现大部分内存增长。退出时缓冲区已关闭，[部分原生堆内存页](docs/verification.md#page-residency-after-updateend)看起来已空闲，却仍占用物理内存。下一步将追踪启动和关闭视频时的原生内存分配与释放。保留现有的 C++ 内存回收模块，目前没有证据表明另加 C++、Go 或 Rust 模块能释放这些内存。实体机测试需单独授权。
 
 ## 播放限制
 
@@ -70,13 +92,13 @@ build 154 沿用 build 148 测试过的应用代码。[发布验证记录](docs/
 
 ```sh
 sh docker/check.sh
-docker compose run --build --rm -T -e BUILD_NUMBER=167 build sh docker/build.sh
-docker compose run --build --rm -T -e BUILD_NUMBER=167 -e VEGA_TARGET=aarch64 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=179 build sh docker/build.sh
+docker compose run --build --rm -T -e BUILD_NUMBER=179 -e VEGA_TARGET=aarch64 build sh docker/build.sh
 ```
 
-以上命令构建本地完整版 167。将 `-e BUILD_NUMBER=167` 替换为 `-e VEGA_PROFILE=viewer -e BUILD_NUMBER=166` 即可构建精简版 166。文件名以 `bilibili-vega-viewer-` 开头，设置页会在版本号旁显示“精简版”。请把开发包与已发布的安装包分开保存。
+以上命令构建本地完整版 179。将 `-e BUILD_NUMBER=179` 替换为 `-e VEGA_PROFILE=viewer -e BUILD_NUMBER=178` 即可构建精简版 178。文件名以 `bilibili-vega-viewer-` 开头，设置页会在版本号旁显示“精简版”。请把开发包与已发布的安装包分开保存。
 
-请在干净的源码快照上依次构建。通过校验的包和摘要保存在 `dist/`。ARMv7 用于电视，AArch64 用于 Apple Silicon 模拟器。升级时递增 manifest、npm 版本和构建号。宿主机可用 Node 22.14 以上版本执行 `npm ci --ignore-scripts`、`npm run typecheck`、`npm test`、`npm run test:client`、`npm run test:soak` 和 `npm run test:viewer`。
+请在干净的源码快照上依次构建。通过校验的包和摘要保存在 `dist/`，详见[构建记录和 SHA-256 校验值](docs/verification.md#local-packages-178-and-179)。ARMv7 用于电视，AArch64 用于 Apple Silicon 模拟器。升级时递增 manifest、npm 版本和构建号。宿主机可用 Node 22.14 以上版本执行 `npm ci --ignore-scripts`、`npm run typecheck`、`npm test`、`npm run test:client`、`npm run test:soak` 和 `npm run test:viewer`。
 
 ## 安装
 
