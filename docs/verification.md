@@ -4,9 +4,11 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
-**[Viewer live memory checkpoint](#viewer-live-memory-checkpoint).** Start here for the unpublished branch. The release numbers and download links below apply to builds 178 and 179. Keep foreground Back, background Home and the cost of returning to playback separate.
+**[1.0.2 · Viewer 234 and Full 235](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-234-235).** See [package checks](#release-102-builds-234-and-235), [downloads](../README.md) and the [live memory handoff](#viewer-live-memory-checkpoint). Both profiles have ARMv7 and AArch64 packages. Viewer 234 reached 145.22 MB after twelve CS2 visits and 58 seconds on Home in one AArch64 simulator session. The average of two runs on Viewer 178 was 177.56 MB. The public stream varied. Repeat starts were slower and six scheduled readings were incomplete. Full 235 has offline and package checks only. Hardware testing is deferred.
 
-**[Minimal live player study](#minimal-live-player-and-allocator-reuse).** On the AArch64 simulator, six separate HLS plays left 151.26 MB after Home even with only one button and a video surface. The [allocator measurements](#what-remained-after-quiet-cleanup) distinguish memory in use from resident space that the native allocator can reuse. The study uses private controls. The published packages are unchanged.
+**[Minimal live player study](#minimal-live-player-and-allocator-reuse).** Six separate HLS plays left 151.26 MB after Home even with only one button and a video surface. [Allocator measurements](#what-remained-after-quiet-cleanup) distinguish memory in use from free resident space. The diagnostic packages and fixtures remain private.
+
+### Previous releases
 
 **[1.0.2 · Viewer 178 and Full 179](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-178-179)** includes ARMv7 packages for Fire TV Stick 4K (third generation) and AArch64 packages for the Apple Silicon simulator. See the [release checks](#release-102-builds-178-and-179) and [download table](../README.md).
 
@@ -4542,15 +4544,15 @@ All 288 scheduled playback observations passed. The 24 picture pairs changed and
 
 ## Viewer live memory checkpoint
 
-The working branch is `perf/minimal-player-memory`. The application revision is `c1da7e7168b976da3dc015b6183fd51e8b2c42ec`. The three viewer changes address [allocator reuse](#viewer-cleanup-candidate), [the quiet wait after live playback](#viewer-live-deadline-and-remote-input) and [file residency at Home](#allowing-a-slow-file-check-after-home). The last change includes the timing correction shown above. Published builds 178 and 179 remain unchanged.
+Completed on `perf/minimal-player-memory` before the [release checks](#release-102-builds-234-and-235). The application revision is `c1da7e7168b976da3dc015b6183fd51e8b2c42ec`. The three viewer changes address [allocator reuse](#viewer-cleanup-candidate), [the quiet wait after live playback](#viewer-live-deadline-and-remote-input) and [file residency at Home](#allowing-a-slow-file-check-after-home). The last change includes the timing correction shown above. The earlier 178 and 179 downloads remain available.
 
-For an expedited handoff, the 232 parameter sweep ended after its first two guests. Use the uninstrumented viewer for the final check. Hardware installation is deferred. The full profile passed the offline suite. A new full simulator package, ARMv7 validation at this revision, direct Home during active playback, a 36-switch repeat and long-session device checks remain deferred. The earlier [viewer and full package validation](#local-packages-178-and-179) only covers those earlier archives.
+For an expedited handoff, the 232 parameter sweep ended after its first two guests. Use the uninstrumented viewer for the final check. Hardware installation is deferred. The full profile passed the offline suite. The later release checks cover the full simulator package and ARMv7 validation. Direct Home during active playback, a 36-switch repeat and long-session device checks on this revision remain deferred. The earlier [viewer and full package validation](#local-packages-178-and-179) only covers those earlier archives.
 
 | Build | Local viewer archive | AArch64 SHA-256 |
 | --- | --- | --- |
 | 234 | `c1da7e7`, 2,038,151 bytes, no diagnostic changes | `be18f7ea6dbde293d5de6775b26225703f403c79abbd12a656248b9d65b74215` |
 
-Built with the [viewer command](#minimal-live-player-and-allocator-reuse) and `BUILD_NUMBER=234`. Verified the fixed archive against all 139 source files. Application types passed with the same 44 pinned vendor diagnostics. The SDK verified manifest, third-party and ABI compatibility, 16 entries and the digest. After unpacking, the 20 files passed the [ordinary-package audit](#live-file-requests-in-an-ordinary-viewer-archive) and the copy in ignored `dist/` passed its adjacent SHA-256 file. This is a local simulator package. No release or remote branch was updated.
+Built with the [viewer command](#minimal-live-player-and-allocator-reuse) and `BUILD_NUMBER=234`. Verified the fixed archive against all 139 source files. Application types passed with the same 44 pinned vendor diagnostics. The SDK verified manifest, third-party and ABI compatibility, 16 entries and the digest. After unpacking, the 20 files passed the [ordinary-package audit](#live-file-requests-in-an-ordinary-viewer-archive) and the copy in ignored `dist/` passed its adjacent SHA-256 file. This AArch64 package was kept for publication with the same digest.
 
 **Same public CS2 card and displayed HLS tier.** Compared separate ordinary viewer runs. Each visit included 12 scheduled one-second checks, a motion pair, the quality menu and Back to the original card. Home was pressed from the library after visit twelve. Values are main-process PSS in decimal MB unless stated otherwise. Differences use the original KiB before rounding.
 
@@ -4577,4 +4579,29 @@ python3 -B return_report.py csRelease234
 python3 -B hidden_report.py csTrace230 csWait233 csHalf231
 ```
 
-**Next step.** Repeat the [ordinary public check](simulator.md#returning-after-live-file-release) in new guests and both orders, including direct Home during playback. Compare identical media transfers in a separate longer switching test. Recheck the incomplete flags, startup times and slow background reads under pressure. The current result cannot establish a consistent upper bound or identify a leaking decoder. Keep the viewer-only guards, existing media quality, cover resolution, and TypeScript and C++ boundary. No physical installation or public release in this round.
+**Next step.** Repeat the [ordinary public check](simulator.md#returning-after-live-file-release) in new guests and both orders, including direct Home during playback. Compare identical media transfers in a separate longer switching test. Recheck the incomplete flags, startup times and slow background reads under pressure. The current result cannot establish a consistent upper bound or identify a leaking decoder. Keep the viewer-only guards, existing media quality, cover resolution, and TypeScript and C++ boundary. There was no physical installation. The [release record](#release-102-builds-234-and-235) follows.
+
+## Release 1.0.2 builds 234 and 235
+
+Prepared [Viewer 234 and Full 235](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-234-235) on 2027-01-01 UTC. All four packages use application revision `c1da7e7168b976da3dc015b6183fd51e8b2c42ec`. The release commit changes documentation and the matching default build numbers. No other application or dependency changes followed the [Viewer 234 simulator run](#viewer-live-memory-checkpoint).
+
+On Apple Silicon macOS, built from separate clean Git archives using Docker Compose, Vega SDK 2.0.15159 and Amazon Shaka 4.16.13-r1.2. Reused the exact tested Viewer 234 AArch64 package. For each remaining combination used the following command, substituting `viewer` and 234 or `full` and 235, with `armv7` for the TV or `aarch64` for the simulator.
+
+```sh
+docker compose run --build --rm -T -e VEGA_PROFILE="$profile" -e VEGA_TARGET="$target" -e BUILD_NUMBER="$number" build sh docker/build.sh
+```
+
+The local `sh docker/check.sh` run passed both strict type checks with 44 pinned vendor diagnostics, formatting, both Linux native suites and 19 + 126 + 39 + 12 Node tests with zero skips. The installation guide test covers the four filenames, four matching checksum links and profile defaults in both languages. The earlier three FFmpeg and MP4Box tests apply to the same application revision.
+
+For all four builds the source check matched 139 tracked files against the application revision. The package checks covered 16 archive entries, third-party validation with the Vega packaging tool, the manifest, the target ELF architecture and a scan of 20 unpacked files per package for test instrumentation. Only Viewer imported `madvise` and `statvfs`. The SDK reported that it would regenerate `meta-info/` during validation.
+
+| Release package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `bilibili-vega-1.0.2-235-aarch64.vpkg` | 2,349,638 | `b386a3996cba2ba0fe3d6ab04134385565712d7d55b8a1caeada76c619761750` |
+| `bilibili-vega-1.0.2-235-armv7.vpkg` | 2,314,699 | `aa19a6cd5ad55e61715483ec166aae5cf275914f39850f8fe2b0d03f79dde116` |
+| `bilibili-vega-viewer-1.0.2-234-aarch64.vpkg` | 2,038,151 | `be18f7ea6dbde293d5de6775b26225703f403c79abbd12a656248b9d65b74215` |
+| `bilibili-vega-viewer-1.0.2-234-armv7.vpkg` | 2,002,307 | `8fd49806a62484ba7f4dc7cd9f074cf5f059e506fc441f0237949dad6bc36ef1` |
+
+All eight draft attachments matched their expected names, sizes and GitHub SHA-256 digests. Downloaded the four packages and four checksum files from the draft, compared every byte with the local files and verified each package with `shasum -a 256 -c`. The release tag identifies the source for the [GitHub Actions checks](https://github.com/yichuan-huang/bilibili-vega/actions/workflows/checks.yml).
+
+Playback evidence for this release covers only Viewer 234 on the AArch64 simulator. Full 235 passed the offline and package checks. Neither ARMv7 package was installed. The next measurement is the repeat run described in the [Viewer checkpoint](#viewer-live-memory-checkpoint).

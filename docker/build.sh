@@ -6,11 +6,11 @@ export VEGA_PROFILE=${VEGA_PROFILE:-full}
 case "$VEGA_PROFILE" in
   full)
     name=bilibili-vega
-    number=${BUILD_NUMBER:-179}
+    number=${BUILD_NUMBER:-235}
     ;;
   viewer)
     name=bilibili-vega-viewer
-    number=${BUILD_NUMBER:-178}
+    number=${BUILD_NUMBER:-234}
     ;;
   *) echo "Unsupported build profile" >&2; exit 2 ;;
 esac
