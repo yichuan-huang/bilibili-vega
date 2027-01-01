@@ -53,14 +53,29 @@ function collectReleasedMedia() {
 }
 
 type RetiredMedia = 'live' | 'other';
+type PendingCleanup = RetiredMedia | 'liveFiles';
 
-function isViewerLive(media: RetiredMedia | null) {
+function isViewerLive(media: RetiredMedia) {
   return media === 'live' && extras === null;
 }
 
 function finishCleanup(media: RetiredMedia) {
   const afterLive = isViewerLive(media);
   if (collectReleasedMedia() || afterLive) releaseFreePages(afterLive);
+}
+
+function finishBackgroundCleanup(pending: PendingCleanup) {
+  // A quiet Back already collected the player. Only trim the newly detached grid.
+  if (pending === 'liveFiles') releaseFreePages(true);
+  else {
+    finishCleanup(pending);
+    if (!isViewerLive(pending)) return;
+  }
+  try {
+    BiliMemory.releaseIdleMediaFiles();
+  } catch {
+    console.warn('Media file release unavailable');
+  }
 }
 
 function App() {
@@ -71,7 +86,7 @@ function App() {
   const [liveReturn, setLiveReturn] = useState<ResumePoint['live']>();
   const snapshot = useRef<(() => ResumePoint | null) | null>(null);
   const hidden = useRef(!foreground);
-  const mediaPending = useRef<RetiredMedia | null>(null);
+  const pendingCleanup = useRef<PendingCleanup | null>(null);
   const postponeCleanup = useRef<(() => void) | null>(null);
   useTVEventHandler(useCallback(() => postponeCleanup.current?.(), []));
   useEffect(() => {
@@ -127,56 +142,56 @@ function App() {
   const live = route === 'player' && !!item?.roomId;
   useEffect(() => {
     if (!foreground) {
-      // The library has detached. Also cover Home during a quick transition.
-      if (hidden.current) void clearDecodedImages();
-      // The player has unmounted. Skip collection if Vega already brought the app back.
-      if (hidden.current && mediaPending.current) {
-        const media = mediaPending.current;
-        mediaPending.current = null;
-        // Adapter cleanup can retain the last segment after the surface is gone.
-        let canceled = false;
-        void pendingMediaRelease().then(() => {
-          if (!canceled && hidden.current) finishCleanup(media);
-        });
-        return () => {
-          canceled = true;
-        };
-      }
-      return;
+      if (!hidden.current) return;
+      const images = clearDecodedImages();
+      const pending = pendingCleanup.current;
+      if (!pending) return;
+      pendingCleanup.current = null;
+      // Home during playback or a quick Back must wait for adapter teardown.
+      // After a quiet Back only the grid is left to detach.
+      const released = pending === 'liveFiles' ? images : pendingMediaRelease();
+      let canceled = false;
+      void released.then(() => {
+        if (!canceled && hidden.current) finishBackgroundCleanup(pending);
+      });
+      return () => {
+        canceled = true;
+      };
     }
     if (confirmResume) return;
     if (route === 'player') {
-      mediaPending.current = live ? 'live' : 'other';
+      pendingCleanup.current = live ? 'live' : 'other';
       // Let the grid detach and keep its covers warm for an immediate Back.
       const clear = setTimeout(() => {
         if (!hidden.current && navigation.current.route === 'player') void clearDecodedImages();
       }, 700);
       return () => clearTimeout(clear);
     }
-    if (!mediaPending.current || route !== 'library') return;
+    const media = pendingCleanup.current;
+    if (!media || media === 'liveFiles' || route !== 'library') return;
     // Give the decoder time to close and wait for a quiet library. Input or
     // navigation can invalidate the wait even after the timer has fired.
     // Live viewers can switch rooms before a five-second wait elapses.
-    const quietMs = isViewerLive(mediaPending.current) ? 2300 : 5000;
+    const afterLive = isViewerLive(media);
+    const quietMs = afterLive ? 2300 : 5000;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let generation = 0;
-    function schedule() {
+    const schedule = () => {
       clearTimeout(timer);
       const visit = ++generation;
       timer = setTimeout(() => {
         void pendingMediaRelease().then(() => {
           if (visit !== generation || hidden.current || navigation.current.route !== 'library')
             return;
-          const media = mediaPending.current;
-          if (!media) return;
           postponeCleanup.current = null;
-          mediaPending.current = null;
+          // Keep the player libraries warm until the app actually leaves the screen.
+          pendingCleanup.current = afterLive ? 'liveFiles' : null;
           // Return already free pages first, then any pages freed by collection.
           releaseFreePages();
           finishCleanup(media);
         });
       }, quietMs);
-    }
+    };
     postponeCleanup.current = schedule;
     schedule();
     return () => {

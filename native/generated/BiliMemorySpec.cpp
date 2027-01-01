@@ -19,6 +19,7 @@ BiliMemorySpec::~BiliMemorySpec() = default;
 
 void BiliMemorySpec::aggregateMethods(MethodAggregator<KeplerTurboModule>& methodAggregator) const noexcept {
   methodAggregator.addMethod("releaseFreePages", &BiliMemorySpec::releaseFreePages);
+  methodAggregator.addMethod("releaseIdleMediaFiles", &BiliMemorySpec::releaseIdleMediaFiles);
 }
 
 } // namespace bilivega

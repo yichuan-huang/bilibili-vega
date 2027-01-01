@@ -103,7 +103,7 @@ const native = {
   poll: () => '',
 };
 const mocks = {
-  './src/NativeBiliMemory': { releaseFreePages: () => true },
+  './src/NativeBiliMemory': { releaseFreePages: () => true, releaseIdleMediaFiles: () => true },
   'react-native': rn,
   '@amazon-devices/react-native-fast-image': Object.assign(
     (props) => React.createElement('Cover', props),

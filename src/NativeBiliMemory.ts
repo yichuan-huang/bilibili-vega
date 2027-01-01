@@ -3,6 +3,7 @@ import { TurboModuleRegistry } from '@amazon-devices/keplerscript-turbomodule-ap
 
 export interface Spec extends KeplerTurboModule {
   releaseFreePages(afterLive: boolean): boolean;
+  releaseIdleMediaFiles(): boolean;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('BiliMemory');

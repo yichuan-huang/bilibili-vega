@@ -9,3 +9,9 @@ g++ -std=c++17 -pthread -Wall -Wextra -Werror -O2 \
   -Wl,--wrap=posix_memalign,--wrap=free,--wrap=malloc_trim \
   -o "$testdir/live-memory"
 timeout 20 "$testdir/live-memory"
+g++ -std=c++17 -pthread -Wall -Wextra -Werror -O2 \
+  native/LiveFiles.cpp tools/file-pages.test.cpp \
+  -Wl,--wrap=fopen,--wrap=dl_iterate_phdr,--wrap=madvise \
+  -Wl,--wrap=stat,--wrap=statvfs,--wrap=sysconf \
+  -o "$testdir/file-pages"
+timeout 20 "$testdir/file-pages"

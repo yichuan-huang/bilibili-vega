@@ -33,6 +33,7 @@ public:
   void aggregateMethods(com::amazon::kepler::turbomodule::MethodAggregator<KeplerTurboModule>& methodAggregator) const noexcept override;
 
   virtual bool releaseFreePages(bool afterLive) = 0;
+  virtual bool releaseIdleMediaFiles() = 0;
 };
 
 } // namespace bilivega

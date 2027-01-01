@@ -19,5 +19,13 @@ class BiliMemory final : public BiliMemorySpec {
 #endif
     return trimmed;
   }
+
+  bool releaseIdleMediaFiles() override {
+#ifdef BILI_VIEWER
+    return ReleaseIdleMediaFiles();
+#else
+    return false;
+#endif
+  }
 };
 }  // namespace bilivega

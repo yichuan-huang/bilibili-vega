@@ -160,6 +160,7 @@ for (const live of [true, false]) {
       });
       const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
       const trim = t.mock.method(memory, 'releaseFreePages');
+      const files = t.mock.method(memory, 'releaseIdleMediaFiles');
       const tree = await viewer(t, live ? item : undefined);
       if (!live)
         await act(async () =>
@@ -175,6 +176,7 @@ for (const live of [true, false]) {
       await act(async () => events.emit('change', 'background'));
       assert.equal(players.at(-1).active, false);
       assert.equal(trim.mock.calls.filter((c) => c.arguments[0] === true).length, live ? 1 : 0);
+      assert.equal(files.mock.callCount(), live ? 1 : 0);
       if (live) {
         await act(async () => events.emit('change', 'active'));
         assert.ok(players.at(-1).active);
@@ -188,6 +190,10 @@ async function liveCleanup(t) {
   const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
   t.mock.method(memory, 'releaseFreePages', (afterLive) => {
     calls.push(afterLive);
+    return true;
+  });
+  t.mock.method(memory, 'releaseIdleMediaFiles', () => {
+    calls.push('files');
     return true;
   });
   t.mock.method(api, 'roomOffline', async () => false);
@@ -226,7 +232,44 @@ test('viewer waits for a quiet library before asking for live page release once'
   await act(async () => t.mock.timers.tick(10000));
   assert.deepEqual(calls, [false, false, true]);
   await act(async () => events.emit('change', 'background'));
-  assert.deepEqual(calls, [false, false, true, false]);
+  assert.deepEqual(calls, [false, false, true, false, true, 'files']);
+  await act(async () => events.emit('change', 'active'));
+  await act(async () => events.emit('change', 'background'));
+  assert.deepEqual(calls, [false, false, true, false, true, 'files', false]);
+});
+
+test('viewer skips late file cleanup after a quick return to the grid', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = await liveCleanup(t);
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(2300));
+  let resolve;
+  const pending = new Promise((done) => {
+    resolve = done;
+  });
+  t.mock.method(require('../src/imageCache'), 'clearDecodedImages', () => pending);
+  await act(async () => events.emit('change', 'background'));
+  await act(async () => events.emit('change', 'active'));
+  await act(async () => resolve());
+  assert.deepEqual(calls, [false, true, false]);
+});
+
+test('viewer can resume live playback if idle file release is unavailable', async (t) => {
+  const calls = await liveCleanup(t);
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  memory.releaseIdleMediaFiles.mock.mockImplementation(() => {
+    throw Error('private details');
+  });
+  const log = t.mock.method(console, 'warn', () => {});
+  await act(async () => events.emit('change', 'background'));
+  await act(async () => events.emit('change', 'active'));
+  assert.ok(players.at(-1)?.active);
+  assert.equal(players.at(-1).paused, false);
+  assert.deepEqual(calls, [false, true]);
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [['Media file release unavailable']],
+  );
 });
 
 test('viewer input during live teardown invalidates the expired quiet timer', async (t) => {
@@ -252,11 +295,7 @@ test('viewer input during live teardown invalidates the expired quiet timer', as
   assert.deepEqual(calls, [false, true]);
 });
 
-test('viewer video after a quick live exit retains the five-second wait', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const calls = await liveCleanup(t);
-  await act(async () => events.emit('hardwareBackPress'));
-  await act(async () => t.mock.timers.tick(2200));
+async function startVideo(t) {
   const item = { id: 'BV1234567890', cid: 455, aid: 442, title: 'Synthetic VOD' };
   t.mock.method(api, 'videoDetails', async () => item);
   api.playback.mock.mockImplementation(async () => ({
@@ -267,6 +306,24 @@ test('viewer video after a quick live exit retains the five-second wait', async 
     events.emit('url', { url: 'pkg://com.yichuanhuang.bilibilivega.main?bvid=BV1234567890' }),
   );
   assert.ok(players.at(-1)?.active);
+}
+
+test('viewer discards a prior live file request when a video starts', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = await liveCleanup(t);
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(2300));
+  await startVideo(t);
+  await act(async () => events.emit('change', 'background'));
+  assert.deepEqual(calls, [false, true, false]);
+});
+
+test('viewer video after a quick live exit retains the five-second wait', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = await liveCleanup(t);
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(2200));
+  await startVideo(t);
   await act(async () => events.emit('hardwareBackPress'));
   await act(async () => t.mock.timers.tick(4999));
   assert.deepEqual(calls, []);
@@ -286,7 +343,7 @@ test('viewer Home during a quick Back waits for the retired live player', async 
   assert.deepEqual(calls, [false]);
   await act(async () => resolve());
   await act(async () => events.emit('change', 'background'));
-  assert.deepEqual(calls, [false, true]);
+  assert.deepEqual(calls, [false, true, 'files']);
 });
 
 test('viewer cancels delayed live cleanup if playback returns before release settles', async (t) => {

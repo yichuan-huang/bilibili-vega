@@ -424,6 +424,8 @@ test('suspended items expire, reject cast data and never cross account scopes', 
 });
 test('a live background return relaunches a fresh stream unless paused', async (t) => {
   appFixture(t);
+  const memory = require('./tv.cjs').mocks['./src/NativeBiliMemory'];
+  const files = t.mock.method(memory, 'releaseIdleMediaFiles');
   const { saveSuspended } = require('../src/media/resume');
   const item = { title: 'Room', roomId: 7 };
   await saveSuspended('guest', { item, paused: false });
@@ -431,6 +433,7 @@ test('a live background return relaunches a fresh stream unless paused', async (
   assert.equal(live.root.findByType(Player).props.item.roomId, 7);
   await act(async () => players.at(-1).pause());
   await act(async () => events.emit('change', 'background'));
+  assert.equal(files.mock.callCount(), 0);
   await unmount(live);
   const tree = await mount(rn.App, {});
   t.after(() => unmount(tree));
