@@ -4028,6 +4028,8 @@ The following private builds passed strict application type checking with 44 kno
 | 205 | One allocator intervention after the sixth ordinary cleanup, with before and after readings | `7bdf74fd91e231cb2e942d5372102c8c8cc49e9e2cc0a1a51bb5bcbfe8fd64ed` |
 | 206 | Repeated idle interventions and fixed-input controls without in-app memory measurements | `dcdfe9e631673816d15dd53b338da91b87e13e9bee73fa513014e5083645037f` |
 | 207 | Synchronized snapshots before, during and after allocation in the quiet library | `51201aa85589234c0696cead50b85a4f1d440914e8a43c14e2469d218efe101a` |
+| 208 | External measurements of small aligned allocations with elapsed times exported on warm return | `2cf1bcdb90b66728f1ba1af129afb58f04431f555233b3d78ae4ed181275d49a` |
+| 209 | One staged experiment on the twelfth ordinary return, plus a trim-only control | `e42d903e558896226b8ebfdf61526472df2b80d9b3bffd6a5c874bcba0690310` |
 
 ### Startup and focus checks
 
@@ -4129,3 +4131,59 @@ Ran the [minimal live comparison](simulator.md#minimal-live-player-comparison) o
 All 432 scheduled samples had all three media flags and all 36 picture pairs showed motion. Back restored the intended focus every time. On 7 exits the tree omitted focus and the calibrated image check passed. Media flags cleared by 2.002 s. All six Home returns reused the original instance and restored the control.
 
 The single-button and direct-append controls also accumulated memory. The rise from Back 1 to Back 6 remained between 18.04 and 24.68 MB on the four single-button paths. The result reproduces growth without cards, overlays or Shaka. It does not establish a decoder leak. The small direct players use fixed fragments and have none of the viewer's live recovery or quality handling. A single run under 150 MB on one of these paths does not qualify the shipping client.
+
+### How much can be released in one visit?
+
+On private viewer 209, the first eleven visits used the usual quiet cleanup. On the twelfth, measured the result of that cleanup, then held four small aligned allocations on the calling thread. Repeated with groups bringing the worker count to 4, 8, 12, 16, 24 and 32. Each participant held four 64-byte blocks aligned at 1 MiB until the last group finished. The caller issued one ordinary trim at each step. After releasing the blocks, it joined the workers and trimmed again. A second guest ran the same measurements and trims with no blocks or workers.
+
+This tests a possible explanation for the [free space at secondary heap ends](#resident-space-at-the-ends-of-secondary-heaps). The upstream glibc 2.35 [arena selection code](https://github.com/bminor/glibc/blob/glibc-2.35/malloc/arena.c#L751-L905) can reuse an idle arena and share arenas once a limit is reached. Its [alignment code](https://github.com/bminor/glibc/blob/glibc-2.35/malloc/malloc.c#L4532-L4612) can allocate extra space then release the unused prefix. Some free chunks may then be visible to the [trim scan](https://github.com/bminor/glibc/blob/glibc-2.35/malloc/malloc.c#L4617-L4686). A given thread has no guarantee of receiving any particular region. These implementation details may differ across releases and targets.
+
+| Observation in order, decimal MB | Aligned allocation experiment | Same snapshots and trims only |
+| --- | ---: | ---: |
+| Idle | 88.45 | 88.61 |
+| Back 1 / 6 / 11 | 135.63 / 161.07 / 168.91 | 138.63 / 160.25 / 174.45 |
+| After ordinary cleanup on Back 12, internal PSS | 170.63 | 171.16 |
+| Just after the last join and trim | 143.50 | 171.15 |
+| 1.8 seconds later | 143.51 | 171.16 |
+| Back 12 at ten seconds, external PSS | 143.49 | 171.14 |
+| Home +58 s PSS / USS | 143.47 / 114.40 | 171.24 / 142.21 |
+| Total diagnostic time, ms | 89.935 | 81.878 |
+
+Relative to ordinary cleanup in the first guest, internal PSS changed by +0.03 MB on the calling thread alone, then −7.52, −9.62, −11.78, −13.89, −16.96 and −26.83 MB at the six steps. These are cumulative readings on a single guest. The final settled change of **−27.12 MB** was in anonymous pages. File PSS held at 78.88 MB. In-use allocator memory went from 31.72 to 31.73 MB. Direct allocations stayed at 2.23 MB. Allocator arena space grew from 133.74 to 193.85 MB. Virtual size grew by 14.57 MB at the last step and 2.03 MB after joining. The RSS high-water mark did not increase during this test. Further visits are necessary to check the effect of the larger arenas.
+
+**Scope of the result.** The allocator reported 31 secondary heaps but the first guest had 32 candidate mappings. Rejected all per-heap attributions and free-end estimates for that guest. Process-level PSS remained available from the rollup and the external resource manager. The sum of mapping PSS differed from the rollup by at most 0.11 MB in both guests during the experiment. The control had a valid mapping match and 33.08 MB of estimated resident free ends before and after the additional trims.
+
+Both guests received exactly 176,345,580 media bytes over 132 fragments each. All 288 scheduled media states, 24 picture pairs and 24 focus returns passed. Media flags cleared within 2.008 s. Each settled Back reading had 42 threads and three memory-backed descriptors. Both Home returns kept the same app instance. The staged test temporarily used 74 threads. Its result below 150 MB is a diagnostic observation and does not qualify the release. Use fewer simultaneous workers, exclude the barrier measurements, and test the viewer with images, rapid navigation and public streams.
+
+### Reversing the twelve-visit comparison
+
+Returned to build 206 for the [single block and neighbor comparison](#repeated-idle-cleanup-in-the-viewer). Each of four guests had twelve visits with the ordinary viewer, six cards without artwork and the same media responses. Used opposite orders for the two pairs. All four had 132 complete media fragments and twelve initialization responses.
+
+| In order, decimal MB | Idle | Back 1 / 6 / 12 | Growth | Home +58 s PSS / USS | Playing peak | Repeat readiness median / max (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Eight workers A | 88.30 | 138.34 / 151.69 / 152.19 | 13.85 | 152.30 / 123.39 | 188.09 | 0.857 / 1.159 |
+| Ordinary A | 88.46 | 135.63 / 160.99 / 163.81 | 28.18 | 163.92 / 134.40 | 193.33 | 0.859 / 1.134 |
+| Ordinary B | 89.15 | 137.68 / 161.41 / 173.14 | 35.46 | 173.26 / 143.86 | 203.02 | 0.849 / 1.146 |
+| Eight workers B | 89.00 | 133.96 / 148.80 / 163.83 | 29.87 | 163.94 / 134.41 | 196.25 | 1.084 / 1.124 |
+
+The paired differences in Home PSS were 11.62 and 9.32 MB. Subtracting the difference in starting points gives 11.46 and 9.18 MB. Mean Home PSS fell from 168.59 to 158.12 MB. Neither treatment run met the 150 MB target. The two ordinary runs differed by 9.34 MB, which limits conclusions from a single guest. The additional temporary demand measured in [the synchronized control](#cost-of-holding-temporary-allocations) is another reason to leave the large block experiment out of the app.
+
+Across 24 extra calls, all 192 workers started without reported errors. Median / P95 / maximum extra elapsed time was 1.582 / 2.072 / 2.235 ms. The 22 repeat starts in each condition took 0.850 / 1.134 / 1.146 s on ordinary cleanup and 0.869 / 1.124 / 1.159 s with the treatment. The second treatment run had several slower starts. All 576 playback samples and 48 picture checks passed. All 48 returns restored focus, 22 by the visual check. Media flags cleared within 1.999 s. All four Home returns found the initial process and expected card.
+
+### Small allocations without the in-process snapshots
+
+Built 208 after 209 from a separate archive of the same revision. This viewer uses the ordinary player and application cleanup. The optional experiment holds four 64-byte allocations aligned at 1 MiB per worker through one trim. Participants release the allocations before joining and the caller trims again. No calling-thread allocations of that shape. Only timing and worker counts are exported on warm return. The regular control has neither the worker calls nor the extra trims.
+
+**Interrupted reference run.** No treatment had run. The first five visits were complete. On visit six, the local origin recorded a gap of about eight seconds between media responses and eight fragments in all. Visits seven and eight each made a second initialization request and repeated some fragment indices. Of the 96 scheduled samples, 78 were complete. The second image on visit eight was black. The test stopped after Back. All eight visits returned to the same card and instance, with zero media flags by 3.974 seconds. The interrupted guest has no background result. Keep the playback failure separate from the matched-input comparisons. The same package in another empty guest passed all twelve visits with the expected 132 media fragments. The cause of the interruptions was not established.
+
+| Build 208 in order, decimal MB | Idle | Back 1 / 6 / 12 | Growth | Home +58 s | Playing peak | Native calls | Extra elapsed median / maximum (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary viewer | 88.62 | 137.10 / 152.08 / 168.84 | 31.74 | 168.95 | 193.77 | 0 | — |
+| Twelve workers on each quiet return | 88.16 | 136.86 / 146.10 / 141.19 | 4.33 | 141.37 | 176.76 | 12 | 2.069 / 3.297 |
+| Sixteen on each quiet return | 84.09 | 126.45 / 131.19 / 132.82 | 6.37 | 132.89 | 170.97 | 12 | 2.976 / 3.727 |
+| Thirty-two once on Home | 88.04 | 135.46 / 156.94 / 171.15 | 35.69 | 138.47 | 198.60 | 1 | 17.577 / 17.577 |
+| Sixteen every third quiet return and on Home | 89.61 | 137.07 / 141.82 / 149.14 | 12.07 | 147.66 | 181.05 | 5 | 3.195 / 17.471 |
+
+All 720 scheduled media observations, 60 motion pairs and 60 focus returns passed, including 18 returns with visual confirmation. No incomplete responses. Each guest received 176,345,580 media bytes. All 448 requested workers started with no reported errors. The last row's four library operations took 2.463–3.506 ms. Its final background operation took 17.471 ms. A deadline on starting workers or waiting for arrivals does not bound total elapsed time through thread joins.
+
+At twelve visits the two per-return treatments reduced Home PSS by 27.58 and 36.06 MB relative to this reference. The second began 4.53 MB lower. The one-time intervention had little effect on earlier accumulation in the library. These are single trials without images. Evaluate the per-return approach with a bounded start interval, ordinary allocator fallback, no active playback and the original five-second input guard. Keep optional work out of the full edition, video playback and the memory-warning callback.
