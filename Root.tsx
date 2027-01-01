@@ -54,8 +54,12 @@ function collectReleasedMedia() {
 
 type RetiredMedia = 'live' | 'other';
 
+function isViewerLive(media: RetiredMedia | null) {
+  return media === 'live' && extras === null;
+}
+
 function finishCleanup(media: RetiredMedia) {
-  const afterLive = media === 'live' && extras === null;
+  const afterLive = isViewerLive(media);
   if (collectReleasedMedia() || afterLive) releaseFreePages(afterLive);
 }
 
@@ -152,6 +156,8 @@ function App() {
     if (!mediaPending.current || route !== 'library') return;
     // Give the decoder time to close and wait for a quiet library. Input or
     // navigation can invalidate the wait even after the timer has fired.
+    // Live viewers can switch rooms before a five-second wait elapses.
+    const quietMs = isViewerLive(mediaPending.current) ? 2300 : 5000;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let generation = 0;
     function schedule() {
@@ -169,7 +175,7 @@ function App() {
           releaseFreePages();
           finishCleanup(media);
         });
-      }, 5000);
+      }, quietMs);
     }
     postponeCleanup.current = schedule;
     schedule();

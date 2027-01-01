@@ -217,15 +217,61 @@ test('viewer waits for a quiet library before asking for live page release once'
   await act(async () => events.emit('memoryWarning'));
   assert.deepEqual(calls, [false]);
   await act(async () => events.emit('hardwareBackPress'));
-  await act(async () => t.mock.timers.tick(4500));
+  await act(async () => t.mock.timers.tick(2200));
   await act(async () => events.emit('remote', { eventType: 'right', eventKeyAction: 0 }));
-  await act(async () => t.mock.timers.tick(4999));
+  await act(async () => t.mock.timers.tick(2299));
   assert.deepEqual(calls, [false]);
   await act(async () => t.mock.timers.tick(1));
+  assert.deepEqual(calls, [false, false, true]);
   await act(async () => t.mock.timers.tick(10000));
   assert.deepEqual(calls, [false, false, true]);
   await act(async () => events.emit('change', 'background'));
   assert.deepEqual(calls, [false, false, true, false]);
+});
+
+test('viewer input during live teardown invalidates the expired quiet timer', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = await liveCleanup(t);
+  let finish;
+  const pending = new Promise((done) => {
+    finish = done;
+  });
+  const release = t.mock.method(
+    require('../src/media/lifetime'),
+    'pendingMediaRelease',
+    () => pending,
+  );
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(2300));
+  assert.equal(release.mock.callCount(), 1);
+  await act(async () => events.emit('remote', { eventType: 'left', eventKeyAction: 0 }));
+  await act(async () => finish());
+  await act(async () => t.mock.timers.tick(2299));
+  assert.deepEqual(calls, []);
+  await act(async () => t.mock.timers.tick(1));
+  assert.deepEqual(calls, [false, true]);
+});
+
+test('viewer video after a quick live exit retains the five-second wait', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = await liveCleanup(t);
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(2200));
+  const item = { id: 'BV1234567890', cid: 455, aid: 442, title: 'Synthetic VOD' };
+  t.mock.method(api, 'videoDetails', async () => item);
+  api.playback.mock.mockImplementation(async () => ({
+    dash: { duration: 90, video: [{ id: 16, width: 640, height: 360 }], audio: [] },
+    support: [{ quality: 16, new_description: 'Fixture SD' }],
+  }));
+  await act(async () =>
+    events.emit('url', { url: 'pkg://com.yichuanhuang.bilibilivega.main?bvid=BV1234567890' }),
+  );
+  assert.ok(players.at(-1)?.active);
+  await act(async () => events.emit('hardwareBackPress'));
+  await act(async () => t.mock.timers.tick(4999));
+  assert.deepEqual(calls, []);
+  await act(async () => t.mock.timers.tick(1));
+  assert.deepEqual(calls, [false]);
 });
 
 test('viewer Home during a quick Back waits for the retired live player', async (t) => {
