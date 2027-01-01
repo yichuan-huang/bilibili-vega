@@ -83,7 +83,7 @@ If the preferred host is still a backup and the response offers an untried line,
 
 ## Allocator and memory pressure
 
-`BiliMemory` exposes a single C++ method in the existing native library. It asks the allocator to return unused whole pages with `malloc_trim(0)`. It has no access to playback state and does not force JavaScript garbage collection. A false result means the allocator kept the pages. The app can continue if the request fails.
+`BiliMemory` exposes one C++ method, `releaseFreePages(afterLive)`. It always asks the allocator to return unused whole pages with `malloc_trim(0)`. The result reports whether the allocator reported progress on this first call. The app can continue if the request fails. The native module receives no account, room or media object and cannot force JavaScript garbage collection.
 
 `Root.tsx` immediately issues the hint on a Vega memory warning and after the Home callback starts media cleanup and checkpoints the current session. The native release and first hint run even if Vega suspends JavaScript before React can unmount the player.
 
@@ -92,6 +92,14 @@ Entering the player marks a single cleanup pending. After Back, the library wait
 If Home arrives first, the hidden app takes over pending cleanup after React unmounts the foreground tree. It waits for the same release promise that gates the next player. This gives the adapter time to drop references to media buffers. The effect cancels its callback when the app returns. A late completion from a previous visit cannot run collection during a later one.
 
 If the app is still hidden and the runtime exposes `globalThis.gc`, a pending session requests collection once and asks the allocator to return newly freed pages. A missing or failing hook leaves the first hint and the resume path intact. Browsing without playback, a repeat Home, a resume prompt alone or Home after a completed library collection cannot trigger another collection. The quiet library path lowers retention after Back. A later Home can still exceed the background budget. See the [comparison protocol](docs/simulator.md#comparing-background-reclamation) and [adapter timing measurements](docs/verification.md#adapter-timing-experiment).
+
+### Viewer live cleanup
+
+The pending entry records whether the retiring player was live. Only the viewer can set `afterLive` on the final hint, once the release promise settles in a quiet library or while still hidden. A missing collector does not suppress that hint. The initial Home trim, memory warnings, on-demand playback and the full build use ordinary trimming. The full library excludes [LiveMemory.cpp](native/LiveMemory.cpp).
+
+When the ordinary trim reports progress, the viewer gives the allocator a chance to reclaim more space in secondary heaps. In the [controlled experiment](docs/verification.md#how-much-can-be-released-in-one-visit), holding aligned blocks made additional free memory eligible for release. The helper attempts up to 16 short-lived workers. Each holds up to four 64-byte blocks with 1 MiB alignment while the caller trims. The allocator may need much more than 64 bytes of address space to align one block. The caller releases the waiting workers, joins every worker that started and trims after the blocks are freed.
+
+The 10 ms window covers starting workers, making requests and waiting for arrivals. Scheduler delays, trim and join can extend the total duration. A partial start or allocation failure still runs cleanup. No workers persist between calls. No global tuning, direct page eviction, mapping scans or heap counters run in the app. Keep [allocator diagnostics](docs/simulator.md#checking-native-cleanup-costs) in separate archives. The result depends on the platform allocator and requires simulator and device measurements to be reported separately.
 
 ### Language choice for memory work
 

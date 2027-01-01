@@ -4187,3 +4187,34 @@ Built 208 after 209 from a separate archive of the same revision. This viewer us
 All 720 scheduled media observations, 60 motion pairs and 60 focus returns passed, including 18 returns with visual confirmation. No incomplete responses. Each guest received 176,345,580 media bytes. All 448 requested workers started with no reported errors. The last row's four library operations took 2.463–3.506 ms. Its final background operation took 17.471 ms. A deadline on starting workers or waiting for arrivals does not bound total elapsed time through thread joins.
 
 At twelve visits the two per-return treatments reduced Home PSS by 27.58 and 36.06 MB relative to this reference. The second began 4.53 MB lower. The one-time intervention had little effect on earlier accumulation in the library. These are single trials without images. Evaluate the per-return approach with a bounded start interval, ordinary allocator fallback, no active playback and the original five-second input guard. Keep optional work out of the full edition, video playback and the memory-warning callback.
+
+### Viewer cleanup candidate
+
+Application commit `d431b0df4b6c8b660e0f8482caef2a3f7399d602` uses a [viewer-only native helper](../Architecture.md#viewer-live-cleanup) when an actual live session has retired. It waits for existing library inactivity or for the background release promise. The first candidate calls the helper only when the final ordinary trim reports progress. It has a ceiling of 16 workers and a 10 ms start and arrival window. It never runs on a memory warning. The full profile still uses ordinary trimming. No changes to track selection, player buffers, image quality or decoder lifetime.
+
+The new viewer assertions failed on the old implementation. Corrected the test fixture to exercise a retired player. The first `sh docker/check.sh` after implementation reported TS2345 for a nullable media value captured by a callback. Reading that value inside the callback after cancellation checks fixed the type error. The repeat passed formatting, strict types with the existing 44 vendor diagnostics, 191 Node tests across the four suites (19, 126, 39 and 7) and the new Linux C++ checks. The linker wrappers simulate failed and partial starts, allocation failure and slow workers. They check release and join counts, the stack attribute, alignment and upper bounds. Ran these additional checks successfully, including three MP4 seek cases.
+
+```sh
+node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs
+xcrun clang-format --style=Google --dry-run --Werror native/LiveMemory.cpp native/LiveMemory.h native/BiliMemory.h tools/live-memory.test.cpp
+```
+
+Built each from a new archive of that commit with the [AArch64 command](#minimal-live-player-and-allocator-reuse), using `VEGA_PROFILE=full` for 212. Application type checks, package validation, architecture, 16 entries and SHA-256 passed. Confirmed the packed memory library in 211 references `posix_memalign`, `pthread_create` and `malloc_trim`. Keep 210 and 213 private.
+
+| Build | Application path | AArch64 SHA-256 |
+| --- | --- | --- |
+| 210 | Viewer with a local catalog, a fixed media origin and a switch to suppress only the additional live hint | `11f959533cea962325095c76d8e5b90894f252d7a2725ed5d3b9bef1757428eb` |
+| 211 | Viewer, unmodified archive | `e1b9efdda8deb5f2591b26e04beb55774865b72db9f01af1865d1f3abc59f387` |
+| 212 | Full, unmodified archive | `50b868a7da903e6314196f2958dd732aba4feecdd237d90771da248901bd9aa1` |
+| 213 | Viewer with numeric snapshots on the public playback path and four extra diagnostic passes after the background observation | `46f5b9b05cff7e36ad1c23fcdb7bbfeb0f2c3784aee969c6b70c266cff3d00e3` |
+
+### Public CS2 interruptions and control
+
+Selected an accessible live card in CS2 as a guest. Matched its visible text fields across guests and checked for the same tier and live HLS in the player menu. These are time-varying streams. Neither the exact media bytes nor the line can be held constant. Count three active flags only when the resource manager reports audio, video and media together. Inspect two independent pictures during each visit. A motion check cannot establish continuous frame pacing or audible output.
+
+* On 211, a first visit had motion and 10/12 complete samples. Two lacked the audio flag. The UI tree missed focus on Back. A later check confirmed the original card in the same instance. Stopped the series. Subsequent runs can also confirm focus using a visible initial card highlight, at least 92% of its highlighted border count, a mean luminance change of at most 2 levels and no conflicting focused control.
+* A separate Home test in that same instance had 13/24 complete samples during the first play and 24/24 during the second. The other eleven had only the generic media flag nine times and no media flags twice. All three picture pairs changed. Direct Home on the second play left 162.20 MB PSS and 132.61 MB USS at 58 seconds. Live playback resumed automatically in 1.307 seconds with 12/12 complete samples. Both exits restored focus. Exclude this mixed history from the twelve-visit comparison.
+* In a fresh guest, published viewer 178 had 144/144 samples, 12/12 moving picture pairs and 12/12 returns to the card including three visual checks on Back. Median idle PSS was 122.85 MB. Back 1, 6 and 12 left 157.60, 170.76 and 178.08 MB. At Home +58 seconds PSS was 178.17 MB and USS was 148.50 MB. The repeat start median / maximum was 1.812 / 2.056 seconds. The same instance returned with its card focused.
+* A second fresh 211 guest started at 123.26 MB. The first five visits ended at 155.74, 158.67, 160.08, 160.94 and 162.18 MB. Of 60 samples two lacked the audio flag. The sixth pre-menu check remained incomplete through the short retry window. Its original twelve observations were not saved. Without another launch, a follow-up had 15/15 complete samples, motion and the original card on Back. The next six visits had 72/72 complete samples, motion on every pair and all six focus returns. Home +58 seconds left 174.24 MB PSS and 144.05 MB USS. The guest has no uninterrupted twelve-visit result.
+
+The public guest journal search also missed the expected start marker. It cannot explain the interruptions. For later trials, retain every scheduled sample even if the pre-menu observation fails, log any additional recovery interval separately for up to forty 0.4 s retries, and stop on persistent interruption. Never substitute the recovery samples for the scheduled ones.
