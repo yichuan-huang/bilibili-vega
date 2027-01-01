@@ -21,7 +21,8 @@ using Address = unsigned long;
 using FileValue = unsigned long long;
 static_assert(sizeof(Address) == sizeof(uintptr_t));
 constexpr size_t kByteLimit = 64 * 1024 * 1024;
-constexpr auto kTimeLimit = std::chrono::milliseconds(25);
+// A busy simulator can spend over 32 ms on half the mapping read at Home.
+constexpr auto kTimeLimit = std::chrono::milliseconds(75);
 
 // A name only nominates a library. The file, mapping and program header
 // must independently agree before we ask the kernel to release any pages.
@@ -59,6 +60,7 @@ struct Mapping {
   unsigned deviceMajor = 0, deviceMinor = 0, flags = 0;
 
   bool Parse(const char* line, Address page) {
+    if (!strstr(line, ".so")) return false;
     char mode[5]{};
     int path = 0;
     if (sscanf(line, "%lx-%lx %4s %llx %x:%x %llu %n", &start, &end, mode,

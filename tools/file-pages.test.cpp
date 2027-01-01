@@ -28,6 +28,7 @@ bool maps, readonly, fail, available;
 long page;
 bool regular, mountKnown;
 off_t fileSize;
+useconds_t readDelay;
 
 void Reset() {
   name = kLibrary;
@@ -35,6 +36,7 @@ void Reset() {
   regular = mountKnown = true;
   page = kPage;
   fileSize = 8 * kPage;
+  readDelay = 0;
   fail = false;
   input =
       "102000-108000 r-xp 00001000 08:01 42        "
@@ -75,6 +77,7 @@ void Reject(Change change) {
 extern "C" {
 FILE* __wrap_fopen(const char* path, const char* mode) {
   assert(!strcmp(path, "/proc/self/smaps") && !strcmp(mode, "r"));
+  if (readDelay) usleep(readDelay);
   return maps ? fmemopen(input.data(), input.size(), "r") : nullptr;
 }
 int __wrap_dl_iterate_phdr(int (*callback)(dl_phdr_info*, size_t, void*),
@@ -123,6 +126,11 @@ int main() {
   Reset();
   fail = true;
   Check(1);
+  // A traced Home took 32 ms partway through the mapping read.
+  Reset();
+  readDelay = 33000;
+  Check(1);
+  Reject([] { readDelay = 100000; });
   Reject([] { maps = false; });
   Reject([] { page = -1; });
   Reject([] { page = 0; });
