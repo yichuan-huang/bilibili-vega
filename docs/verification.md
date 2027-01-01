@@ -4,6 +4,8 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
+**[Minimal live player study](#minimal-live-player-and-allocator-reuse).** On the AArch64 simulator, six separate HLS plays left 151.26 MB after Home even with only one button and a video surface. The [allocator measurements](#what-remained-after-quiet-cleanup) distinguish memory in use from resident space that the native allocator can reuse. The study uses private controls. The published packages are unchanged.
+
 **[1.0.2 · Viewer 178 and Full 179](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-178-179)** includes ARMv7 packages for Fire TV Stick 4K (third generation) and AArch64 packages for the Apple Silicon simulator. See the [release checks](#release-102-builds-178-and-179) and [download table](../README.md).
 
 **[Repeated live exits](#repeated-live-exits)** follow the [viewer and web quality changes](#viewer-profile-and-web-quality) on `main`. The new code starts teardown before removal of the video surface and avoids a redundant fMP4 download on eligible streams. [36 alternating entries](#comparing-36-live-switches-without-probes) produced fewer buffer release warnings and fewer long starts. The [diagnostic guest](#tracking-the-same-objects-across-36-alternating-entries) showed a rise in anonymous PSS even after media descriptors and wrapper counts returned to baseline.
@@ -4005,3 +4007,82 @@ for analysis in *.py; do python3 -B "$analysis" || exit 1; done
 For a local chart use `python3 -B curves.py --html ../live-exits.html` with an unused filename. The report verifies the grouped results and keeps diagnostic measurements separate. Checked its five scenarios, per-visit slider, individual traces and values at desktop and 390 px widths. Neither the evidence folder nor the report is part of the repository. A fresh checkout can repeat the [controlled experiments](simulator.md#isolating-repeated-live-exits) and the [public protocol](simulator.md#reopening-a-public-cs2-room).
 
 **Next measurement.** The main unresolved cost is the native memory retained after starting video, especially across the first dozen entries. Equal media writes, paused startup and track separation point to first-frame processing. The [wrapper and descriptor counts](#tracking-the-same-objects-across-36-alternating-entries) do not show accumulating open SourceBuffers. They cannot rule out private decoder or allocator retention. Prioritize a supported allocator trace with native call stacks across the first frame and shutdown. Compare the first, twelfth and thirty-sixth returns and separate allocations still in use from free pages that remain resident. See the [simulator profiler limitation](#trimming-before-media-detach) before repeating the work. Recheck rapid switching and the intermittent native seeks on fixed media. Keep the current TypeScript and C++ boundary. Go or Rust would not change allocation policy inside the SDK. See [language choice](../Architecture.md#language-choice-for-memory-work). Hardware performance, actual budget enforcement, audible output, frame pacing and paid-account quality parity remain unverified. Await separate permission before any device installation.
+
+## Minimal live player and allocator reuse
+
+Started from public main `5b3ef46388186eaf91248b7fc016ee6d8098209a` on `perf/minimal-player-memory`. The shipping viewer was 178. Fetched origin and upstream separately. Used macOS 27.3 on Apple Silicon, Vega SDK 2.0.15159, a fresh empty AArch64 TV simulator per run, and Appium 3.9.1 with Vega driver 4.0.4. No physical device, existing app replacement, login or social writes. The [minimal player procedure](simulator.md#minimal-live-player-comparison) keeps fixture responses, host services, test players and diagnostic code in separate private copies.
+
+From each archived copy, substituting its build number for N, used
+
+```sh
+docker compose run --build --rm -T -e VEGA_PROFILE=viewer -e VEGA_TARGET=aarch64 -e BUILD_NUMBER=N build sh docker/build.sh
+```
+
+The following private builds passed strict application type checking with 44 known vendor diagnostics, VPT, architecture, 16 package entries and SHA-256. These builds cannot be distributed as clients.
+
+| Build | Extra code in private archive | AArch64 SHA-256 |
+| --- | --- | --- |
+| 201 | Fixture grid or a single button opening the ordinary viewer player | `865ce5b49345117e557f46d166bd412e1075b22c04b0d6ffbb01161091a74a98` |
+| 202 | Two more paths using a surface with Shaka or a fixed fragment sequence with MSE | `5aa378efbee6136429ff4c1bb5db20c23589b4d087c2844d009061523e4c266c` |
+| 204 | Read-only allocator and residency snapshots, followed by a separate reuse test after Home | `5b8ae72164ed8d1fc95c24ed8d3cfaa58e651b5bfc4658dc6e3231ea3f9367c2` |
+| 205 | One allocator intervention after the sixth ordinary cleanup, with before and after readings | `7bdf74fd91e231cb2e942d5372102c8c8cc49e9e2cc0a1a51bb5bcbfe8fd64ed` |
+| 206 | Repeated idle interventions and fixed-input controls without in-app memory measurements | `dcdfe9e631673816d15dd53b338da91b87e13e9bee73fa513014e5083645037f` |
+
+### Startup and focus checks
+
+The single-button pilot on 201 left 124.07 MB at Home +10 s and +58 s after one play. Exclude it from repeat comparisons. On 202, launching the minimal HLS configuration with `vlcm debug`, Heaptrack and an extended timeout failed to reach the foreground. It remained absent from the resource manager through 25 seconds and the component showed idle on follow-up. No usable playback allocation stacks. After clearing debug mode, the immediate launch command failed. The SDK launch succeeded on the same guest. That player showed motion, all three media flags and the original button on Back. Keep this check separate from the timed guests. See the [earlier profiler limitation](#native-heap-investigation).
+
+Two incomplete attempts lost the focused item in the automation tree after the fifth Back with the ordinary single-button player on 201 and after the fourth Back with fixed fragments on 202. A subsequent fixed-input attempt completed six plays and 72 full media checks but missed focus on the sixth exit. Its crop contained 3,174 highlighted pixels. The reference was blank, so the observer could not validate the match. Excluded these attempts from Home comparisons. Subsequent single-button runs require a visible initial highlight, check for an explicit focus mismatch and compare the center crop with the focused control if the tree reports no focus. Retain only numeric image differences. On a repeat visit the next OK must also start media.
+
+### First six visits with a minimal surface
+
+Both runs used the same rolling 1080p60 AVC/AAC content, six initialization responses and 66 completed media responses totaling 88,172,790 media bytes. Each visit used indices 5–15. The ordinary grid on 201 had no artwork. The smaller screen on 202 used the same adaptive attachment and native lifecycle without the other player UI or recovery logic. Each row is one guest. All memory readings are main-process PSS in decimal MB.
+
+| Path | Idle | Back 1 | Back 6 | Growth | Home +2 s | Home +10 / +30 / +58 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 201 grid and ordinary player | 83.88 | 133.30 | 154.67 | +21.37 | 154.79 | 154.77 / 154.77 / 154.77 |
+| 202 button and HLS surface | 80.51 | 125.71 | 151.31 | +25.60 | 151.28 | 151.26 / 151.26 / 151.26 |
+
+Across both runs, 144/144 foreground checks had all three flags and 12/12 picture pairs changed. Media flags cleared by 1.989 s, all twelve returns found the expected focus and reopening the singleton preserved the instance. The 3.51 MB final difference was close to the 3.37 MB idle difference. Both paths reproduced the rise. Use a same-package repeat before attributing a saving to the UI.
+
+### What remained after quiet cleanup
+
+Build 204 used the six-card grid without artwork and the ordinary HLS player. All 72 scheduled samples had the audio, video and media flags. All six pairs showed motion and Back restored the original card each time. The external observer recorded 159.22 MB PSS and 129.27 MB USS 58 seconds after Home. Do not compare absolute diagnostic PSS with a release package.
+
+The following measurements came from the app 2.2 seconds after the normal quiet-library cleanup on each visit. They agreed with external Back +10 s PSS within 0.13 MB. Units are decimal MB. Each change uses unrounded KiB. Rows overlap.
+
+| Main process | First Back | Sixth Back | Change |
+| --- | ---: | ---: | ---: |
+| PSS | 138.66 | 159.24 | +20.58 |
+| Anonymous PSS | 58.56 | 79.21 | +20.66 |
+| File PSS | 80.10 | 80.03 | −0.08 |
+| Shared memory PSS | 0.00 | 0.00 | 0.00 |
+| Secondary heap PSS | 32.21 | 50.44 | +18.23 |
+| Allocator bytes in use | 28.08 | 31.19 | +3.12 |
+| Direct allocator mappings | 2.23 | 2.23 | 0.00 |
+| Total space reported free by the allocator | 28.36 | 83.37 | +55.01 |
+| Secondary heap PSS with consistent residency and dirty counts | 19.82 | 37.97 | +18.15 |
+| Resident pages overlapping estimated free ends in that subset | 7.87 | 24.54 | +16.67 |
+
+All six cleanup samples matched 31 secondary heap sizes. For 30 of 31 mappings each time, the count of resident pages agreed with PSS and private dirty bytes. Excluded the other mapping from the free-end estimate. For equal extents, used only the common interior and skipped a page for metadata. The allocator can count nonresident space as free. Overlap gives neither the ownership of a page nor a guaranteed saving. See the [mapping checks](simulator.md#checking-the-same-heap-pages-across-returns).
+
+The process had 60–64 threads during playback, 50–51 at asynchronous release completion and 42 at all six cleanup samples. The first counter counted only descriptors matching `memfd:` and found none. It cannot reproduce the [broader descriptor count](#tracking-the-same-objects-across-36-alternating-entries). Several readings taken while the first large append was running disagreed with the mapping totals. One first reading on reactivation was also 17.64 MB below the next, less than 15 ms later. Exclude those transient readings from any claim of reclamation.
+
+### Can ordinary allocations reuse those pages?
+
+Only after the 58-second measurement and reactivation, requested a 16 KiB allocation and a 2 MiB allocation on each of 14 short-lived threads in 204. Kept the allocations alive concurrently. Used [mincore](https://man7.org/linux/man-pages/man2/mincore.2.html) on whole pages inside the new 2 MiB allocations. The probe neither read the contents nor requested any page discard. It joined every thread and freed the allocations. Of those allocations, **8.35 MB was already resident**. The small allocations identified distinct prior heap regions containing 10.34 MB of estimated resident free ends. The two quantities measure different things. This supports allocator reuse. It cannot identify the allocating function or prove a decoder leak. No artificial allocations are part of the release.
+
+### One idle allocator experiment
+
+Build 205 tested whether some of the top free space could be returned using [the allocator's own trim operation](https://man7.org/linux/man-pages/man3/malloc_trim.3.html). The [glibc 2.35 implementation](https://github.com/bminor/glibc/blob/glibc-2.35/malloc/malloc.c#L4616-L4678) can process free chunks in bins. Holding a neighboring allocation may temporarily keep a free chunk separate from the end of the heap. This depends on the allocator, thread assignments and allocation history.
+
+After the sixth quiet cleanup, delayed the extra operation by 1.15 seconds. In one guest each of twelve temporary workers requested 2 MiB and another 768 KiB. Each freed the first block while retaining the second until an ordinary trim completed. Released the remaining blocks, joined the workers and trimmed once more. The comparison guest called trim twice at the same point with no workers. No process settings changed and only the allocator could release pages. Measured elapsed time around the intervention, then sampled immediately and 1.2 seconds later. Each worker used the C library's allocation and release functions. A diagnostic check counted the residency of whole pages in the first allocation while the worker owned it.
+
+| Build 205, decimal MB | Before | Immediately after | After 1.2 s | Within-call change | Elapsed | Home +58 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Twelve workers | 153.37 | 149.81 | 149.81 | −3.57 | 6.349 ms | 149.90 |
+| Two extra trims alone | 158.70 | 158.69 | 158.69 | −0.01 | 0.570 ms | 158.77 |
+
+The worker run lost 3.57 MB of anonymous PSS and 3.72 MB of secondary heap PSS. Estimated resident free ends fell by 3.69 MB. Allocator bytes in use rose by 0.01 MB. External PSS changed from 153.36 to 149.79 MB between the six- and eight-second Back samples. The two guests already differed by about 5.3 MB before the intervention. Their 8.87 MB difference after Home overstates the evidence for this method.
+
+The two completed guests had 144/144 full media states, twelve moving picture pairs and the same transfer sequences. Memory-backed descriptors, including shared memory and DMA buffers, went from 67 to three on all twelve visits. In the comparison guest the observer validated three missing focus readings using the calibrated card. A previous comparison attempt stopped at the third exit with no focused item in 24 polls before adding that card check. Excluded it from the totals. No measurements here establish that worker creation is safe for the TV or that it will reliably bring PSS below the target.

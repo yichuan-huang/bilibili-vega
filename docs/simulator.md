@@ -460,6 +460,25 @@ For direct Home, use a separate guest for each revision and replace each Back wi
 
 For rapid remote input, press Back after observing a second changing frame. Test Back alone and Back followed by Right at nominal gaps of 0, 30, 80, 120, 200 and 350 ms after the Back command finishes. Record the first time the expected card is visible in the focus tree and recheck at two seconds. Allow up to another 1.2 seconds for a missing tree. Require card one for Back alone and card two for Back then Right. Check that the media flags have cleared, restore card one and repeat in the same process. These timings include the automation transport and UI reads.
 
+### Minimal live player comparison
+
+Use a fresh viewer archive and the [same rolling stream](#isolating-repeated-live-exits). Keep one package for all paths in a comparison. Choose the path once at launch using a private loopback response. Start each run on an empty simulator. Leave the normal application imports, lifecycle, five-second quiet cleanup and background handling in place. The number of active components changes between paths. This does not measure the savings from deleting modules at build time.
+
+| Entry screen | Player | Question |
+| --- | --- | --- |
+| Six cards with fixture images | Ordinary viewer | How much does loading artwork change the result? |
+| Six cards without images | Ordinary viewer | What remains without decoded covers? |
+| One focused button | Ordinary viewer | How much does rebuilding the library cost? |
+| One focused button | Surface, `PlaybackVideo`, `MediaLifetime` and `attachAdaptive` | Does the rise persist without the player menus, statistics and recovery monitor? |
+| One focused button | Same surface and lifetime with a single multiplexed SourceBuffer | Does the rise persist without Shaka and the live manifest loop? |
+
+For the last path, attach a fresh MediaSource through a blob URL. Wait for `sourceopen`, then append the same initialization data and AVC/AAC fragments 5–15. Wait for each `updateend`. After the first media write, set the position to the start of the buffered range and play. Supply fragments 5–7 immediately and 8–15 at two-second intervals. Stop requests and timers on Back, revoke the URL and let the lifetime owner deinitialize the video. This control uses known segment names, timestamps and codecs. It cannot follow a real broadcast or recover from a changed playlist.
+
+1. Take seven idle samples two seconds apart. For each visit, use the two-sample readiness and 12-second window above. Compare a pair of center crops in memory. Save numeric brightness and change only. Count completed initialization and media responses separately from playlist and cover requests. Compare indices and bytes for each visit.
+2. Sample from the Back command through ten seconds. Check the original button or card, the same app instance and zero media flags. Leave eleven seconds between Back and the next command. Record missing focus separately from wrong focus. When the tree omits the focused item, compare the expected control with its own calibrated, highlighted crop. Require at least 92% of the original highlight pixels and a mean absolute luma difference of at most two on a 0–255 scale. Never override an explicit mismatch. Allow a bounded retry of the observer without injecting keys. Keep failed visits and exclude incomplete runs from paired totals.
+3. After the last return, send Home. Record foreground state, media flags, PSS and USS near 2, 10, 30 and 58 seconds. Reopen the singleton and verify focus and instance continuity. Report both growth from the first to last Back and absolute PSS at Home. Compare with 150,000,000 bytes before rounding.
+4. Keep probes and external-only comparisons separate. Use the [secondary heap checks](#checking-the-same-heap-pages-across-returns) to distinguish memory in use from resident pages that overlap estimated free space. Never discard pages based on a mapping estimate. Recheck a candidate in the ordinary viewer, including [rapid switching](#switching-before-the-library-has-been-idle-for-five-seconds) and [public CS2 playback](#reopening-a-public-cs2-room), before attributing a benefit to users.
+
 ### Separating audio and video costs
 
 Keep all experiments on the private local origins. Use the same synthetic source and compressed access units as in [the staged controls](#isolating-repeated-live-exits). Concatenate the initialization segment and fragments 5–15. Remux three inputs with FFmpeg stream copy, retaining both tracks, video alone and audio alone. Use a fragmented MP4 with an empty movie header, default-base-is-moof and fragmentation at video keyframes. Use a fragment duration of 2,000,000 microseconds on audio alone. Keep the initialization boxes and the eleven media fragments. Omit the final random-access index. Check each retained track against the input using the ordered packet hashes from `ffprobe -show_packets -show_data_hash sha256`. Require 1,320 AVC packets and 1,031 AAC packets where applicable. Match the SourceBuffer MIME type to the selected tracks.
