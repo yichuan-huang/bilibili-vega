@@ -4,6 +4,8 @@ Read the current Git status and this log before resuming work. Each checkpoint i
 
 ## Current results
 
+**[Viewer live memory checkpoint](#viewer-live-memory-checkpoint).** Start here for the unpublished branch. The release numbers and download links below apply to builds 178 and 179. Keep foreground Back, background Home and the cost of returning to playback separate.
+
 **[Minimal live player study](#minimal-live-player-and-allocator-reuse).** On the AArch64 simulator, six separate HLS plays left 151.26 MB after Home even with only one button and a video surface. The [allocator measurements](#what-remained-after-quiet-cleanup) distinguish memory in use from resident space that the native allocator can reuse. The study uses private controls. The published packages are unchanged.
 
 **[1.0.2 · Viewer 178 and Full 179](https://github.com/yichuan-huang/bilibili-vega/releases/tag/v1.0.2-builds-178-179)** includes ARMv7 packages for Fire TV Stick 4K (third generation) and AArch64 packages for the Apple Silicon simulator. See the [release checks](#release-102-builds-178-and-179) and [download table](../README.md).
@@ -4466,3 +4468,113 @@ Used the same visible CS2 live card and tier as [the published viewer comparison
 All 36 picture pairs changed. All 36 exits reached zero flags by 1.986 s and restored the card. All three original processes came back with focus on the same card. On 225, four scheduled samples lacked audio and four had only the generic media flag. Three separate pre-menu checks recovered after 1.899, 1.888 and 1.867 s. The two additional plays passed 48/48 samples on 225 and on the first 226. On the second 226 the post-return player reached two consecutive complete media states, then the first menu inspection after the next 24 s failed to confirm both HLS and the quality control. The observer stopped before writing those 24 samples. This is an unresolved return check. Later trials keep the observations on failure and retry reading the menu without sending another key.
 
 Across the two 226 guests, the mean final PSS was 154.38 MB. One of the two reached the target. The difference from the last Back was 0.66 and 16.61 MB. The earlier 224 result was insufficient to predict either one. Check whether Home enters the file helper and which checks it passes, including the time limit. Preserve every exclusion on private, altered or unidentified memory.
+
+### Why one Home left file pages resident
+
+Instrumented only the file request in two private copies of `64da3fc`. These record counts and elapsed time, with a flag for each callback. The simulator exports the counters to loopback only after the application comes back. No library name, address, identifier or content leaves the process. Used the [usual simulator checks](#minimal-live-player-and-allocator-reuse). Each of these builds passed strict application types with the same 44 known dependency messages, 16 entries, AArch64 validation and digest verification.
+
+| Build | Private archive | AArch64 SHA-256 |
+| --- | --- | --- |
+| 229 | Eligibility counters and fixed input with covers | `2dc4e47baa27a05476bda2b3092411ad7e7deee399896c1337bef09b95beba86` |
+| 230 | Eligibility counters on the public path | `c89d81a45245ccb2c120bb2f4766551cd02b6f6e87e0df61aadbd8c59982ff0f` |
+
+**Home after every visit.** Played for twelve scheduled observations, pressed Back and waited eleven seconds. Pressed Home, reopened the same catalog on the same instance and repeated six times. The first five background values are at ten seconds, the last at 58 seconds. There was no quality-menu step. Each request found 65 libraries and 97 clean ranges. All 78 requests for 37,080 KiB of virtual file ranges were accepted each time. The amount requested is not the amount saved. Viewer 229 received 11 fragments and 14,695,465 media bytes on every visit.
+
+| Viewer | Idle PSS, MB | Background PSS in order, MB | Media checks | Repeat start median / max, s | File check median / max, ms |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 229 fixed | 88.04 | 112.92, 120.16, 117.03, 120.07, 122.32, 118.82 | 72/72 | 0.857 / 1.103 | 12.081 / 19.479 |
+| 230 CS2 | 116.98 | 127.47, 131.46, 131.36, 133.59, 135.87, 137.15 | 72/72 | 2.079 / 2.557 | 10.123 / 13.784 |
+
+Both guests had motion on each pair. Every Back and Home return reached the right card. These runs do not cover twelve consecutive exits to the foreground library.
+
+**Home only after twelve exits.** Repeated the public CS2 procedure including the menu on a fresh guest with 230. Idle PSS was 124.22 MB. Back 1 / 6 / 12 measured 155.99 / 164.87 / 167.99 MB. Home +58 s left **166.43 MB PSS and 136.09 MB USS**. The hidden effect, grid completion and file method all ran. After 21,504 lines, the clock read **32.036 ms** against a 25 ms limit. The incomplete read had 82 clean candidates. No advice was sent. There was no overflow or kernel refusal. This demonstrates one cause of a small drop in a traced guest. The uninstrumented first 226 has no corresponding timing evidence.
+
+On 230, 143 of 144 main readings had all three flags. One missed audio. Both replays showed the menu on the first check. The first replay had 24/24 complete states and the second had 13/24. Ten had only the generic media flag and one lacked audio. All fourteen picture pairs changed and all focus checks passed. These incomplete states occurred even though the file helper had issued no advice. Keep them in the comparison. Test a larger background time allowance with unchanged file protections, then confirm on ordinary packages.
+
+### Allowing a slow file check after Home
+
+In `c1da7e7168b976da3dc015b6183fd51e8b2c42ec`, skip headers without a shared library suffix before parsing the numeric fields. Allow a 75 ms background window. This accommodates the [observed partial read](#why-one-home-left-file-pages-resident) with margin for the remaining records. All file protections, the bound of 128 retained ranges and the 64 MiB advice ceiling remain in place. No new foreground work. Calls can still run past the last time check, and the operation remains optional.
+
+In the Linux wrapper test, an artificial 33 ms read missed the old deadline and failed the new positive case. The revised helper accepted the synthetic eligible pages after that delay and refused them with a 100 ms delay. Verified with `docker compose run --rm -T check sh -c 'ulimit -c 0; sh tools/check-live-memory.sh'`, then `sh docker/check.sh`. Both Linux checks, 196 Node tests with zero skips, formatting and both strict type checks passed. The type allowlist still contains 44 vendor diagnostics.
+
+| Build | Private diagnostic archive based on `64da3fc` with the revised deadline | AArch64 SHA-256 |
+| --- | --- | --- |
+| 233 | Same public eligibility counters as 230 | `958fc972b2e68deaeb3223a15268e6dc03c606ec50c968959b681af49ec94974` |
+| 231 | Same public counters and a separate allocator comparison at Home | `bfcfafe340c85c5126fd17308ffb4e274ae89a0a399a85a35f8d0cb2386f21f0` |
+| 232 | Same counters in a selectable fixed-input comparison | `153abec59025c73847487473bda0e73ae32c16ce418900b12e5ae4e0c8a873da` |
+
+All three passed [AArch64 build validation](#minimal-live-player-and-allocator-reuse) and strict application types. The [earlier return experiment](#smaller-alignments-on-the-public-path) suggested that 512 KiB alignment and eight blocks could release additional anonymous pages. Build 231 uses that combination only on the final Home trim, retaining the same maximum of 16 workers. Build 232 allows comparing it with four blocks at 1 MiB during that same trim. Both leave the foreground cleanup unchanged. On 231 and 232 only, snapshots immediately before and after the worker call include anonymous PSS, allocator space and RSS high water.
+
+| Public CS2 | 233 | 231 |
+| --- | ---: | ---: |
+| Idle PSS, MB | 119.62 | 123.36 |
+| Back 1 / 6 / 12, MB | 150.19 / 158.70 / 157.51 | 157.44 / 164.16 / 167.49 |
+| Active median / peak, MB | 171.33 / 174.14 | 176.60 / 186.73 |
+| All three flags | 138/144 | 131/144 |
+| Repeat start median / max, s | 2.561 / 2.573 | 2.312 / 3.058 |
+| File check time, ms | 35.077 | 19.354 |
+| Home +58 s PSS / USS, MB | 140.37 / 117.57 | 140.83 / 114.57 |
+| First two starts after Home, s | 3.328 / 2.550 | 3.060 / 2.339 |
+| Subsequent checks | 48/48 | 48/48 |
+
+On 233 the new deadline let a check beyond 25 ms finish. It processed 41,160 lines. Both viewers sent 78 file requests with no reported errors. Each guest had 14/14 moving picture pairs, Back to the original card and the expected HLS tier. On 233, five original checks missed audio and one had only the generic media flag. The two separate pre-menu recoveries took 1.407 and 0.458 s. On 231, seven missed audio and six had only the generic flag. Its two recoveries took 0.453 and 0.469 s. A tier match cannot establish equal transfer volume.
+
+On 231 the final allocator call took 15.427 ms. Anonymous PSS fell from 82.68 to 74.73 MB, while file PSS changed by −0.03 MB. Allocator bytes in use and direct allocation size stayed at 42.51 and 2.23 MB. RSS high water stayed at 269.95 MB, but the allocator's arena space grew by 31.28 MB. Check the number of extra pages reclaimed under identical media and what happens over repeated Home cycles before changing the ordinary viewer.
+
+### Comparing the Home trim with covers
+
+On private 232, checked a six-cover grid and twelve live visits with identical source media and the same visible grid in two new guests. Sampled guest-wide `MemAvailable`, `AnonPages`, `Shmem`, `Cached`, `MemFree` and the kernel full-pressure counter immediately after each idle check, the last Back check of each visit, and Home +10, +30 and +58 s. These totals overlap and include unrelated simulator activity. The background worker hint precedes the file operation. All memory values are decimal MB.
+
+| 232 at Home | 4 blocks aligned to 1 MiB | 8 blocks aligned to 512 KiB |
+| --- | ---: | ---: |
+| Initial covers / media fragments | 6 / 131 | 6 / 132 |
+| Total media bytes | 174,997,485 | 176,345,580 |
+| Idle / final Back PSS | 94.43 / 157.27 | 92.61 / 144.78 |
+| Worker elapsed time, ms | 5.550 | 13.255 |
+| Anonymous PSS before / after worker | 77.39 / 70.40 | 68.21 / 68.21 |
+| File request time, ms | 10.942 | 17.085 |
+| Home +58 s PSS / USS | 131.71 / 105.55 | 127.83 / 103.19 |
+| Change in PSS from Back to Home | −25.56 | −16.95 |
+| Change in guest available memory from Back to Home | +1.03 | −9.18 |
+| Change in guest anonymous memory from Back to Home | −4.83 | +1.69 |
+
+All 288 scheduled playback observations passed. The 24 picture pairs changed and all 24 exits restored the selected card. Both guests had zero growth in the full-pressure counter. Neither had interrupted media responses. On visit eleven, the first guest received segments 5–14 instead of 5–15. This guest fails the exact-transfer check. Keep both observations, exclude the cross-guest comparison from causal claims and defer reverse-order trials. The smaller alignment saved 7.95 MB in the earlier public trial but no anonymous pages here. It also took longer in this pair. **Retain four 64-byte blocks with 1 MiB alignment**. The 512 KiB Home experiment remains private.
+
+## Viewer live memory checkpoint
+
+The working branch is `perf/minimal-player-memory`. The application revision is `c1da7e7168b976da3dc015b6183fd51e8b2c42ec`. The three viewer changes address [allocator reuse](#viewer-cleanup-candidate), [the quiet wait after live playback](#viewer-live-deadline-and-remote-input) and [file residency at Home](#allowing-a-slow-file-check-after-home). The last change includes the timing correction shown above. Published builds 178 and 179 remain unchanged.
+
+For an expedited handoff, the 232 parameter sweep ended after its first two guests. Use the uninstrumented viewer for the final check. Hardware installation is deferred. The full profile passed the offline suite. A new full simulator package, ARMv7 validation at this revision, direct Home during active playback, a 36-switch repeat and long-session device checks remain deferred. The earlier [viewer and full package validation](#local-packages-178-and-179) only covers those earlier archives.
+
+| Build | Local viewer archive | AArch64 SHA-256 |
+| --- | --- | --- |
+| 234 | `c1da7e7`, 2,038,151 bytes, no diagnostic changes | `be18f7ea6dbde293d5de6775b26225703f403c79abbd12a656248b9d65b74215` |
+
+Built with the [viewer command](#minimal-live-player-and-allocator-reuse) and `BUILD_NUMBER=234`. Verified the fixed archive against all 139 source files. Application types passed with the same 44 pinned vendor diagnostics. The SDK verified manifest, third-party and ABI compatibility, 16 entries and the digest. After unpacking, the 20 files passed the [ordinary-package audit](#live-file-requests-in-an-ordinary-viewer-archive) and the copy in ignored `dist/` passed its adjacent SHA-256 file. This is a local simulator package. No release or remote branch was updated.
+
+**Same public CS2 card and displayed HLS tier.** Compared separate ordinary viewer runs. Each visit included 12 scheduled one-second checks, a motion pair, the quality menu and Back to the original card. Home was pressed from the library after visit twelve. Values are main-process PSS in decimal MB unless stated otherwise. Differences use the original KiB before rounding.
+
+| Viewer | Idle | Last Back | Growth from Back 1 | Home +58 s | USS at Home | Full media checks | Repeat start median, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Published 178, two-guest average | 122.85 | 177.44 | 19.94 | 177.56 | 147.78 | 286/288 | 1.813 |
+| Local 234, one guest | 122.42 | 165.77 | 10.04 | **145.22** | 119.33 | 138/144 | 2.310 |
+
+The final background result was 32.34 MB lower (18.21%) and 4.78 MB below the target. This is one passing result. The app still grew in the foreground. From the final Back to Home it dropped 20.54 MB. PSS was 145.24 MB at 1.9 seconds and 145.22 MB at 10, 30 and 58 seconds. No process restart, swap PSS or reported DRM memory. A PSS reduction cannot establish an equal drop in physical memory use. See [the guest observations](#comparing-the-home-trim-with-covers).
+
+On 234 the first start took 3.573 s and the longest repeat took 2.571 s. Median active PSS was 173.27 MB and the peak was 178.90 MB. All twelve pairs changed. All twelve exits cleared the media flags by 1.974 s and restored the original card. Five scheduled checks missed audio and one had only the generic media flag. All twelve separate pre-menu checks were complete. The same instance reopened to its card in 0.387 s. The public stream varied across guests. The slower repeat start median and incomplete readings warrant follow-up. Neither actual sound nor frame pacing was verified.
+
+Two additional plays of the selected live room in the original instance started in 2.562 and 2.302 s. Both had motion and the same HLS tier, and both Back actions restored focus. The first had 23/24 scheduled checks with all flags, with audio absent from one reading. The second had 24/24. This is a return from a backgrounded library followed by OK. It does not test automatic resumption from a backgrounded player.
+
+The independent FFmpeg and MP4Box checks passed 3/3 with `node --require ./tools/register.cjs --test tools/mp4-seeks.test.cjs`. These are offline progressive playback checks for the full profile.
+
+**Local handoff.** The ignored `dist/minimal-study/` directory contains 112 anonymous numeric observation files plus offline readers and instructions. Verified all 140 entries in `SHA256SUMS` and replayed the commands in its README with Python assertions enabled. SHA-256 of the list is `3f4bfa3ba737c3442614c40acf14e4f179e5d4aeac79587aefb491a6211ce3bd`. The simulator was stopped and disconnected, and local test listeners were closed. From this checkout use
+
+```sh
+cd dist/minimal-study
+shasum -a 256 -c SHA256SUMS
+python3 -B public_series_report.py cs178a,cs178b csRelease234
+python3 -B return_report.py csRelease234
+python3 -B hidden_report.py csTrace230 csWait233 csHalf231
+```
+
+**Next step.** Repeat the [ordinary public check](simulator.md#returning-after-live-file-release) in new guests and both orders, including direct Home during playback. Compare identical media transfers in a separate longer switching test. Recheck the incomplete flags, startup times and slow background reads under pressure. The current result cannot establish a consistent upper bound or identify a leaking decoder. Keep the viewer-only guards, existing media quality, cover resolution, and TypeScript and C++ boundary. No physical installation or public release in this round.

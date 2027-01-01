@@ -76,7 +76,11 @@ build 154 沿用 build 148 测试过的应用代码。[发布验证记录](docs/
 
 </details>
 
-即使一直暂停，[只定位到首帧](docs/verification.md#locating-the-first-frame-without-playing)也能复现大部分内存增长。退出时缓冲区已关闭，[部分原生堆内存页](docs/verification.md#page-residency-after-updateend)看起来已空闲，却仍占用物理内存。下一步将追踪启动和关闭视频时的原生内存分配与释放。保留现有的 C++ 内存回收模块，目前没有证据表明另加 C++、Go 或 Rust 模块能释放这些内存。实体机测试需单独授权。
+**精简版开发进展，尚未发布。** 去掉常规播放器控件后，[最小播放器](docs/verification.md#same-package-minimal-player-results)仍能复现内存增长。[退出后的测量](docs/verification.md#what-remained-after-quiet-cleanup)发现，部分原生堆空间已经可以复用，却仍占用物理内存。现有数据无法证明解码器泄漏。
+
+精简版退出直播后，列表连续 2.3 秒没有遥控器输入时，会请求内存分配器归还更多空闲页。按 Home 后，还会尝试释放[经检查可按需重新加载的媒体库文件页](Architecture.md#idle-media-files)。这能降低进程 PSS，系统仍可能缓存这些文件。
+
+进入同一公开 CS2 直播间 12 次后，未加诊断探针的精简版 234 在模拟器上按 Home 58 秒后测得 **145.22 MB**，已发布的 178 两次均值为 **177.56 MB**。公网内容会变化，单次低于 150 MB 不代表实体机能稳定达标。上方已发布的安装包没有变化。详见[最新模拟器结果和后续验证项](docs/verification.md#viewer-live-memory-checkpoint)。实体机测试仍需单独授权。
 
 ## 播放限制
 

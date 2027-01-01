@@ -76,7 +76,11 @@ The half-hour test used the same local stream after three short casts. Memory fe
 
 </details>
 
-[Positioning the first frame while paused](docs/verification.md#locating-the-first-frame-without-playing) reproduced much of the growth. The buffers closed, yet [some native heap pages](docs/verification.md#page-residency-after-updateend) appeared to remain resident after being freed. The next step is to trace allocations and releases during video startup and shutdown. The app keeps its existing C++ memory helper. There is no evidence yet that a new C++, Go or Rust module could release those pages. Physical TV tests require separate authorization.
+**Unreleased viewer work.** A [minimal player](docs/verification.md#same-package-minimal-player-results) reproduced the growth even without the normal controls. [Measurements after cleanup](docs/verification.md#what-remained-after-quiet-cleanup) found resident space in native heaps that the allocator could reuse. This does not establish a decoder leak.
+
+The viewer now asks the allocator to return more free pages after 2.3 seconds without input in the library. After Home it can also release [verified, reloadable media library pages](Architecture.md#idle-media-files). This can lower process PSS while the system keeps the files cached.
+
+After 12 visits to the same public CS2 card, one uninstrumented simulator run on viewer 234 measured **145.22 MB** at Home +58 s. Published viewer 178 averaged **177.56 MB** in two runs. The live content varied. One run below 150 MB cannot guarantee the hardware budget. The published downloads above are unchanged. See the [latest simulator measurements and remaining checks](docs/verification.md#viewer-live-memory-checkpoint). Hardware testing requires separate authorization.
 
 ## Playback limitations
 
