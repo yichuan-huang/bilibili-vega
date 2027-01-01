@@ -4325,3 +4325,65 @@ Private 210 uses the ordinary player on the [fixed stream](simulator.md#minimal-
 All 480 scheduled samples, 48 motion pairs, 48 focus returns and four same-instance relaunches passed. No interrupted responses. Each quiet guest received the same 132 fragments totaling 176,345,580 media bytes. Each rapid guest received 96 fragments totaling 127,578,048 media bytes. All sessions used one initialization response. Flags cleared by 1.986 s.
 
 With quiet returns, the final difference was 10.44 MB. Both starting points were within 0.18 MB. During rapid switching Back-to-OK intervals were 3.340–4.065 seconds, with the last Back-to-Home intervals of 3.005 and 3.224 seconds. Every visit canceled the five-second quiet wait. The two guests already differed by 25.85 MB at the last Back. At Home the gap was 23.48 MB. This comparison cannot assign that difference to the extra hint, which had no opportunity to run before Home.
+
+### Reusing a page and shortening the quiet wait
+
+The following private AArch64 viewer builds use the archived `d431b0d` source and the same [type and package checks](#minimal-live-player-and-allocator-reuse). All passed. The fixed-input archives change only the alignment or live inactivity timer from 210, with identical player and observer behavior. They contain no in-process memory instrumentation.
+
+| Build | Treatment | AArch64 SHA-256 |
+| --- | --- | --- |
+| 217 | Like 215, skip repeated image clears for the same page during live playback | `56787cd41e42f7a19f6242a12d0f824cbd042004c0bf30fd039b392224656da0` |
+| 218 | Fixed input, 512 KiB alignment, 5 s | `e79b2c78eca471f7d5601c807cd3e42ae79cc15ec71696b80186d9211cf78796` |
+| 219 | Fixed input, 512 KiB alignment, 2.3 s | `4a286c4bbd0c1577a1c208fba6bb6bf532b245ebc64276a5e2bc75bc5f59ef56` |
+| 220 | Fixed input, 1 MiB alignment, 2.3 s | `1b594cdc03a24f18abc2a2f71b423daae2d9512da0f4474b534bd8b4d944ba3f` |
+
+On 217 the viewer remembered which catalog results had already released decoded images using a weak set. This let the returning grid keep the same page warm across subsequent visits. The normal image clear on Home remained. With the same public card and visible tier, median idle PSS was 123.05 MB. Back 1, 6 and 12 left 155.29, 162.61 and 165.65 MB. Active median / P95 / peak was 171.96 / 176.23 / 176.95 MB. Home +58 s PSS / USS was 162.87 / 133.31 MB. Twelve pairs showed motion and every exit restored the same card. On visit six, three scheduled observations had just the generic media flag and one lacked audio. The separate pre-menu check recovered in 3.864 s. Overall 140/144 complete observations. Native helper median / maximum was 2.739 / 4.331 ms.
+
+The 1.60 MB reduction at Home relative to 215 was smaller than the observed variation between guests. Active median PSS rose 0.29 MB. The measurements do not establish whether each mount decoded the images again. Retain the existing image cleanup.
+
+**Rapid repeat.** Reversed the order of the [rapid 210 comparison](#isolating-the-live-hint-in-the-ordinary-player). The reference reached 194.91 MB on the last Back and 169.54 MB PSS / 140.57 MB USS on Home. The candidate reached 192.08 MB on Back and 153.33 MB PSS / 123.79 MB USS on Home. Starting PSS was 88.18 and 89.37 MB. The extra reduction from the last Back to the last Home sample was 13.37 MB on this repeat. The first pair had no such advantage. Across both orders the references ended at 184.28 and 169.54 MB. The two candidates ended at 160.80 and 153.33 MB. All four guests had 96/96 complete observations, the same 127,578,048 media bytes per guest, motion and the correct card after every exit. One late hint did not consistently reach 150 MB.
+
+### Rapid switching with the additional hint
+
+Replayed the same 12 alternating visits on the [private fixed-input archives](#reusing-a-page-and-shortening-the-quiet-wait) in order 220, 219, 218, then 219, 220 after the second 210 pair. Each guest had 96/96 complete checks, twelve moving picture pairs and twelve returns to the intended card. The 480 checks across the five guests used the same media responses, eight fragments per visit and 127,578,048 media bytes per guest. All flags cleared within 1.991 s. The usual 2.55 s library reading can precede the quiet task because waiting starts after navigation and input can postpone it. Peak playback and Home +58 s are more useful than the last Back reading for this comparison.
+
+| Build, configuration | Idle PSS | Active peak | Last Back | Home +58 s PSS / USS | Repeat start median / max, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 220, 1 MiB, 2.3 s | 88.85 | 177.42 | 170.72 | 145.22 / 115.65 | 0.818 / 0.855 |
+| 219, 512 KiB, 2.3 s | 88.91 | 183.70 | 184.16 | 155.93 / 126.53 | 0.818 / 0.858 |
+| 218, 512 KiB, 5 s | 85.60 | 187.95 | 187.93 | 165.27 / 138.67 | 0.811 / 0.851 |
+| 219 repeat | 88.24 | 180.54 | 180.28 | 147.93 / 118.87 | 0.814 / 0.857 |
+| 220 repeat | 84.04 | 170.05 | 163.95 | 131.61 / 105.81 | 0.822 / 1.055 |
+
+Averaging the two guests for each configuration from unrounded KiB gives the following decimal MB. The reference and 5 s rows use both orders on 210. Read these as small samples.
+
+| Rapid, 12 visits | Idle | Active peak | Home +58 s | Home minus idle |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary trim, 5 s | 88.22 | 206.04 | 176.91 | 88.69 |
+| Live hint, 1 MiB, 5 s | 87.88 | 195.04 | 157.07 | 69.19 |
+| Live hint, 512 KiB, 2.3 s | 88.58 | 182.12 | 151.93 | 63.35 |
+| Live hint, 1 MiB, 2.3 s | 86.44 | 173.73 | 138.41 | 51.97 |
+
+Both 220 guests ended below target. The mean difference from the 5 s live hint was 18.66 MB at Home and 17.22 MB after allowing for starting memory. The lower 220 result began 4.81 MB below the other 220 guest. Retest remote input during cleanup, real playback, longer switching and the current art path before relying on this timer.
+
+### File mappings after public playback
+
+Private 221 added read-only process mapping totals to 215. No path, address or file contents in the exported counters. Grouped names locally by broad purpose with a catch-all bucket. A matching name cannot establish which caller allocated memory. Used a fresh guest, the same public HLS tier, a normal illustrated catalog and twelve visits. VPT, AArch64, 16 entries, application types and digest passed.
+
+| Build | Extra measurements | AArch64 SHA-256 |
+| --- | --- | --- |
+| 221 | File and anonymous process mapping categories | `e63a3ebc640c3ef3070342a3a93be770b29b5e1276c310650b5fc9a173064559` |
+
+| Decimal MB | Before first play | Back 1 | Back 6 | Back 12 | On warm return |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Internal PSS | 119.95 | 151.32 | 162.86 | 160.21 | 156.28 |
+| Anonymous PSS | 61.51 | 68.82 | 80.36 | 77.23 | 73.35 |
+| File PSS | 58.44 | 82.50 | 82.50 | 82.97 | 82.93 |
+| Media-related mappings including private data | 1.38 | 22.58 | 22.58 | 22.58 | 22.58 |
+| Runtime mappings | 19.79 | 20.03 | 20.03 | 20.03 | 20.03 |
+| Font mappings | 7.90 | 8.01 | 8.01 | 8.01 | 8.01 |
+| Packaged assets and libraries | 4.14 | 5.85 | 5.85 | 5.85 | 5.85 |
+
+The media group accounted for a **one-time 21.20 MB** change. On warm return, 20.49 MB of its PSS belonged to non-writable file mappings with zero dirty and anonymous counts, including 12.13 MB of private clean executable pages and 3.57 MB of private clean read-only data. That suggests a potentially recoverable cost after playback has stopped. It does not explain continuing growth on each entry. The largest difference between category sums and the corresponding rollup was 0.12 MB.
+
+Externally, idle was 119.94 MB, active median / peak 171.92 / 177.69 MB and Home +58 s 156.24 MB PSS / 128.50 MB USS. Two of 144 scheduled checks had only the generic media flag. All twelve menu checks had the three flags, all picture pairs changed and the card was restored on every exit and on return.
