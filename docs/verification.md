@@ -4387,3 +4387,57 @@ Private 221 added read-only process mapping totals to 215. No path, address or f
 The media group accounted for a **one-time 21.20 MB** change. On warm return, 20.49 MB of its PSS belonged to non-writable file mappings with zero dirty and anonymous counts, including 12.13 MB of private clean executable pages and 3.57 MB of private clean read-only data. That suggests a potentially recoverable cost after playback has stopped. It does not explain continuing growth on each entry. The largest difference between category sums and the corresponding rollup was 0.12 MB.
 
 Externally, idle was 119.94 MB, active median / peak 171.92 / 177.69 MB and Home +58 s 156.24 MB PSS / 128.50 MB USS. Two of 144 scheduled checks had only the generic media flag. All twelve menu checks had the three flags, all picture pairs changed and the card was restored on every exit and on return.
+
+### Viewer live deadline and remote input
+
+Compared 220 and 210 with the live hint enabled using the [timed direction test](simulator.md#direction-keys-near-the-viewer-live-timer). Alternated Right and Left around 2.3 s after Back and reversed the order of the eight offsets. In both guests all sixteen single key presses reached the expected card and held focus at the second check. Neither needed an extra key, a late retry or an image fallback. Each received 128 complete media fragments and passed 128/128 scheduled playback samples with 16 moving picture pairs. These are end-to-end times to observe the target through the simulator and automation bridge.
+
+| Viewer | Quiet wait | Median / slowest key observation, s | Repeat start median / slowest, s | Active median / peak PSS, MB |
+| --- | ---: | ---: | ---: | ---: |
+| 220 | 2.3 s | 0.392 / 0.656 | 0.818 / 1.092 | 187.50 / 213.14 |
+| 210 | 5 s | 0.384 / 0.668 | 0.842 / 1.080 | 185.13 / 198.74 |
+
+Here 220 had a 14.40 MB higher active peak. A direction before the deadline postpones cleanup and entering the next player cancels it. This schedule does not guarantee a cleanup on every Back. These trials only measure input and playback. The [repeatable timing comparison](#rapid-switching-with-the-additional-hint) measures the final background state.
+
+In `d3c259596e2235a349a9c58ca7aed565481b2f08` the viewer uses 2.3 seconds for retired live players. The original 5 seconds remains for all other cases. The revised deadline test and the new input-during-release test failed on the earlier code. The subsequent video test already passed. With the change, `npm run test:viewer` passed 9/9 and `sh docker/check.sh` passed formatting, both application type checks with 44 known vendor diagnostics, the Linux release checks and 19 + 126 + 39 + 9 Node tests. No skips. Kept the 1 MiB alignment, input cancellation and release barrier.
+
+### Asking the kernel to reclaim cold media pages
+
+The two private experiments below use the 221 diagnostic setup in separate copies of `d431b0d`. The intervention runs only after the Home observation of the detached library and its extra allocator checks. Added file totals immediately before and after the request. Checked the loader metadata for the app's own process through [dl_iterate_phdr](https://man7.org/linux/man-pages/man3/dl_iterate_phdr.3.html). See the [Linux memory advice semantics](https://man7.org/linux/man-pages/man2/madvise.2.html) and [mapping statistics](https://docs.kernel.org/filesystems/proc.html). Application types, AArch64 VPT validation, 16 entries and SHA-256 passed using the commands above.
+
+| Build | Private experiment | AArch64 SHA-256 |
+| --- | --- | --- |
+| 222 | Non-binding page-out advice for non-writable file-backed media loads | `90acfe86e27b1fb946ca3a8e816671cd03e2ae3a0d0fc30dcedeb81a2328ae89` |
+| 223 | Release only the process's verified clean file pages for selected playback libraries | `d67220cfde5a9ad99d29517db918ca017db4bed6e773b816180ec4c4841009f7` |
+
+On 222 the app enumerated 66 media-related objects on read-only filesystems. It sent `MADV_PAGEOUT` for 79 page-aligned ranges totaling 37,084 KiB. All calls returned success in a total of 2.511 ms including the checks. Process PSS stayed at 164.77 MB, file PSS at 86.16 MB and the media category at 22.75 MB. The external Home +58 s result was 164.67 MB PSS and 134.55 MB USS. A successful request did not demonstrate any recovery. Linux [may filter file page-out](https://github.com/torvalds/linux/blob/v6.6/mm/madvise.c) according to the mapping and file permissions. These counters cannot establish why the simulator kept the pages.
+
+All twelve pairs changed and the card always regained focus. Of 144 scheduled checks, 138 were complete, two lacked audio and four had the generic media flag only. The separate pre-menu check on visit ten recovered on the fourth additional reading at 1.875 s.
+
+**Clean private file pages.** The second test used a different operation. `MADV_DONTNEED` removes the calling process's current translations and can discard private changes. A subsequent access to unchanged file-backed data can load it again. Do not apply this to heap pages, anonymous memory, writable loads or ranges with private changes. Do not infer free physical RAM from process PSS. The OS may retain shared file-cache pages.
+
+In the private 223 archive, considered only selected GStreamer and codec libraries. Matched the program loader's file-backed, non-writable load segments to clean private mappings in this process with the same file device, inode, offset, permissions and full-page coverage. Required a regular file on a read-only mount, no zero-fill extension, and zero anonymous, shared dirty, private dirty, swapped and locked counts. Skipped leading and trailing partial pages. Never changed permissions, unmapped a library or wrote to mapped storage. Compared a second list covering additional media, video and audio libraries on 224. Excluded protected media and cryptographic libraries. Both guests returned to the selected card and then played it twice for another 24 observations per visit.
+
+| Build | Private experiment | AArch64 SHA-256 |
+| --- | --- | --- |
+| 224 | Same tests as 223 with the additional media components | `4da28c7462bedb2472987b7ac72daa0db277aecbc79a67384336773ab90ae8fd` |
+
+224 also passed the [AArch64 checks](#minimal-live-player-and-allocator-reuse). The internal before and after observations bracket only the file operation, after the [215 library experiment](#effect-of-the-library-on-the-public-viewer). Each guest had 12 HLS plays at the same visible tier in the same public room before Home. PSS and USS are decimal MB.
+
+| Observation | 223 | 224 |
+| --- | ---: | ---: |
+| Idle PSS | 122.51 | 122.46 |
+| Back 1 / 6 / 12 | 153.64 / 163.12 / 163.61 | 155.89 / 161.54 / 162.46 |
+| Active median / peak | 172.60 / 180.60 | 171.83 / 178.06 |
+| Active state checks | 131/144 | 140/144 |
+| Internal PSS before / after | 162.44 / 156.19 | 158.99 / 140.45 |
+| File PSS before / after | 84.73 / 78.48 | 84.60 / 66.07 |
+| Anonymous PSS before / after | 77.71 / 77.71 | 74.38 / 74.38 |
+| Media category before / after | 22.69 / 16.45 | 22.74 / 4.20 |
+| Files / requests / errors | 36 / 39 / 0 | 65 / 78 / 0 |
+| Check and release time, ms | 4.727 | 7.437 |
+| External Home +58 s PSS / USS | 156.13 / 128.75 | 140.42 / 114.12 |
+| First two starts after return, s | 2.552 / 2.056 | 2.054 / 2.564 |
+| Subsequent checks | 48/48 | 48/48 |
+
+The file operations lowered PSS by 6.26 MB and 18.54 MB using the original KiB. Both retained their lower media-category values at the next active callback. On 223, four original samples missed audio and nine had only the generic media flag. On 224, four had just the generic flag. One separate pre-menu recovery took 5.723 s on 223 and one 1.858 s on 224. Those interruptions preceded the first file operation. All 28 pairs had motion and all 28 Back actions restored the original card. The result below 150 MB on 224 warrants a check with a normal viewer build, repeated returns and no in-app PSS probes.
